@@ -154,8 +154,8 @@ export default function Rules() {
           </h1>
           <p className="m-0 max-w-[620px] text-ink2">
             Describe the pattern, or select “Create rule from finding” under an answer in Explore. A WHERE
-            clause on transactions is proposed and scored on the holdout window (Aug–Oct 2019), which the
-            rule was not drawn from.
+            clause on transactions is proposed and scored on the discovery (Jan–Jul 2019) and holdout
+            (Aug–Oct 2019) windows.
           </p>
           <form
             className="flex flex-col gap-3"
