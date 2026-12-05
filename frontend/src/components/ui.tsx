@@ -1,4 +1,4 @@
-import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 type IconProps = { size?: number; className?: string; style?: React.CSSProperties }
 const svg = (size: number, sw: number, className?: string, style?: React.CSSProperties) => ({
@@ -73,15 +73,6 @@ export const btnSmall =
   'inline-flex min-h-[36px] items-center gap-1.5 rounded border border-rule2 bg-transparent px-3 text-[13px] font-medium'
 export const linkBtn =
   'min-h-[32px] border-0 bg-transparent p-0 text-left font-medium text-accent underline underline-offset-[3px]'
-
-export function Button({
-  variant = 'primary',
-  className = '',
-  ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'ghost' | 'small' }) {
-  const base = variant === 'primary' ? btnPrimary : variant === 'ghost' ? btnGhost : btnSmall
-  return <button type="button" className={`${base} ${className}`} {...rest} />
-}
 
 export const Eyebrow = ({ children }: { children: ReactNode }) => (
   <span className="font-mono text-[12px] uppercase tracking-[0.04em] text-ink3">{children}</span>

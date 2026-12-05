@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { api, ApiError } from '../api/client'
+import { api, errorReason } from '../api/client'
 import type { Cell, ProposeOut, RuleEvaluation, WindowScore } from '../api/types'
 import { DataTable } from '../components/DataTable'
 import { SlopeChart } from '../components/SlopeChart'
@@ -18,11 +18,11 @@ import {
   SpinIcon,
   Tabs,
 } from '../components/ui'
-import { fmtInt, fmtPct, fmtSeconds, windowLabel, windowLabelYear } from '../lib/format'
+import { fmtInt, fmtLift, fmtPct, fmtPerDay, fmtSeconds, windowLabel, windowLabelYear } from '../lib/format'
 import { useRuleBook, type RuleStatus, type SavedRule } from '../lib/rulebook'
 import { useModelLabel, useSession } from '../lib/session'
 import { highlightSql } from '../lib/sql'
-import { judge } from '../lib/verdict'
+import { judge, windowOf } from '../lib/verdict'
 import { useWindows } from '../lib/windows'
 
 interface RuleState {
@@ -42,8 +42,6 @@ interface Handoff {
   fromQuestion?: string
   fromNumber?: number
 }
-
-const fx = (n: number | null, d = 0) => (n == null ? 'n/a' : `${n.toFixed(d)}×`)
 
 export default function Rules() {
   const location = useLocation()
@@ -108,7 +106,7 @@ export default function Rules() {
 
   const save = (status: RuleStatus) => {
     if (!rule) return
-    const h = ev?.windows.find((w) => w.name === 'holdout')
+    const h = ev && windowOf(ev.windows, 'holdout')
     book.save({
       name: rule.insight.length > 80 ? `${rule.insight.slice(0, 77)}…` : rule.insight,
       where: rule.where,
@@ -130,7 +128,7 @@ export default function Rules() {
   const err = (m: { error: unknown }) =>
     m.error ? (
       <p role="alert" className="m-0 text-sm font-semibold text-plum">
-        {m.error instanceof ApiError ? m.error.reason : String(m.error)}
+        {errorReason(m.error)}
       </p>
     ) : null
 
@@ -309,15 +307,9 @@ export default function Rules() {
           {ev && verdict && (
             <section aria-labelledby="verdict" className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
-                {verdict.holds ? (
-                  <span className="inline-flex items-center gap-1.5 self-start rounded-sm bg-accent px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-white">
-                    <CheckIcon size={14} />Holds up
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 self-start rounded-sm bg-plum px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-white">
-                    <CrossIcon size={14} />Does not hold up
-                  </span>
-                )}
+                <span className={`inline-flex items-center gap-1.5 self-start rounded-sm px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-white ${verdict.holds ? 'bg-accent' : 'bg-plum'}`}>
+                  {verdict.holds ? <><CheckIcon size={14} />Holds up</> : <><CrossIcon size={14} />Does not hold up</>}
+                </span>
                 <h2 id="verdict" className="m-0 font-serif text-[34px] font-normal leading-[1.25] tracking-[-0.01em] [text-wrap:pretty] max-sm:text-[26px]">
                   <HeadlineWithMark text={verdict.headline} mark={verdict.key} />
                 </h2>
@@ -330,10 +322,10 @@ export default function Rules() {
                   <SlopeChart discovery={verdict.discovery} holdout={verdict.holdout} />
                 </figure>
                 <dl className="m-0 flex flex-[1_1_220px] flex-col justify-center gap-[18px]">
-                  <Figure label="Lift over base rate" big={fx(verdict.holdout.lift)} small={`discovery ${fx(verdict.discovery.lift)}`} />
+                  <Figure label="Lift over base rate" big={fmtLift(verdict.holdout.lift)} small={`discovery ${fmtLift(verdict.discovery.lift)}`} />
                   <Figure
                     label="Alerts to review"
-                    big={`${verdict.holdout.alerts_per_day >= 10 ? Math.round(verdict.holdout.alerts_per_day) : verdict.holdout.alerts_per_day.toFixed(1).replace(/\.0$/, '')} a day`}
+                    big={`${fmtPerDay(verdict.holdout.alerts_per_day)} a day`}
                     small={`${fmtInt(verdict.holdout.alerts)} in ${windowLabel(verdict.holdout)}`}
                   />
                   <Figure label="Fraud caught" big={fmtInt(verdict.holdout.fraud_caught)} small={`of ${fmtInt(verdict.holdout.fraud)} cases`} />
@@ -412,13 +404,13 @@ function Rationale({ rationale, assumptions }: { rationale: string; assumptions:
 }
 
 function Scorecard({ windows }: { windows: WindowScore[] }) {
-  const d = windows.find((w) => w.name === 'discovery')
-  const h = windows.find((w) => w.name === 'holdout')
+  const d = windowOf(windows, 'discovery')
+  const h = windowOf(windows, 'holdout')
   if (!d || !h) return null
   const rows: [string, string, (w: WindowScore) => string][] = [
     ['Precision', 'Fraud ÷ labelled matches', (w) => `${fmtPct(w.precision)}  ${fmtInt(w.fraud_caught)} / ${fmtInt(w.labelled_alerts)}`],
     ['Recall', 'Share of window fraud caught', (w) => `${fmtPct(w.recall)}  ${fmtInt(w.fraud_caught)} / ${fmtInt(w.fraud)}`],
-    ['Lift', 'Precision ÷ base rate', (w) => `${fx(w.lift)}  base ${fmtPct(w.base_rate, 3)}`],
+    ['Lift', 'Precision ÷ base rate', (w) => `${fmtLift(w.lift)}  base ${fmtPct(w.base_rate, 3)}`],
     ['Alerts', 'All matches, labelled and unlabelled', (w) => fmtInt(w.alerts)],
     ['Alerts per day', 'Alerts ÷ days in the window', (w) => w.alerts_per_day.toFixed(1)],
     ['Fraud caught', 'Labelled fraud matched', (w) => `${fmtInt(w.fraud_caught)} of ${fmtInt(w.fraud)}`],
@@ -455,7 +447,7 @@ function Scorecard({ windows }: { windows: WindowScore[] }) {
 }
 
 function Matches({ ev }: { ev: RuleEvaluation }) {
-  const holdout = ev.windows.find((w) => w.name === 'holdout')
+  const holdout = windowOf(ev.windows, 'holdout')
   const li = ev.sample_columns.indexOf('is_fraud')
   const label = (v: Cell) =>
     v === 1 ? (

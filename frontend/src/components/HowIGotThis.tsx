@@ -1,9 +1,9 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api, ApiError } from '../api/client'
+import { api, errorReason } from '../api/client'
 import type { AskOut, QueryOut } from '../api/types'
 import { useModelLabel } from '../lib/session'
-import { fmtCost, fmtInt, fmtSeconds } from '../lib/format'
+import { fmtCost, fmtInt, fmtSeconds, plural } from '../lib/format'
 import { highlightSql, prettySql } from '../lib/sql'
 import { DataTable } from './DataTable'
 import { btnPrimary, btnGhost, btnSmall, Chevron, CopyButton, EditIcon, Tabs } from './ui'
@@ -24,14 +24,12 @@ export function HowIGotThis({
   result,
   rerun,
   onRerun,
-  defaultOpen = false,
 }: {
   result: AskOut
   rerun?: QueryOut
   onRerun: (q: QueryOut) => void
-  defaultOpen?: boolean
 }) {
-  const [open, setOpen] = useState(defaultOpen)
+  const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('sql')
   const [editing, setEditing] = useState(false)
   const shown = rerun ?? result
@@ -121,7 +119,7 @@ export function HowIGotThis({
                   />
                   {run.error && (
                     <p role="alert" className="m-0 text-sm font-semibold text-plum">
-                      {run.error instanceof ApiError ? run.error.reason : String(run.error)}
+                      {errorReason(run.error)}
                     </p>
                   )}
                   <div className="flex gap-2">
@@ -159,7 +157,7 @@ function RunDetails({ result, rerun }: { result: AskOut; rerun?: QueryOut }) {
     ['Model', label],
     ['Attempts', attemptsSummary(result)],
     ['Time', `${fmtSeconds(result.latency_ms)} total · query ${fmtSeconds(result.query_ms)}`],
-    ['Cost', `${fmtCost(u.cost_usd)} · ${u.calls} model call${u.calls === 1 ? '' : 's'}`],
+    ['Cost', `${fmtCost(u.cost_usd)} · ${plural(u.calls, 'model call')}`],
     [
       'Tokens',
       `${fmtInt(u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens)} in (${fmtInt(u.cache_read_input_tokens)} cached) · ${fmtInt(u.output_tokens)} out`,

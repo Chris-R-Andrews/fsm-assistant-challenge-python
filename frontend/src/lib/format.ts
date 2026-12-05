@@ -63,6 +63,14 @@ export function windowLabelYear(w: Pick<WindowScore, 'start' | 'end_exclusive'>)
   return `${m0} ${y0}–${MONTHS[last.getUTCMonth()]} ${y1}`
 }
 
-export function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-}
+/** "fraud_rate" -> "fraud rate". */
+export const humanize = (s: string) => s.replace(/_/g, ' ')
+
+/** `plural(1, 'row')` -> "1 row", `plural(3, 'row')` -> "3 rows". */
+export const plural = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+/** Lift as a multiple: 4.21 -> "4×" (or "4.2×" with `digits` 1); null -> "n/a". */
+export const fmtLift = (n: number | null, digits = 0) => (n == null ? 'n/a' : `${n.toFixed(digits)}×`)
+
+/** Alerts per day: whole numbers from 10 up, else one decimal without a trailing ".0" (2.5, 3). */
+export const fmtPerDay = (n: number) => (n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, ''))
