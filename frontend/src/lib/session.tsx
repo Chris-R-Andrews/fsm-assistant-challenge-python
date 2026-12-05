@@ -45,7 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   ref.current = entries
   const nextId = useRef(1)
 
-  const models = useQuery({ queryKey: ['models'], queryFn: api.models, staleTime: Infinity })
+  const models = useModels()
   const model = picked ?? models.data?.default ?? 'claude-sonnet-5-5'
 
   const patch = useCallback((id: number, p: Partial<Entry>) => {
@@ -96,9 +96,14 @@ export function useSession(): SessionValue {
   return v
 }
 
+/** `GET /api/models`, fetched once per page load and shared by every caller. */
+export function useModels() {
+  return useQuery({ queryKey: ['models'], queryFn: api.models, staleTime: Infinity })
+}
+
 /** The display label for a model id ("claude-sonnet-5-5" -> "Claude Sonnet 5.5"); the id if unknown. */
 export function useModelLabel(id: string | null | undefined): string {
-  const models = useQuery({ queryKey: ['models'], queryFn: api.models, staleTime: Infinity })
+  const models = useModels()
   if (!id) return ''
   return models.data?.models.find((m) => m.id === id)?.label ?? id
 }

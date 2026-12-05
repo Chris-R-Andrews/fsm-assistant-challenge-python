@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AskOut } from '../api/types'
-import { fmtSeconds } from '../lib/format'
+import { fmtSeconds, humanize, plural } from '../lib/format'
 import { findingOf, deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
 import type { Entry } from '../lib/session'
 import { useModelLabel, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
-import { Assumptions, reaskQuestion } from './Assumptions'
+import { Assumptions, questionTitle, reaskQuestion } from './Assumptions'
 import { HeroChart } from './HeroChart'
 import { ReplayQuestions } from './ReplayQuestions'
 import { attemptsSummary, HowIGotThis } from './HowIGotThis'
@@ -53,18 +53,17 @@ const Sentence = ({ children }: { children: ReactNode }) => (
 )
 
 /** Elapsed seconds while a request is in flight. */
-function useElapsed(since: number, running: boolean) {
+function useElapsed(since: number) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!running) return
     const t = setInterval(() => setNow(Date.now()), 500)
     return () => clearInterval(t)
-  }, [running])
+  }, [])
   return Math.max(0, now - since)
 }
 
 function Working({ entry }: { entry: Entry }) {
-  const ms = useElapsed(entry.startedAt, true)
+  const ms = useElapsed(entry.startedAt)
   return (
     <div role="status" className="flex flex-col gap-3">
       <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">
@@ -132,8 +131,8 @@ function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
       <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum">
         {byGuard ? <LockIcon /> : <StopIcon />}
         {byGuard
-          ? `Blocked by safety check after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · nothing ran`
-          : `Stopped after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · database rejected the SQL`}
+          ? `Blocked by safety check after ${plural(r.attempts.length, 'attempt')} · nothing ran`
+          : `Stopped after ${plural(r.attempts.length, 'attempt')} · database rejected the SQL`}
       </p>
       <Sentence>{last?.error ?? r.error ?? 'No query produced.'}</Sentence>
       {r.explanation && <p className="m-0 text-sm text-ink2">{r.explanation}</p>}
@@ -207,7 +206,7 @@ function Refused({ r }: { r: AskOut }) {
   return (
     <>
       <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum">
-        <StopIcon />Request declined{r.refusal_category ? ` · ${r.refusal_category.replace(/_/g, ' ')}` : ''}
+        <StopIcon />Request declined{r.refusal_category ? ` · ${humanize(r.refusal_category)}` : ''}
       </p>
       <Sentence>{r.error ?? r.explanation ?? 'Request declined by the model.'}</Sentence>
       <p className="m-0 text-sm text-ink2">Scope: card-transaction data. Ask about transactions, merchants, cards or fraud patterns.</p>
@@ -289,12 +288,12 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
         <Meta r={r} />
         {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
         {!empty && shown && (
-          <HeroChart data={shown} title={entry.question.split('\n')[0]} baseRate={r.base_rate} />
+          <HeroChart data={shown} title={questionTitle(entry.question)} baseRate={r.base_rate} />
         )}
         <Assumptions
           assumptions={r.assumptions}
           disabled={busy}
-          onChange={(o, n) => void ask(reaskQuestion(entry.question.split('\n\n')[0], o, n))}
+          onChange={(o, n) => void ask(reaskQuestion(entry.question, o, n))}
         />
         {!empty && (
           <section
@@ -318,7 +317,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                     state: {
                       insight: text || entry.question,
                       contextSql: r.sql,
-                      fromQuestion: entry.question.split('\n')[0],
+                      fromQuestion: questionTitle(entry.question),
                       fromNumber: index + 1,
                     },
                   })
@@ -359,7 +358,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
 export function EarlierEntry({ entry, index, open, onToggle }: { entry: Entry; index: number; open: boolean; onToggle: () => void }) {
   const r = entry.result
   const finding = r ? splitFinding(findingOf(r))[0] : entry.state === 'pending' ? 'In progress' : (entry.error?.reason ?? '')
-  const meta = r ? (r.status === 'ok' ? `${r.row_count} row${r.row_count === 1 ? '' : 's'}` : r.status.replace('_', ' ')) : entry.state === 'pending' ? '' : 'error'
+  const meta = r ? (r.status === 'ok' ? plural(r.row_count, 'row') : r.status.replace('_', ' ')) : entry.state === 'pending' ? '' : 'error'
   return (
     <li className="border-b border-rule">
       <button
@@ -370,7 +369,7 @@ export function EarlierEntry({ entry, index, open, onToggle }: { entry: Entry; i
       >
         <span className="font-mono text-xs text-ink3">{pad(index + 1)}</span>
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="font-semibold">{entry.question.split('\n')[0]}</span>
+          <span className="font-semibold">{questionTitle(entry.question)}</span>
           <span className="font-serif text-[17px] text-ink2">{finding}</span>
         </span>
         <span className="whitespace-nowrap text-[13px] text-ink3">{meta}</span>

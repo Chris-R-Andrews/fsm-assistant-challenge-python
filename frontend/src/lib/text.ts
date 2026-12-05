@@ -2,7 +2,7 @@ import type { AskOut } from '../api/types'
 
 /** The finding sentence: the model's summary, else its explanation of the query. */
 export function findingOf(a: Pick<AskOut, 'summary' | 'explanation'>): string {
-  return (a.summary?.trim() || a.explanation?.trim() || '').trim()
+  return a.summary?.trim() || a.explanation?.trim() || ''
 }
 
 /** Splits a finding into its lead sentence and the remainder. */
@@ -22,6 +22,9 @@ export function keyPhrase(lead: string): string | null {
   }
   return null
 }
+
+/** "large online" -> "Large online". */
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 const WRITE_VERB = /^\s*(delete|remove|drop|update|change|modify|insert|add|erase|truncate|alter)\s+/i
 
@@ -50,5 +53,5 @@ export function deriveChoices(q: string): string[] {
   const options = parts.filter((p) => !OTHER.test(p))
   const sane = options.length >= 2 && options.length <= 5 && options.every((p) => p.split(/\s+/).length <= 9)
   if (!sane || !body.includes(':')) return []
-  return options.map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+  return options.map(capitalize)
 }

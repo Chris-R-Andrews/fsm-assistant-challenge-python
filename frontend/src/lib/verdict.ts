@@ -11,6 +11,10 @@ export interface Verdict {
   key: string
 }
 
+/** The scored window of that name, if the evaluation has it. */
+export const windowOf = (windows: WindowScore[], name: WindowScore['name']) =>
+  windows.find((w) => w.name === name)
+
 /** Relative change thresholds for the headline wording. */
 const MOVE = 0.1
 
@@ -26,8 +30,8 @@ function move(from: number | null, to: number | null): 'rose' | 'fell' | 'held' 
  * months were never seen when the rule was drawn, so it is the honest number.
  */
 export function judge(ev: RuleEvaluation): Verdict | null {
-  const discovery = ev.windows.find((w) => w.name === 'discovery')
-  const holdout = ev.windows.find((w) => w.name === 'holdout')
+  const discovery = windowOf(ev.windows, 'discovery')
+  const holdout = windowOf(ev.windows, 'holdout')
   if (!discovery || !holdout) return null
   const keeps = (a: number | null, b: number | null) => a != null && b != null && b >= 0.8 * a
   const holds =

@@ -1,30 +1,19 @@
 import { lazy, Suspense } from 'react'
-import type { Cell } from '../api/types'
-import { planChart, ratePoints, type ChartPlan } from '../lib/chart'
-import { fmtCell, fmtInt, fmtPoints } from '../lib/format'
+import { labelOf, planChart, ratePoints, type ChartData, type ChartPlan } from '../lib/chart'
+import { fmtCell, fmtInt, fmtPoints, humanize } from '../lib/format'
 import { DataTable } from './DataTable'
-
-interface Data {
-  columns: string[]
-  rows: Cell[][]
-  truncated: boolean
-  row_count: number
-}
 
 const MAX_BARS = 12
 
 // Recharts is only needed for line charts, so it loads as its own chunk on first use.
 const LineChartView = lazy(() => import('./LineChartView'))
 
-const humanize = (c: string) => c.replace(/_/g, ' ')
-const labelOf = (v: Cell) => (v === null ? '–' : String(v))
-
 function fmtValue(v: number, plan: Extract<ChartPlan, { kind: 'bars' }>): string {
   if (plan.isRate) return fmtPoints(ratePoints(v, plan))
   return Number.isInteger(v) ? fmtInt(v) : String(v)
 }
 
-function Bars({ data, plan, caption, baseRate: baseFraction }: { data: Data; plan: Extract<ChartPlan, { kind: 'bars' }>; caption: string; baseRate?: number | null }) {
+function Bars({ data, plan, caption, baseRate: baseFraction }: { data: ChartData; plan: Extract<ChartPlan, { kind: 'bars' }>; caption: string; baseRate?: number | null }) {
   const shown = data.rows.slice(0, MAX_BARS)
   const values = shown.map((r) => Number(r[plan.valueCol] ?? 0))
   const scaled = (v: number) => (plan.isRate ? ratePoints(v, plan) : v)
@@ -41,7 +30,7 @@ function Bars({ data, plan, caption, baseRate: baseFraction }: { data: Data; pla
     <>
       <div
         role="img"
-        aria-label={`Bar list: ${summary}${shown.length > 4 ? `, and ${shown.length - 4} more` : ''}.${baseRate !== null ? ` Base rate ${baseRate.toFixed(2)}%.` : ''}`}
+        aria-label={`Bar list: ${summary}${shown.length > 4 ? `, and ${shown.length - 4} more` : ''}.${baseRate !== null ? ` Base rate ${fmtPoints(baseRate)}.` : ''}`}
         className="flex flex-col gap-1.5"
       >
         {shown.map((r, i) => {
@@ -76,7 +65,7 @@ function Bars({ data, plan, caption, baseRate: baseFraction }: { data: Data; pla
         })}
       </div>
       <p className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink3">
-        {baseRate !== null && <span>Dashed line: base rate {baseRate.toFixed(2)}% (all labelled transactions)</span>}
+        {baseRate !== null && <span>Dashed line: base rate {fmtPoints(baseRate)} (all labelled transactions)</span>}
         <span>
           {data.row_count} rows · {data.truncated ? 'truncated' : 'not truncated'}
           {data.rows.length > MAX_BARS && ` · top ${MAX_BARS} shown`}
@@ -88,7 +77,7 @@ function Bars({ data, plan, caption, baseRate: baseFraction }: { data: Data; pla
 }
 
 /** The one hero visual of an answer, chosen by `planChart`. */
-export function HeroChart({ data, title, baseRate }: { data: Data; title: string; baseRate?: number | null }) {
+export function HeroChart({ data, title, baseRate }: { data: ChartData; title: string; baseRate?: number | null }) {
   const plan = planChart(data)
   return (
     <figure className="m-0 flex flex-col gap-3.5 border-y border-rule py-6">

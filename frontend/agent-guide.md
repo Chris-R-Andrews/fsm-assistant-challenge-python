@@ -16,16 +16,16 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 
 | Path | What |
 |---|---|
-| `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s |
-| `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building, `useModelLabel` |
-| `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table) |
-| `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase` |
-| `src/lib/verdict.ts` | `judge`: "Holds up" / "Does not hold up" and the headline sentence |
+| `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s; `errorReason(e)` is the message to show for any failed request |
+| `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building; `useModels()` (the one `GET /api/models` query) and `useModelLabel` |
+| `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table); `ChartData`, `labelOf`, `ratePoints` shared by `HeroChart` and `LineChartView` |
+| `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase`, `capitalize` |
+| `src/lib/verdict.ts` | `judge`: "Holds up" / "Does not hold up" and the headline sentence; `windowOf(windows, name)` for any discovery/holdout lookup |
 | `src/lib/rulebook.ts` | Rule book in `localStorage` (`fsm.rulebook.v1`) |
-| `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting (`windowLabel` "Jan–Jul", `windowLabelYear` "Jan–Jul 2019") |
+| `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting (`fmtPct`/`fmtPoints`, `fmtLift` "4×", `fmtPerDay`, `plural(n, 'row')`, `humanize` for column names, `windowLabel` "Jan–Jul", `windowLabelYear` "Jan–Jul 2019"). Format here, not inline in components |
 | `src/lib/windows.ts` | `useWindows()`: scoring-window labels from `GET /api/schema` `windows`, with the standard split as loading/error fallback. Use it for any window text; never hard-code months |
 | `src/lib/replay.ts`, `components/ReplayQuestions.tsx` | Recorded questions from `GET /api/replay/questions` as clickable suggestions (replay banner, "Replay · not recorded" state) |
-| `src/components/` | `Shell` (header, replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart` (+ `LineChartView`, the only Recharts importer, lazy-loaded), `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, buttons, tabs) |
+| `src/components/` | `Shell` (header, replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart` (+ `LineChartView`, the only Recharts importer, lazy-loaded), `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, button class strings, tabs) |
 | `src/pages/` | `Explore`, `Rules`, `Evals` |
 | `src/fixtures/` | API response fixtures (`raw/*.json` captured, `index.ts` re-exports + hand-written), `evals.ts` illustrative eval report |
 | `src/test/` | Vitest + Testing Library; `helpers.tsx` has `mockApi` (a fetch router over the fixtures), `renderApp` |
@@ -46,8 +46,9 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   label + number → ranked bars on a count column; else the table. The base rate is the overall
   labelled fraud rate, `base_rate` (a fraction) on the ask response: no extra request.
 - **Assumptions** are the API's free-text strings; each is a button. Changing one re-asks via
-  `/api/ask` with `"<question>\n\nChange of assumption: instead of "old", use "new"."` (the earlier
-  answer is already in `history`).
+  `/api/ask` with `"<question>\n\nAssumption change: instead of "old", use "new"."` (the earlier
+  answer is already in `history`). `reaskQuestion`, `originalQuestion` and `questionTitle` in
+  `Assumptions.tsx` own that format: read a question back through them, never with an inline `split`.
 - **Query details**: SQL tab (copy; edit → `POST /api/query`, which replaces the shown rows and is
   marked "edited by you"), Table tab, Run details (model, attempts, time, cost, tokens).
 - **Rules** → hand-off from Explore via router state `{insight, contextSql, fromQuestion,

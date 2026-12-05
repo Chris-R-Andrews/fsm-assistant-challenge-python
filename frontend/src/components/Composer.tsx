@@ -1,7 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api } from '../api/client'
-import { useSession } from '../lib/session'
+import { useModels, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
 import { ArrowUp, linkBtn } from './ui'
 
@@ -16,7 +14,7 @@ const STARTERS = [
 export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
   const { ask, model, setModel, entries } = useSession()
   const [text, setText] = useState('')
-  const models = useQuery({ queryKey: ['models'], queryFn: api.models, staleTime: Infinity })
+  const models = useModels()
   const win = useWindows()
   const busy = entries.some((e) => e.state === 'pending')
 

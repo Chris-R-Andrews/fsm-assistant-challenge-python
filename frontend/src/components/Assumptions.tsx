@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { capitalize } from '../lib/text'
+
+/** An assumption without its trailing full stop or spaces. */
+const trimEnd = (a: string) => a.replace(/[.\s]+$/, '')
 
 /** Display form: trailing punctuation dropped, first letter capitalised. */
-const display = (a: string) => {
-  const t = a.replace(/[.\s]+$/, '')
-  return t.charAt(0).toUpperCase() + t.slice(1)
-}
+const display = (a: string) => capitalize(trimEnd(a))
 
 const chip =
   'inline min-h-0 rounded-sm border-0 border-b-2 border-dotted border-accent bg-tint px-0.5 font-[inherit] text-[inherit] leading-[inherit] text-accentDeep'
@@ -60,7 +61,7 @@ export function Assumptions({
                 className={chip}
                 disabled={disabled}
                 onClick={() => {
-                  setDraft(a.replace(/[.\s]+$/, ''))
+                  setDraft(trimEnd(a))
                   setEditing(i)
                 }}
               >
@@ -77,7 +78,17 @@ export function Assumptions({
   )
 }
 
-/** The question sent when an assumption is changed (also added to `history` by the session). */
+/**
+ * The question sent when an assumption is changed (also added to `history` by the session):
+ * the original question, a blank line, then the change. `questionTitle` and `originalQuestion`
+ * read it back.
+ */
 export function reaskQuestion(question: string, oldValue: string, newValue: string): string {
-  return `${question}\n\nAssumption change: instead of "${oldValue.replace(/[.\s]+$/, '')}", use "${newValue}".`
+  return `${originalQuestion(question)}\n\nAssumption change: instead of "${trimEnd(oldValue)}", use "${newValue}".`
 }
+
+/** The question as asked, without any assumption change appended by `reaskQuestion`. */
+export const originalQuestion = (q: string) => q.split('\n\n')[0]
+
+/** The one-line form of a question, for titles and lists. */
+export const questionTitle = (q: string) => q.split('\n')[0]
