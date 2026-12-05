@@ -93,6 +93,9 @@ Decided shape (2026-12-05, see `TODO.md`):
 
 ## Conventions
 
+- **Before every commit: run `/simplify`, then `/code-review`, fix what they find, then commit**
+  (the user's standing rule, 2026-12-05). The main session reviews a helper branch's diff this way
+  before merging it; helpers do the same before their final commit.
 - Python 3.12 with **uv** (`pyproject.toml`, `uv.lock`, src layout), **ruff** (line length
   100), **pytest**; a `Makefile` with `setup`, `api`, `test`, `lint`, `format`, `fixtures`, `eval`.
   Run Python through `uv run …`.
