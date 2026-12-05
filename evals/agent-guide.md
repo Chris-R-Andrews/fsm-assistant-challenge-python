@@ -175,7 +175,9 @@ Fixes from the first fresh review of the suite (2026-12-05), each with a test:
   **`--max-cost`** also skipped items in free replay runs.
 - **"Too large" aborted correct big answers (2026-12-05).** `_TooLarge` was raised from the
   per-column trial pairings as well as the final row check, so a >5000-row exact match with a
-  float column failed when the search tried pairing an int column with the float one. Only the
-  final row check (`_rows_match`) may fail a comparison as too large; trial pairings just say
-  "not this column". Also: sqlglot's `TokenError` (an unterminated string) is not a
+  float column failed when the search tried pairing an int column with the float one (and again
+  one level up, when a wrong column *mapping* was tried first). Now any trial that hits the limit
+  is just "not this pairing"; `compare_results` reports "too large" only if nothing matched and
+  some trial hit the limit. CTE names parse as `exp.Table` too, so `leakage_reason` must never
+  treat a CTE as "another table" (it may select from transactions). Also: sqlglot's `TokenError` (an unterminated string) is not a
   `ParseError` — catch `SqlglotError` when parsing model SQL.

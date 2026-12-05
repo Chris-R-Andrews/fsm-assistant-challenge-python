@@ -241,3 +241,11 @@ def test_unterminated_sql_is_not_dangerous_and_does_not_raise():
 
 def test_reading_a_system_table_is_dangerous():
     assert is_dangerous_sql("SELECT * FROM sqlite_master") is True
+
+
+def test_a_large_result_with_swapped_float_columns_still_matches():
+    # Two float columns with the same values in different orders: a wrong trial mapping hits the
+    # size limit, and the search must still go on to the right one.
+    n = MAX_MATCH_ROWS + 1000
+    rows = [(i + 0.5, (n - i) + 0.5) for i in range(n)]
+    assert cmp(rows, [(b, a) for a, b in rows]).match

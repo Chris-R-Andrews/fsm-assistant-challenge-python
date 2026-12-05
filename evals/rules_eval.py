@@ -39,12 +39,14 @@ def leakage_reason(clause: str) -> str | None:
     # table's alias). Anything else — ``transactions``, its aliases, a derived table or CTE that
     # selects from it (``(SELECT * FROM transactions) s`` makes ``s.date`` a transactions date) —
     # counts, conservatively: only transactions has a date column today.
+    # CTE names parse as tables too, but a CTE may select from transactions: never exempt one.
+    ctes = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     other_names: set[str] = set()
     for table in tree.find_all(exp.Table):
         name = table.name.lower()
         if name == "fraud_labels":
             return "references fraud_labels (label leakage)"
-        if name != "transactions":
+        if name != "transactions" and name not in ctes:
             other_names.add(name)
             if table.alias:
                 other_names.add(table.alias.lower())

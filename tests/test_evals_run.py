@@ -342,3 +342,13 @@ def test_period_leak_through_a_derived_table_and_bad_tokens():
     )
     assert leakage_reason(clause) is not None
     assert leakage_reason("amount_usd_cents > 'abc") is None  # unterminated: left to the core
+
+
+def test_period_leak_through_a_cte_is_flagged_but_merchant_ctes_are_not():
+    leak = (
+        "id IN (WITH s AS (SELECT * FROM transactions) "
+        "SELECT id FROM s WHERE s.date >= '2019-08-01')"
+    )
+    assert leakage_reason(leak) is not None
+    ok = "merchant_id IN (WITH x AS (SELECT id FROM merchants) SELECT id FROM x)"
+    assert leakage_reason(ok) is None

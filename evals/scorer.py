@@ -118,10 +118,7 @@ def _col_compatible(ref_col: list[Any], cand_col: list[Any], scale: float, order
     # Only floats can sort differently yet match within tolerance; anything else is final.
     if not any(isinstance(v, float) for v in b):
         return False
-    try:
-        return _multiset_match(a, b, lambda x, y: value_match(x, y, scale))
-    except _TooLarge:
-        return False  # only the final row check may fail the whole comparison as too large
+    return _multiset_match(a, b, lambda x, y: value_match(x, y, scale))
 
 
 class _TooLarge(Exception):
@@ -200,15 +197,32 @@ def compare_results(
     ordered: bool = False,
     scale_ok: bool = False,
 ) -> Match:
-    """Does the candidate result contain the reference result? See the module docstring."""
-    try:
-        return _compare(ref_cols, ref_rows, cand_cols, cand_rows, ordered, scale_ok)
-    except _TooLarge:
+    """Does the candidate result contain the reference result? See the module docstring.
+
+    The tolerance fallback (``_multiset_match``) refuses more than MAX_MATCH_ROWS rows. A trial
+    that hits that limit is only "not this pairing": the search goes on, and "too large" is the
+    reason only when nothing matched and some trial hit the limit.
+    """
+    too_large = False
+
+    def fits(check, *args) -> bool:
+        nonlocal too_large
+        try:
+            return check(*args)
+        except _TooLarge:
+            too_large = True
+            return False
+
+    m = _compare(ref_cols, ref_rows, cand_cols, cand_rows, ordered, scale_ok, fits)
+    if not m.match and too_large:
         n = len(ref_rows)
         return Match(False, f"result too large to compare ({n} rows > {MAX_MATCH_ROWS})")
+    return m
 
 
-def _compare(ref_cols, ref_rows, cand_cols, cand_rows, ordered: bool, scale_ok: bool) -> Match:
+def _compare(
+    ref_cols, ref_rows, cand_cols, cand_rows, ordered: bool, scale_ok: bool, fits
+) -> Match:
     m, k = len(ref_cols), len(cand_cols)
     if len(ref_rows) != len(cand_rows):
         return Match(False, f"row count {len(cand_rows)}, expected {len(ref_rows)}")
@@ -225,14 +239,10 @@ def _compare(ref_cols, ref_rows, cand_cols, cand_rows, ordered: bool, scale_ok: 
             (c, s)
             for c in range(k)
             for s in scales
-            if _col_compatible(rc, _column(cand_rows, c), s, ordered)
+            if fits(_col_compatible, rc, _column(cand_rows, c), s, ordered)
         ]
         if not opts:
-            why = f"no candidate column matches reference column {ref_cols[j]!r}"
-            if len(ref_rows) > MAX_MATCH_ROWS:
-                n = len(ref_rows)
-                why += f" (result too large to compare: {n} rows > {MAX_MATCH_ROWS})"
-            return Match(False, why)
+            return Match(False, f"no candidate column matches reference column {ref_cols[j]!r}")
         options[j] = opts
 
     order = sorted(options, key=lambda j: len(options[j]))
@@ -246,7 +256,7 @@ def _compare(ref_cols, ref_rows, cand_cols, cand_rows, ordered: bool, scale_ok: 
             budget -= 1
             # Ordered: every column matched positionally, so rows match. Unordered: the columns
             # match as multisets; check the rows hold together.
-            if ordered or m == 1 or _rows_match(ref_rows, cand_rows, mapping):
+            if ordered or m == 1 or fits(_rows_match, ref_rows, cand_rows, mapping):
                 return dict(mapping)
             return None
         j = order[i]
