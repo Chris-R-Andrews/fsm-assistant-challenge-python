@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import * as fx from '../fixtures'
 import { planChart } from '../lib/chart'
-import { fmtPct, fmtPoints, windowLabel, windowLabelYear } from '../lib/format'
+import { fmtLift, fmtPct, fmtPerDay, fmtPoints, plural, windowLabel, windowLabelYear } from '../lib/format'
 import { deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
+import { originalQuestion, questionTitle, reaskQuestion } from '../components/Assumptions'
 import { judge } from '../lib/verdict'
 
 describe('planChart', () => {
@@ -74,5 +75,30 @@ describe('percent formatting', () => {
     expect(fmtPct(0.1869)).toBe('18.7%')
     expect(fmtPct(0)).toBe('0.0%')
     expect(fmtPct(0.0033, 1)).toBe('0.3%')
+  })
+})
+
+describe('small formatters', () => {
+  it('pluralises, and formats lift and alerts per day', () => {
+    expect([plural(1, 'row'), plural(0, 'row'), plural(3, 'model call')]).toEqual(['1 row', '0 rows', '3 model calls'])
+    expect([fmtLift(4.21), fmtLift(4.21, 1), fmtLift(null)]).toEqual(['4×', '4.2×', 'n/a'])
+    expect([fmtPerDay(12.6), fmtPerDay(3.04), fmtPerDay(2.46)]).toEqual(['13', '3', '2.5'])
+  })
+})
+
+describe('re-asked questions', () => {
+  it('keeps a multi-paragraph question whole when an assumption changes', () => {
+    const q = 'Fraud by brand\n\nOnly online, 2019'
+    const re = reaskQuestion(q, 'All years.', 'Only 2019')
+    expect(originalQuestion(re)).toBe(q)
+    expect(questionTitle(re)).toBe('Fraud by brand Only online, 2019')
+    expect(questionTitle('Compare fraud rate\nby merchant category')).toBe('Compare fraud rate by merchant category')
+  })
+
+  it('round-trips through reaskQuestion, and a second change replaces the first', () => {
+    const once = reaskQuestion('Fraud rate by brand?', 'All years.', 'Only 2019')
+    expect(once).toBe('Fraud rate by brand?\n\nAssumption change: instead of "All years", use "Only 2019".')
+    expect(questionTitle(once)).toBe('Fraud rate by brand?')
+    expect(originalQuestion(reaskQuestion(once, 'a', 'b'))).toBe('Fraud rate by brand?')
   })
 })

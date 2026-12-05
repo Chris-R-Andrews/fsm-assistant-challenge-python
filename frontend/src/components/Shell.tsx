@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { NavLink, Outlet } from 'react-router-dom'
 import { api } from '../api/client'
-import { fmtCost } from '../lib/format'
+import { fmtCost, plural } from '../lib/format'
 import { useRuleBook } from '../lib/rulebook'
 import { useSession } from '../lib/session'
 import { ReplayQuestions } from './ReplayQuestions'
@@ -48,8 +48,8 @@ export function Shell() {
             </span>
           ) : null}
           <span>
-            Session {fmtCost(costUsd)} · {questions} question{questions === 1 ? '' : 's'}
-            {rules.length > 0 && `, ${rules.length} rule${rules.length === 1 ? '' : 's'}`}
+            Session {fmtCost(costUsd)} · {plural(questions, 'question')}
+            {rules.length > 0 && `, ${plural(rules.length, 'rule')}`}
           </span>
         </div>
       </header>

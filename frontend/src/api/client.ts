@@ -25,6 +25,9 @@ export class ApiError extends Error {
   }
 }
 
+/** The message to show for a failed request: the API's `reason`, else the error's text. */
+export const errorReason = (e: unknown): string => (e instanceof ApiError ? e.reason : String(e))
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {

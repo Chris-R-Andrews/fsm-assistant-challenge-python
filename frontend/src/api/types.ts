@@ -143,12 +143,6 @@ export interface ReplayQuestions {
   questions: string[]
 }
 
-/** Body of every 4xx/5xx from the API (FastAPI 422s keep their own shape; see ApiError). */
-export interface ErrorDetail {
-  error: string
-  reason: string
-}
-
 export interface SchemaColumn {
   name: string
   type: string

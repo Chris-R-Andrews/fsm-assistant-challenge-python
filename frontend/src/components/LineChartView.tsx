@@ -1,19 +1,9 @@
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { Cell } from '../api/types'
-import type { ChartPlan } from '../lib/chart'
-
-interface Data {
-  columns: string[]
-  rows: Cell[][]
-  truncated: boolean
-  row_count: number
-}
-
-const humanize = (c: string) => c.replace(/_/g, ' ')
-const labelOf = (v: Cell) => (v === null ? '–' : String(v))
+import { labelOf, type ChartData, type ChartPlan } from '../lib/chart'
+import { humanize } from '../lib/format'
 
 /** Recharts line chart for a time series result. Loaded lazily by `HeroChart`. */
-export default function LineChartView({ data, plan }: { data: Data; plan: Extract<ChartPlan, { kind: 'line' }> }) {
+export default function LineChartView({ data, plan }: { data: ChartData; plan: Extract<ChartPlan, { kind: 'line' }> }) {
   const points = data.rows.map((r) => ({ x: labelOf(r[plan.xCol]), y: Number(r[plan.yCol] ?? 0) }))
   return (
     <>

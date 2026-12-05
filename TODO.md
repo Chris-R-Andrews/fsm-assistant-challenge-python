@@ -6,6 +6,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
+- [ ] **T-43** Number formats — should the rule book's precision/recall ("18.7", no %) and the scorecard's alerts/day ("3.0") use the shared formats ("18.7%", "3")? A small visible change · frontend simplify helper, 2026-12-05 · added 2026-12-05
+
 - [ ] **T-32** Rule verdict thresholds — "Holds up" now means holdout precision and recall ≥ 80% of discovery, lift ≥ 2, ≥ 1 alert and ≥ 1 fraud caught (`frontend/src/lib/verdict.ts`); it passes the weak "over $500" rule at 9× lift — make it stricter? · frontend helper · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
@@ -28,9 +30,17 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Assistant (MVP)
 
+- [ ] **T-38** Bug: a WHERE clause like `1=1) OR (1=1` passes `validate_rule`; wrapped as `… AND (<clause>)` it drops the date-window filter, so discovery and holdout metrics are inflated and identical (`src/fsm_assistant/rules.py:236`; reviewer reproduced it) · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-39** Bug: when a query already has a LIMIT the guard returns the caller's original SQL text instead of the checked tree, so any sqlglot/SQLite parse difference escapes the allowlist (`src/fsm_assistant/guard.py:168`) · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-40** Bug: `normalise_clause` only strips `WHERE ` + space; `WHERE\n…` fails to parse (`src/fsm_assistant/rules.py:105`) · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-41** Bug: `.strip()` on model output that may be a number or null raises AttributeError → HTTP 500, breaking "ask never raises for model failures" (`nl2sql.py:195`, `rules.py:366`) · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-42** Whitespace-only questions pass `min_length=1` and cost a model call (`api/models.py:49`); `FSM_MAX_REPAIRS`, `FSM_MAX_ROWS` and timeouts have no range checks (`config.py:66`) · fresh code review, 2026-12-05 · added 2026-12-05
+
 
 
 ### Frontend
+
+- [ ] **T-37** (in progress — frontend simplified and merged ca6ca1c; backend + evals next) `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
 
