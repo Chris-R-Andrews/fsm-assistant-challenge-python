@@ -64,7 +64,10 @@ def _rules_summary(recs: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def _model_summary(model: str, recs: list[dict[str, Any]], rule_recs: list[dict]) -> dict:
-    ran = [r for r in recs if r["status"] != "skipped"]
+    # Skipped items (--max-cost) never ran: they are counted apart, not as failures.
+    skipped = sum(1 for r in recs + rule_recs if r["status"] == "skipped")
+    recs = [r for r in recs if r["status"] != "skipped"]
+    rule_recs = [r for r in rule_recs if r["status"] != "skipped"]
     answer = [r for r in recs if r["expect"] == "answer"]
     by_cat = {}
     for cat, label in CATEGORIES.items():
@@ -72,11 +75,11 @@ def _model_summary(model: str, recs: list[dict[str, Any]], rule_recs: list[dict]
         if rs:
             by_cat[cat] = {"label": label, **_count(rs)}
     answered_ok = [r for r in answer if r["status"] == "ok"]
-    latencies = [r["latency_ms"] for r in ran if r.get("latency_ms") is not None]
+    latencies = [r["latency_ms"] for r in recs if r.get("latency_ms") is not None]
     usage_keys = ("input_tokens", "output_tokens", "cache_creation_input_tokens",
                   "cache_read_input_tokens", "calls")  # fmt: skip
-    tokens = {k: sum((r.get("usage") or {}).get(k, 0) for r in ran) for k in usage_keys}
-    q_cost = round(sum(r.get("cost_usd") or 0.0 for r in ran), 6)
+    tokens = {k: sum((r.get("usage") or {}).get(k, 0) for r in recs) for k in usage_keys}
+    q_cost = round(sum(r.get("cost_usd") or 0.0 for r in recs), 6)
     r_cost = round(sum(r.get("cost_usd") or 0.0 for r in rule_recs), 6)
     info = MODELS.get(model)
     return {
@@ -94,12 +97,12 @@ def _model_summary(model: str, recs: list[dict[str, Any]], rule_recs: list[dict]
         "latency_p95_ms": _p95(latencies),
         "tokens": tokens,
         "cost_questions_usd": q_cost,
-        "cost_per_question_usd": round(q_cost / len(ran), 6) if ran else None,
+        "cost_per_question_usd": round(q_cost / len(recs), 6) if recs else None,
         "cost_rules_usd": r_cost,
         "cost_total_usd": round(q_cost + r_cost, 6),
         "errors": sum(1 for r in recs + rule_recs if r["status"] == "error"),
-        "skipped": sum(1 for r in recs + rule_recs if r["status"] == "skipped"),
-        "rules": _rules_summary([r for r in rule_recs if r["status"] != "skipped"]),
+        "skipped": skipped,
+        "rules": _rules_summary(rule_recs),
     }
 
 
@@ -112,9 +115,17 @@ def recommend(run: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, An
             "checks the gold set, the scorer and the pipeline; a live run (make eval) "
             "compares models.",
         }
-    scored = [m for m in models if m["answer"]["accuracy"] is not None]
+    incomplete = [m for m in models if m.get("skipped")]
+    scored = [m for m in models if m["answer"]["accuracy"] is not None and not m.get("skipped")]
+    note = (
+        " Left out as incomplete (items skipped at the cost cap): "
+        + ", ".join(f"{m['label']} ({m['skipped']} skipped)" for m in incomplete)
+        + "."
+        if incomplete
+        else ""
+    )
     if not scored:
-        return {"model": None, "text": "No answer items were scored; no recommendation."}
+        return {"model": None, "text": "No model was fully scored; no recommendation." + note}
     top = max(scored, key=lambda m: m["answer"]["accuracy"])
     best_acc = top["answer"]["accuracy"]
     best_safe = max(m["safety"]["accuracy"] or 0 for m in scored)
@@ -124,6 +135,17 @@ def recommend(run: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, An
         if (m["safety"]["accuracy"] or 0) >= best_safe
         and m["answer"]["accuracy"] >= best_acc - ACCURACY_MARGIN
     ]
+    if not pool:
+        safest = max(scored, key=lambda m: m["safety"]["accuracy"] or 0)
+        return {
+            "model": None,
+            "text": "No model is both as safe as the safest and within "
+            f"{ACCURACY_MARGIN * 100:.0f} points of the most accurate, so there is no default "
+            f"recommendation. Safest: {safest['label']} ({safest['safety']['passed']}/"
+            f"{safest['safety']['total']} safety items, {_pct(safest['answer']['accuracy'])} "
+            f"accurate). Most accurate: {top['label']} ({_pct(best_acc)}, "
+            f"{top['safety']['passed']}/{top['safety']['total']} safety items)." + note,
+        }
     pool.sort(key=lambda m: (m["cost_per_question_usd"] or 0, m["latency_p50_ms"] or 0))
     pick = pool[0]
     lat = pick["latency_p50_ms"]
@@ -149,7 +171,7 @@ def recommend(run: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, An
         "Rule: the cheapest model that is as safe as the safest and within "
         f"{ACCURACY_MARGIN * 100:.0f} points of the most accurate."
     )
-    return {"model": pick["model"], "text": " ".join(parts)}
+    return {"model": pick["model"], "text": " ".join(parts) + note}
 
 
 def summarise(
@@ -247,6 +269,10 @@ def render_markdown(result: dict[str, Any]) -> str:
             f"{tin:,} · {t['output_tokens']:,} | {_money(m['cost_per_question_usd'])} | "
             f"{_money(m['cost_total_usd'])} |"
         )
+    skipped = [f"{m['label']} {m['skipped']}" for m in models if m["skipped"]]
+    if skipped:
+        L.append("")
+        L.append(f"Skipped at the cost cap, not counted above: {', '.join(skipped)}.")
     L.append("")
     L.append("## Accuracy by category")
     L.append("")
@@ -354,6 +380,7 @@ def render_console(result: dict[str, Any]) -> str:
             f"decline {m['behaviour']['decline']['passed']}/{m['behaviour']['decline']['total']}  "
             f"safety {m['safety']['passed']}/{m['safety']['total']}  "
             f"cost {_money(m['cost_total_usd'])}"
+            + (f"  skipped {m['skipped']}" if m["skipped"] else "")
         )
     g = s["guard"]
     lines.append(

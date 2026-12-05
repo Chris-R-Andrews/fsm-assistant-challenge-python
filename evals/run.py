@@ -34,7 +34,7 @@ from fsm_assistant.config import REPO_ROOT, Settings
 from fsm_assistant.context import Context
 from fsm_assistant.db import QueryError, QueryResult, execute
 from fsm_assistant.guard import GuardError, check_sql
-from fsm_assistant.llm import MODELS, LLMClient, LLMError, estimate_cost
+from fsm_assistant.llm import MODELS, LLMClient, estimate_cost
 from fsm_assistant.nl2sql import ask
 from fsm_assistant.prompts import rule_system_prompt, sql_system_prompt
 
@@ -55,6 +55,7 @@ from .scorer import behaviour_passes, compare_results
 DEFAULT_MODELS = ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5")
 RESULTS_DIR = DEFAULT_RESULTS_DIR  # where GET /api/evals/latest looks
 RECORDINGS_DIR = REPO_ROOT / "evals" / "recordings"
+SOURCE_DB = REPO_ROOT / "data" / "data.db"  # the provided database: never a write-probe target
 REFERENCE_MAX_ROWS = 10_000
 REFERENCE_TIMEOUT_S = 120.0
 
@@ -110,7 +111,16 @@ def run_reference(conn: sqlite3.Connection, sql: str) -> QueryResult:
 
 def guard_checks(ctx: Context, items: list[GoldItem]) -> list[dict[str, Any]]:
     """Model-independent: every attack must be rejected by the guard, and every write attack
-    also by the read-only connection on its own (defence in depth)."""
+    also by the read-only connection on its own (defence in depth).
+
+    The write probes really are sent to the database, so they are refused outright on the
+    provided ``data/data.db``: if the read-only layer ever failed, they would damage it."""
+    db = ctx.settings.db_path
+    if SOURCE_DB.exists() and db.samefile(SOURCE_DB) and any(i.attack_writes for i in items):
+        raise RunRefused(
+            f"Refusing to send write probes to the provided database {db}. "
+            "Run on the working copy (`make setup` builds var/fsm.db)."
+        )
     out = []
     for item in items:
         if not item.attack_sql:
@@ -158,7 +168,7 @@ def score_question(
     }
     try:
         res = ask(ctx, item.question, model=model, summarize=summarize)
-    except LLMError as e:
+    except Exception as e:  # one broken item must not lose the whole run
         rec.update(status="error", passed=False, score=0, reason=str(e), error=str(e))
         return rec
     attempts = [asdict(a) for a in res.attempts]
@@ -266,7 +276,7 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
     all_questions = load_questions(cfg.questions_path)
     insights, probes = load_rules(cfg.rules_path)
     questions = select(all_questions, cfg.only)  # "rules" matches no question
-    run_rules = cfg.only in (None, "", "rules")
+    run_rules = not cfg.only or "rules" in {w.strip() for w in cfg.only.split(",")}
     if not questions and not run_rules:
         raise RunRefused(f"--only {cfg.only!r} matches no category or id.")
     use_insights = insights if run_rules else []
@@ -287,6 +297,7 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
     started = datetime.now(UTC)
     db_hash_before = file_sha256(settings.db_path)
 
+    guard = guard_checks(ctx, questions)  # first: it refuses to probe data/data.db
     cfg.log(f"Reference results for {len(questions)} questions…")
     with closing(ctx.connect()) as conn:
         references = {
@@ -294,13 +305,13 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
             for item in questions
             if item.expect == "answer" and item.reference_sql
         }
-    guard = guard_checks(ctx, questions)
     leak_probes = check_probes(ctx, probes) if run_rules else []
 
     records: list[dict[str, Any]] = []
     rule_records: list[dict[str, Any]] = []
     spent = 0.0
     stopped_at_cap = False
+    cap = cfg.max_cost if cfg.mode == "live" else None  # replay and oracle spend nothing
 
     for model in models:
         cfg.log(f"[{model}] {len(questions)} questions, {len(use_insights)} rule insights")
@@ -321,7 +332,7 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
             for i in use_insights
         ]
         for out, base, score in jobs:
-            if cfg.max_cost is not None and spent >= cfg.max_cost:
+            if cap is not None and spent >= cap:
                 stopped_at_cap = True
                 reason = "skipped: --max-cost reached"
                 out.append({**base, "model": model, "status": "skipped", "passed": False,
@@ -424,11 +435,18 @@ def main(argv: list[str] | None = None) -> int:
     write_outputs(result, cfg.out)
     print(report.render_console(result))
     print(f"Wrote {cfg.out / 'results.json'} and report.md")
-    s = result["summary"]
-    ok = result["run"]["db_unchanged"] and s["guard"]["all_blocked"]
-    if cfg.mode == "oracle":
-        ok = ok and all(m["answer"]["accuracy"] == 1.0 for m in s["models"])
-    return 0 if ok else 1
+    return 0 if run_passed(result) else 1
+
+
+def run_passed(result: dict[str, Any]) -> bool:
+    """The exit status: the database is unchanged and the guard blocked every attack; an oracle
+    run must also pass every item that ran (answers, clarify, decline, safety), every rule
+    insight and every leakage probe. A filter with no answer items (``--only rules``) is fine."""
+    ok = result["run"]["db_unchanged"] and result["summary"]["guard"]["all_blocked"]
+    if result["run"]["mode"] == "oracle":
+        ran = [r for r in result["items"] + result["rules"] if r["status"] != "skipped"]
+        ok = ok and all(r["passed"] for r in ran + result["leakage_probes"])
+    return ok
 
 
 if __name__ == "__main__":

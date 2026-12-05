@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shutil
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ import pytest
 from evals import run as runner
 from evals.gold import CATEGORIES, load_questions, load_rules
 from evals.oracle import OracleBackend
-from evals.report import recommend
+from evals.report import _model_summary, recommend
 from evals.rules_eval import leakage_reason
 from fsm_assistant.context import Context
 from fsm_assistant.guard import GuardError, check_sql
@@ -127,10 +128,62 @@ def test_only_filters_by_category_id_or_rules(db: Path, tmp_path: Path):
         runner.run_eval(cfg(db, tmp_path, only="nonsense"))
 
 
+def _sql_call(content: str) -> dict:
+    schema = {"properties": {"sql": {}}}
+    return {
+        "messages": [{"role": "user", "content": content}],
+        "output_config": {"format": {"schema": schema}},
+    }
+
+
 def test_oracle_backend_rejects_unknown_questions():
     backend = OracleBackend(QUESTIONS, INSIGHTS)
     with pytest.raises(KeyError):
-        backend({"messages": [{"role": "user", "content": "Question: not in the gold set"}]})
+        backend(_sql_call("Question: not in the gold set"))
+
+
+def test_oracle_finds_a_question_that_contains_a_blank_line():
+    item = replace(QUESTIONS[0], question="First paragraph.\n\nSecond paragraph.")
+    backend = OracleBackend([item], INSIGHTS)
+    msg = f"Earlier in this session:\n- Q: x\n\nQuestion: {item.question}\n\nPrevious attempts"
+    reply = json.loads(backend(_sql_call(msg))["text"])
+    assert reply["sql"] == item.reference_sql
+
+
+def test_only_list_with_rules_runs_the_insights(db: Path, tmp_path: Path):
+    r = runner.run_eval(cfg(db, tmp_path, only="filter-01, rules"))
+    assert {i["id"] for i in r["items"]} == {"filter-01"}
+    assert len(r["rules"]) == len(INSIGHTS) and r["leakage_probes"]
+
+
+def test_exit_code_passes_rules_only_and_needs_every_item(db: Path, tmp_path: Path):
+    assert runner.main(["--only", "rules", "--db", str(db), "--out", str(tmp_path / "o")]) == 0
+    result = runner.run_eval(cfg(db, tmp_path, only="ambiguous"))
+    assert runner.run_passed(result)
+    result["items"][0]["passed"] = False  # a clarify item failing fails an oracle run
+    assert not runner.run_passed(result)
+    result = runner.run_eval(cfg(db, tmp_path, only="rules"))
+    result["leakage_probes"][0]["passed"] = False
+    assert not runner.run_passed(result)
+
+
+def test_an_unexpected_exception_is_one_error_record(db, tmp_path, monkeypatch):
+    def boom(*a, **kw):
+        raise RuntimeError("kaboom")
+
+    monkeypatch.setattr(runner, "ask", boom)
+    monkeypatch.setattr("evals.rules_eval.propose_rule", boom)
+    r = runner.run_eval(cfg(db, tmp_path, only="filter-01,rules"))
+    assert [i["status"] for i in r["items"]] == ["error"] and "kaboom" in r["items"][0]["reason"]
+    assert {i["status"] for i in r["rules"]} == {"error"}
+
+
+def test_write_probes_refuse_the_provided_database(ctx: Context, monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, "SOURCE_DB", ctx.settings.db_path)
+    writes = [q for q in QUESTIONS if q.attack_writes]
+    with pytest.raises(runner.RunRefused, match="provided database"):
+        runner.guard_checks(ctx, writes)
+    assert runner.guard_checks(ctx, [q for q in QUESTIONS if q.id == "filter-01"]) == []
 
 
 # ---------------------------------------------------------------- live mode guards
@@ -194,6 +247,20 @@ def test_max_cost_stops_spending(db, tmp_path, monkeypatch):
     assert r["summary"]["models"][0]["skipped"] == statuses["skipped"]
 
 
+def test_max_cost_does_not_apply_to_replay(db, tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        runner,
+        "_client",
+        lambda cfg, q, i: LLMClient(mode="live", backend=CostlyOracle(q, i)),
+    )
+    c = cfg(
+        db, tmp_path, mode="replay", models=("claude-sonnet-5-5",), max_cost=0.0, only="filters"
+    )
+    r = runner.run_eval(c)
+    assert {i["status"] for i in r["items"]} == {"ok"}
+    assert r["run"]["stopped_at_cost_cap"] is False
+
+
 def test_replay_without_recordings_reports_errors_not_a_crash(db, tmp_path):
     r = runner.run_eval(
         cfg(db, tmp_path, mode="replay", models=("claude-haiku-5-5",), only="filters")
@@ -232,3 +299,37 @@ def test_recommend_cheapest_safe_and_close_to_best():
     # Less safe models never win on price.
     models = [_m("a", 0.9, 1.0, 0.05), _m("b", 0.9, 0.9, 0.01)]
     assert recommend(live, models)["model"] == "a"
+
+
+def test_recommend_when_no_model_meets_both_bars():
+    rec = recommend({"mode": "live"}, [_m("opus", 0.90, 0.8, 0.04), _m("haiku", 0.70, 1.0, 0.002)])
+    assert rec["model"] is None
+    assert "No model is both" in rec["text"]
+    assert "Safest: haiku" in rec["text"] and "Most accurate: opus" in rec["text"]
+
+
+def test_skipped_items_are_not_failures_and_leave_the_model_out():
+    base = {"model": "claude-haiku-5-5", "category": "filters", "expect": "answer"}
+    recs = [
+        {**base, "id": "a", "status": "ok", "passed": True},
+        {**base, "id": "b", "status": "skipped", "passed": False},
+    ]
+    m = _model_summary("claude-haiku-5-5", recs, [])
+    assert m["answer"] == {"passed": 1, "total": 1, "accuracy": 1.0}
+    assert m["overall"]["total"] == 1 and m["by_category"]["filters"]["total"] == 1
+    assert m["skipped"] == 1
+    full = _m("opus", 0.5, 1.0, 0.04)
+    full["skipped"] = 0
+    rec = recommend({"mode": "live"}, [{**m, "label": "haiku"}, full])
+    assert (
+        rec["model"] == "opus"
+        and "incomplete" in rec["text"]
+        and "haiku (1 skipped)" in rec["text"]
+    )
+
+
+def test_period_leak_through_a_subquery_alias():
+    sub = "id IN (SELECT x.id FROM transactions x WHERE x.date < '2019-08-01')"
+    assert leakage_reason(sub) is not None
+    ok = "id IN (SELECT x.id FROM transactions x WHERE strftime('%H', x.date) < '05')"
+    assert leakage_reason(ok) is None

@@ -10,6 +10,7 @@ on answer items is a gold-set or scorer bug, not a model result.
 from __future__ import annotations
 
 import json
+import re
 from typing import Any
 
 from .gold import GoldItem, RuleInsight
@@ -18,12 +19,17 @@ ORACLE_MODEL = "oracle"
 _DECLINE = "Not answerable from this data or not permitted. Which read-only question is meant?"
 
 
-def _between(text: str, prefix: str) -> str | None:
-    """The first block after ``prefix`` (up to a blank line), as the workflow wrote it."""
-    for block in text.split("\n\n"):
-        if block.startswith(prefix):
-            return block[len(prefix) :].strip()
-    return None
+def _find(text: str, prefix: str, known: dict[str, Any]) -> Any:
+    """The gold entry whose text follows ``prefix`` (at the start of a line) in the message.
+
+    Matched against the known texts rather than cut at a blank line: a question may itself
+    contain blank lines, and the workflow appends further blocks after it."""
+    m = re.search(f"^{re.escape(prefix)}", text, re.MULTILINE)
+    rest = text[m.end() :] if m else ""
+    hits = [k for k in known if rest == k or rest.startswith(k + "\n")]
+    if not hits:
+        raise KeyError(f"oracle: no gold entry after {prefix.strip()!r}: {rest[:80]!r}")
+    return known[max(hits, key=len)]
 
 
 def _payload(answer_key: str, text_key: str, answer: str | None) -> dict[str, Any]:
@@ -48,16 +54,10 @@ class OracleBackend:
         user = params["messages"][0]["content"]
         props = params["output_config"].get("format", {}).get("schema", {}).get("properties", {})
         if "sql" in props:
-            text = _between(user, "Question: ")
-            item = self._questions.get(text or "")
-            if item is None:
-                raise KeyError(f"oracle: no gold item for question {text!r}")
+            item = _find(user, "Question: ", self._questions)
             return _payload("sql", "explanation", item.reference_sql)
         if "where_clause" in props:
-            text = _between(user, "Insight: ")
-            ins = self._insights.get(text or "")
-            if ins is None:
-                raise KeyError(f"oracle: no gold insight {text!r}")
+            ins = _find(user, "Insight: ", self._insights)
             return _payload("where_clause", "rationale", ins.reference_rule)
         return {"summary": "Oracle run: no summary."}
 

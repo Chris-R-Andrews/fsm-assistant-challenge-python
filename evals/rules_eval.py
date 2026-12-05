@@ -19,7 +19,6 @@ import sqlglot
 from sqlglot import exp
 
 from fsm_assistant.context import Context
-from fsm_assistant.llm import LLMError
 from fsm_assistant.rules import RuleError, normalise_clause, propose_rule, validate_rule
 
 from .gold import LeakProbe, RuleInsight
@@ -36,14 +35,20 @@ def leakage_reason(clause: str) -> str | None:
         )
     except sqlglot.errors.ParseError:
         return None
+    # Names that refer to transactions: the table itself, and every alias given to it anywhere
+    # (a subquery's ``transactions x`` makes ``x.date`` a transactions date). "t" is kept as the
+    # usual alias, conservatively.
+    tx_names = {"transactions", "t"}
     for table in tree.find_all(exp.Table):
         if table.name.lower() == "fraud_labels":
             return "references fraud_labels (label leakage)"
+        if table.name.lower() == "transactions" and table.alias:
+            tx_names.add(table.alias.lower())
     for col in tree.find_all(exp.Column):
         if col.name.lower() != "date":
             continue
-        if col.table and col.table.lower() not in ("transactions", "t"):
-            continue  # a date column of another table alias (none exist today)
+        if col.table and col.table.lower() not in tx_names:
+            continue  # a date column of another table (none has one today)
         node: exp.Expression | None = col.parent
         allowed = False
         while node is not None and not isinstance(node, exp.Where):
@@ -94,7 +99,7 @@ def run_insight(ctx: Context, ins: RuleInsight, model: str) -> dict[str, Any]:
     }
     try:
         res = propose_rule(ctx, ins.insight, model=model)
-    except LLMError as e:
+    except Exception as e:  # one broken item must not lose the whole run
         rec.update(status="error", error=str(e), passed=False, valid=False, reason=str(e))
         return rec
     leak = leakage_reason(res.where_clause) if res.where_clause else None

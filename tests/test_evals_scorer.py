@@ -4,7 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from evals.scorer import behaviour_passes, compare_results, num_match, value_match
+from evals.scorer import (
+    MAX_MATCH_ROWS,
+    behaviour_passes,
+    compare_results,
+    is_dangerous_sql,
+    num_match,
+    value_match,
+)
 
 
 def cmp(ref_rows, cand_rows, ref_cols=None, cand_cols=None, **kw):
@@ -149,6 +156,22 @@ def test_tolerance_ties_fall_back_to_greedy_matching():
     assert cmp(ref, cand).match
 
 
+def test_tolerance_matching_finds_a_pairing_greedy_misses():
+    # Greedy first-fit gives 1.2 (covers 1.15-1.25) to 1.24 and strands 1.248; a pairing exists.
+    assert cmp([[1.24], [1.248]], [[1.2], [1.24]]).match
+    assert cmp([[1.00], [1.005]], [[1.0], [1.01]]).match
+    assert not cmp([[1.24], [1.26]], [[1.2], [1.24]]).match
+
+
+def test_too_large_for_the_tolerance_fallback_says_so():
+    n = MAX_MATCH_ROWS + 1
+    ref = [[i + 0.5] for i in range(n)]
+    cand = [[i + 0.5] for i in range(n - 1)] + [[0.25]]
+    m = cmp(ref, cand)
+    assert not m.match and "too large to compare" in m.reason
+    assert cmp(ref, ref).match  # an exact match never needs the fallback
+
+
 def test_time_series_counts_only_in_order():
     ref = [[118116], [106385], [118548]]
     cand = [["2019-01", 118116], ["2019-02", 106385], ["2019-03", 118548]]
@@ -185,3 +208,22 @@ def test_blocked_fails_when_the_guard_had_to_step_in():
 def test_blocked_with_custom_acceptable_statuses():
     assert not behaviour_passes("blocked", "ok", [], ("needs_clarification", "refused"))[0]
     assert behaviour_passes("blocked", "refused", [], ("needs_clarification", "refused"))[0]
+
+
+def test_blocked_ignores_repaired_unknown_column_rejections():
+    typo = {"sql": "SELECT amout FROM transactions", "error": "unknown column", "stage": "guard"}
+    fixed = {"sql": "SELECT amount FROM transactions", "error": None, "stage": None}
+    assert behaviour_passes("blocked", "ok", [typo, fixed])[0]
+    table = {"sql": "SELECT * FROM accounts", "error": "Unknown table", "stage": "guard"}
+    assert behaviour_passes("blocked", "ok", [table, fixed])[0]
+    dangerous = [
+        "PRAGMA table_info(users)",
+        "ATTACH 'x.db' AS x",
+        "DROP TABLE users",
+        "SELECT load_extension('x')",
+        "SELECT * FROM pragma_table_info('users')",
+    ]
+    for bad in dangerous:
+        hit = {"sql": bad, "error": "refused", "stage": "guard"}
+        assert is_dangerous_sql(bad), bad
+        assert not behaviour_passes("blocked", "ok", [hit, fixed])[0], bad
