@@ -6,7 +6,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
-- [ ] **T-22** UI exploration — review https://claude.ai/artifact/JxC2jgnwADDXp4JtJ7AfCb and answer: (1) answer leads with plain English or with SQL? (2) assumption chips editable ("change" re-asks) or display only? (3) rule statuses Draft/Candidate/Rejected enough, or add Shortlisted/Deployed? (4) may rules read `fraud_labels`? (proposed: no) (5) Evals as an app page or only a report? (6) replay banner lists recorded questions or links out? · design helper, 2026-12-05 · added 2026-12-05
+- [ ] **T-22** UI exploration — review https://claude.ai/artifact/JxC2jgnwADDXp4JtJ7AfCb and answer: (1) answer leads with plain English or with SQL? (2) assumption chips editable ("change" re-asks) or display only? (3) rule statuses Draft/Candidate/Rejected enough, or add Shortlisted/Deployed? (4) may rules read `fraud_labels`? (proposed: no — the backend already blocks it; say if you want it allowed) (5) Evals as an app page or only a report? (6) replay banner lists recorded questions or links out? (a list needs a small new endpoint) · design helper, 2026-12-05 · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
 
@@ -16,22 +16,24 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Built but never run for real
 
+- [ ] **T-5** NL→SQL workflow (generate → guard → run → 2 repairs → summary) — tested only with hand-authored replay responses; first live run needs T-25 · merged 10f73da · added 2026-12-05
+- [ ] **T-7** Rule propose — LLM step never run live; scoring is verified on the real DB · merged 10f73da · added 2026-12-05
+- [ ] **T-20** Live Claude calls — confirm on first run: structured output + `fallbacks:"default"` + adaptive thinking accepted together; `cache_read_input_tokens` > 0 on the 2nd call; model follows the cents and inner-join rules · backend helper · added 2026-12-05
+- [ ] **T-26** Real fixtures — after T-25, re-record `tests/fixtures/llm/` with `FSM_LLM_MODE=record` (they are hand-authored now; summaries were recorded against the fixture DB so replay on the real DB returns no summary); check the price table against live pricing (Haiku 5.5 cache prices are derived) · backend helper · added 2026-12-05
+
 ## To do
 
 ### Project setup
 
-- [ ] **T-18** (in progress — backend helper) Scaffold — uv project (Python 3.12, `pyproject.toml`, `uv.lock`), ruff, pytest, Makefile (`setup`, `app`, `test`, `eval`), `.env.example`, core package with no web code, FastAPI app, React app · T-1, T-2 · added 2026-12-05
-- [ ] **T-19** (in progress — backend helper) Indexed working copy — `make setup` copies `data/data.db` and adds indexes (card, merchant, date, labels); never modify the provided file · T-15 · added 2026-12-05
 
 ### Assistant (MVP)
 
-- [ ] **T-5** (in progress — backend helper) NL→SQL — workflow on the Messages API: generate SQL (structured output) → validate → run read-only → at most 2 repair attempts with the error → summarise; show SQL, row count and assumptions · README §5, T-13 · added 2026-12-05
-- [ ] **T-6** (in progress — backend helper) Guardrails — read-only URI + `PRAGMA query_only`, sqlglot parse to exactly one SELECT, table/column allowlist from the schema, forced LIMIT, time cap · README §4, T-14 · added 2026-12-05
-- [ ] **T-7** (in progress — backend helper) Insight → rule — turn a pattern into a `WHERE` clause on `transactions`, validated by executing it and reporting precision / recall / lift / alert volume against `fraud_labels` · README §3 · added 2026-12-05
-- [ ] **T-20** (in progress — backend helper) Model config — Claude Sonnet 5.5 by default, model switchable by env var (and in the UI); schema prompt cached; key from git-ignored `.env`; replay mode with recorded responses so tests and a demo need no key · T-3 · added 2026-12-05
-- [ ] **T-21** (in progress — backend helper) API — FastAPI endpoints for ask (question → SQL + results), rule evaluate, schema; the core package does the work · T-2 · added 2026-12-05
+- [ ] **T-27** Warm the rule-scoring window totals at API startup (first rule after start takes ~1.4 s extra) · backend helper · added 2026-12-05
+
 
 ### Frontend
+
+- [ ] **T-28** Frontend scaffold — Vite + React + TS app in `frontend/`, Tailwind, TanStack Query, Recharts; Makefile targets; the JS half of T-18 · T-18 · added 2026-12-05
 
 - [ ] **T-23** React app — build the UI from the agreed exploration · T-2 · added 2026-12-05
 - [ ] **T-11** Canonical design — once the UI is built, re-run `/repo-docs-setup` to create `design/canonical/` and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
@@ -48,6 +50,10 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-18** Scaffold, Python half — uv, ruff, pytest, Makefile, `.env.example`, core package; JS half is T-28 · merged 10f73da
+- [x] **T-19** Indexed working copy — `make setup` builds `var/fsm.db` in 4.2 s (193.7 MiB); `data/data.db` unchanged · merged 10f73da
+- [x] **T-6** Guardrails — read-only + query_only, sqlglot one-SELECT, schema allowlist, forced LIMIT, 1 s time cap · merged 10f73da
+- [x] **T-21** API — health, schema, models, ask, query (rerun edited SQL), rules/evaluate, rules/propose; 90 tests pass offline · merged 10f73da
 - [x] **T-17** Frontend stack — decided by you, 2026-12-05: Vite + React + TypeScript (npm), TanStack Query, Tailwind, Recharts
 - [x] **T-1** Tooling — decided by you, 2026-12-05: uv + `pyproject.toml` + `uv.lock`, Python 3.12, ruff, pytest, Makefile
 - [x] **T-2** Interface — decided by you, 2026-12-05: FastAPI + React, ignoring the 4–5 h limit for now; core package kept free of web code

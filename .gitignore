@@ -18,3 +18,7 @@ var/
 .DS_Store
 .idea/
 .vscode/
+
+# Claude Code worktrees and macOS
+.claude/worktrees/
+.DS_Store
