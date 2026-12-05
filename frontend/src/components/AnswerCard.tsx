@@ -5,8 +5,10 @@ import { fmtSeconds } from '../lib/format'
 import { findingOf, deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
 import type { Entry } from '../lib/session'
 import { useModelLabel, useSession } from '../lib/session'
+import { useWindows } from '../lib/windows'
 import { Assumptions, reaskQuestion } from './Assumptions'
 import { HeroChart } from './HeroChart'
+import { ReplayQuestions } from './ReplayQuestions'
 import { attemptsSummary, HowIGotThis } from './HowIGotThis'
 import {
   ArrowRight,
@@ -232,6 +234,7 @@ function Failure({ entry }: { entry: Entry }) {
       <>
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Replay · not recorded</p>
         <Sentence>{e.reason}</Sentence>
+        <ReplayQuestions className="text-sm text-ink2" />
         <p className="m-0 text-sm text-ink2">
           To answer any question, set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> with{' '}
           <Code>FSM_LLM_MODE=live</Code> and restart the API.
@@ -265,6 +268,7 @@ function NoRows({ r }: { r: AskOut }) {
 export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
   const { ask, setRerun } = useSession()
   const navigate = useNavigate()
+  const win = useWindows()
   const r = entry.result
   const headId = `q${entry.id}`
   const busy = entry.state === 'pending'
@@ -285,7 +289,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
         <Meta r={r} />
         {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
         {!empty && shown && (
-          <HeroChart data={shown} title={entry.question.split('\n')[0]} />
+          <HeroChart data={shown} title={entry.question.split('\n')[0]} baseRate={r.base_rate} />
         )}
         <Assumptions
           assumptions={r.assumptions}
@@ -302,7 +306,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                 Create a rule
               </h3>
               <p className="m-0 text-[15px] text-[#E4F0EA]">
-                Draft a rule from this finding and score it on the discovery (Jan–Jul 2019) and holdout (Aug–Oct 2019) windows.
+                Draft a rule from this finding and score it on the discovery ({win.discovery}) and holdout ({win.holdout}) windows.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">

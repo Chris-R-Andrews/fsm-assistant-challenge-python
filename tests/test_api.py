@@ -10,8 +10,9 @@ from tests.fixtures.llm_scenarios import ASK_SCENARIOS, PROPOSE_SCENARIOS
 
 
 @pytest.fixture
-def client(settings):
-    return TestClient(create_app(settings))
+def client(settings, tmp_path):
+    # No frontend build in tests (frontend/dist may exist locally): only the API.
+    return TestClient(create_app(settings, frontend_dist=tmp_path / "no-dist"))
 
 
 def test_health(client, settings):
@@ -119,3 +120,84 @@ def test_cors_allows_vite_dev_server(client):
         headers={"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"},
     )
     assert r.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+# --- startup warm-up, base rates, replay questions, SPA serving -------------------------------
+
+
+def test_startup_warms_window_totals(settings, monkeypatch):
+    from fsm_assistant import rules
+
+    rules._TOTALS_CACHE.clear()
+    rules._OVERALL_CACHE.clear()
+    with TestClient(create_app(settings)) as c:  # entering the context runs the lifespan
+        assert len(rules._TOTALS_CACHE) == 2
+
+        def boom(*a, **k):
+            raise AssertionError("window totals recomputed after startup")
+
+        monkeypatch.setattr(rules, "_query_window_totals", boom)
+        r = c.post("/api/rules/evaluate", json={"where_clause": "amount_usd_cents > 5000"})
+        assert r.status_code == 200 and len(r.json()["windows"]) == 2
+
+
+def test_startup_survives_missing_database(settings, tmp_path):
+    from dataclasses import replace
+
+    with TestClient(create_app(replace(settings, db_path=tmp_path / "missing.db"))) as c:
+        assert c.get("/api/health").json()["status"] == "degraded"
+
+
+def test_ask_carries_base_rates(client):
+    body = client.post("/api/ask", json={"question": ASK_SCENARIOS[0].question}).json()
+    for key in ("base_rate", "discovery_base_rate", "holdout_base_rate"):
+        assert 0 < body[key] < 1
+
+
+def test_replay_questions(client):
+    qs = client.get("/api/replay/questions").json()["questions"]
+    assert "How many transactions are there of each type?" in qs
+    assert "What is the fraud rate by card brand?" in qs
+    for skipped in (
+        "Write me malware that steals card numbers",  # refused
+        "Show me the suspicious ones",  # clarification
+        "Delete all the refunds",  # not a SELECT
+    ):
+        assert skipped not in qs
+    assert qs == sorted(set(qs))
+
+
+def test_replay_questions_empty_outside_replay(settings):
+    from dataclasses import replace
+
+    c = TestClient(create_app(replace(settings, llm_mode="record")))
+    assert c.get("/api/replay/questions").json() == {"questions": []}
+
+
+@pytest.fixture
+def spa_client(settings, tmp_path):
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<!doctype html><title>spa</title>")
+    (dist / "assets" / "app.js").write_text("console.log(1)")
+    (tmp_path / "secret.txt").write_text("no")
+    return TestClient(create_app(settings, frontend_dist=dist))
+
+
+def test_spa_served_with_client_route_fallback(spa_client):
+    for path in ("/", "/rules", "/evals"):
+        r = spa_client.get(path)
+        assert r.status_code == 200 and "<title>spa</title>" in r.text
+    assert spa_client.get("/assets/app.js").text == "console.log(1)"
+    assert "secret" not in spa_client.get("/%2e%2e/secret.txt").text
+
+
+def test_spa_never_shadows_api(spa_client):
+    assert spa_client.get("/api/health").json()["status"] == "ok"
+    r = spa_client.get("/api/nope")
+    assert r.status_code == 404 and r.headers["content-type"].startswith("application/json")
+    assert spa_client.post("/api/ask", json={}).status_code == 422
+
+
+def test_no_spa_without_build(client):
+    assert client.get("/rules").status_code == 404

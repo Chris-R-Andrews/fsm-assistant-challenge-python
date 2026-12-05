@@ -7,6 +7,7 @@ import type {
   QueryOut,
   Schema,
   RuleEvaluation,
+  ReplayQuestions,
 } from './types'
 
 /** An HTTP error from the API, normalised to `{error, reason}`. */
@@ -63,6 +64,7 @@ export const api = {
   health: () => request<Health>('/api/health'),
   schema: () => request<Schema>('/api/schema'),
   models: () => request<Models>('/api/models'),
+  replayQuestions: () => request<ReplayQuestions>('/api/replay/questions'),
   ask: (req: AskRequest) => post<AskOut>('/api/ask', req),
   query: (sql: string) => post<QueryOut>('/api/query', { sql }),
   evaluateRule: (where_clause: string) =>

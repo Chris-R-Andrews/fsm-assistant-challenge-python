@@ -72,6 +72,10 @@ export interface AskOut {
   usage: Usage
   latency_ms: number
   replayed: boolean
+  /** Overall labelled fraud rate (a fraction); null when there is no result. */
+  base_rate: number | null
+  discovery_base_rate: number | null
+  holdout_base_rate: number | null
 }
 
 export interface QueryOut {
@@ -132,6 +136,11 @@ export interface ProposeOut {
   usage: Usage
   latency_ms: number
   replayed: boolean
+}
+
+/** `GET /api/replay/questions`: recorded questions (replay mode); empty otherwise. */
+export interface ReplayQuestions {
+  questions: string[]
 }
 
 /** Body of every 4xx/5xx from the API (FastAPI 422s keep their own shape; see ApiError). */

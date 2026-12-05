@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { api } from '../api/client'
+import { lazy, Suspense } from 'react'
 import type { Cell } from '../api/types'
 import { planChart, ratePoints, type ChartPlan } from '../lib/chart'
 import { fmtCell, fmtInt, fmtPoints } from '../lib/format'
@@ -15,21 +13,8 @@ interface Data {
 
 const MAX_BARS = 12
 
-/** Overall labelled fraud rate, in percent points, for the dashed base-rate line. */
-function useBaseRate(enabled: boolean) {
-  return useQuery({
-    queryKey: ['base-rate'],
-    enabled,
-    staleTime: Infinity,
-    retry: false,
-    queryFn: async () => {
-      const r = await api.query(
-        'SELECT 100.0 * SUM(is_fraud) / COUNT(*) AS base_rate_pct FROM fraud_labels',
-      )
-      return Number(r.rows[0]?.[0])
-    },
-  })
-}
+// Recharts is only needed for line charts, so it loads as its own chunk on first use.
+const LineChartView = lazy(() => import('./LineChartView'))
 
 const humanize = (c: string) => c.replace(/_/g, ' ')
 const labelOf = (v: Cell) => (v === null ? '–' : String(v))
@@ -39,13 +24,13 @@ function fmtValue(v: number, plan: Extract<ChartPlan, { kind: 'bars' }>): string
   return Number.isInteger(v) ? fmtInt(v) : String(v)
 }
 
-function Bars({ data, plan, caption }: { data: Data; plan: Extract<ChartPlan, { kind: 'bars' }>; caption: string }) {
-  const base = useBaseRate(plan.isRate)
+function Bars({ data, plan, caption, baseRate: baseFraction }: { data: Data; plan: Extract<ChartPlan, { kind: 'bars' }>; caption: string; baseRate?: number | null }) {
   const shown = data.rows.slice(0, MAX_BARS)
   const values = shown.map((r) => Number(r[plan.valueCol] ?? 0))
   const scaled = (v: number) => (plan.isRate ? ratePoints(v, plan) : v)
   const max = Math.max(...values.map(scaled), 0) || 1
-  const baseRate = plan.isRate && base.data != null && Number.isFinite(base.data) ? base.data : null
+  // The answer carries the overall labelled fraud rate as a fraction; the chart axis is percent points.
+  const baseRate = plan.isRate && baseFraction != null && Number.isFinite(baseFraction) ? baseFraction * 100 : null
   const axisMax = baseRate !== null ? Math.max(max, baseRate) : max
   const summary = shown
     .slice(0, 4)
@@ -102,32 +87,8 @@ function Bars({ data, plan, caption }: { data: Data; plan: Extract<ChartPlan, { 
   )
 }
 
-function Line_({ data, plan }: { data: Data; plan: Extract<ChartPlan, { kind: 'line' }> }) {
-  const points = data.rows.map((r) => ({ x: labelOf(r[plan.xCol]), y: Number(r[plan.yCol] ?? 0) }))
-  return (
-    <>
-      <div
-        role="img"
-        aria-label={`Line chart of ${humanize(data.columns[plan.yCol])} by ${humanize(data.columns[plan.xCol])}, ${points.length} points, from ${points[0]?.y} to ${points[points.length - 1]?.y}.`}
-        className="h-[260px] w-full"
-      >
-        <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-          <LineChart data={points} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
-            <CartesianGrid stroke="#D3D7CD" vertical={false} />
-            <XAxis dataKey="x" tick={{ fontSize: 12, fill: '#46514B' }} stroke="#9AA39D" />
-            <YAxis tick={{ fontSize: 12, fill: '#46514B' }} stroke="#9AA39D" width={56} />
-            <Tooltip contentStyle={{ fontSize: 13, borderColor: '#D3D7CD' }} />
-            <Line type="monotone" dataKey="y" name={humanize(data.columns[plan.yCol])} stroke="#0A6652" strokeWidth={2.5} dot={{ r: 3, fill: '#0A6652' }} />
-          </LineChart>
-        </ResponsiveContainer>
-      </div>
-      <p className="m-0 text-[12px] text-ink3">{data.row_count} rows · {data.truncated ? 'truncated' : 'not truncated'}</p>
-    </>
-  )
-}
-
 /** The one hero visual of an answer, chosen by `planChart`. */
-export function HeroChart({ data, title }: { data: Data; title: string }) {
+export function HeroChart({ data, title, baseRate }: { data: Data; title: string; baseRate?: number | null }) {
   const plan = planChart(data)
   return (
     <figure className="m-0 flex flex-col gap-3.5 border-y border-rule py-6">
@@ -145,8 +106,12 @@ export function HeroChart({ data, title }: { data: Data; title: string }) {
           ))}
         </dl>
       )}
-      {plan.kind === 'bars' && <Bars data={data} plan={plan} caption={title} />}
-      {plan.kind === 'line' && <Line_ data={data} plan={plan} />}
+      {plan.kind === 'bars' && <Bars data={data} plan={plan} caption={title} baseRate={baseRate} />}
+      {plan.kind === 'line' && (
+        <Suspense fallback={<div className="h-[260px] w-full" aria-busy="true" />}>
+          <LineChartView data={data} plan={plan} />
+        </Suspense>
+      )}
       {plan.kind === 'table' && (
         <>
           <DataTable columns={data.columns} rows={data.rows.slice(0, 10)} />

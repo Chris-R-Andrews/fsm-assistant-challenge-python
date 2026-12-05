@@ -13,7 +13,7 @@ the future eval suite all call this package; nothing here imports from `api/`.
 | `llm.py` | `LLMClient` (modes `live` / `replay` / `record`), `AnthropicBackend`, `ScriptedBackend` (fixture authoring), `request_key()`, price table `MODELS`, `estimate_cost()`, `Usage` |
 | `prompts.py` | All prompt text and JSON output schemas (SQL, summary, rule) |
 | `context.py` | `Context`: settings + LLM client + cached schema; `connect()` opens a fresh read-only connection |
-| `nl2sql.py` | `ask()` — generate → guard → execute → ≤2 repairs → optional summary; returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
+| `nl2sql.py` | `recorded_questions(dir)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → guard → execute → ≤2 repairs → optional summary; returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
 | `rules.py` | `validate_rule()`, `evaluate_rule()` (discovery vs holdout scores), `propose_rule()` (LLM drafts a WHERE clause, validated with repairs, then scored) |
 
 ## How a question flows
@@ -37,7 +37,11 @@ runs it through the guard, then checks the wrapper survived (still a single SELE
 `transactions`, no ORDER/LIMIT/JOIN smuggled in) and that `fraud_labels` is not referenced (label
 leakage — a deployed rule can't see labels). Scores per window use a `LEFT JOIN fraud_labels` so
 unlabelled alerts are **counted but excluded** from precision; recall and base rate use labelled
-rows only. Window totals are cached per DB file version (`_TOTALS_CACHE`). Warnings flag < 30
+rows only. Window totals are cached per DB file version (`_TOTALS_CACHE`); the API warms them at startup
+(`warm_window_totals`, T-27), otherwise the first rule pays ~1.4 s. `base_rates(ctx)` gives the overall
+labelled fraud rate (`_OVERALL_CACHE`, over all of `fraud_labels`) plus the two window rates, all
+fractions; `ask()` puts them on `AskResult` (`base_rate`, `discovery_base_rate`, `holdout_base_rate`)
+when the answer is `ok`. Warnings flag < 30
 labelled alerts, > 50% unlabelled alerts, and holdout precision under half of discovery.
 
 ## Prompt register

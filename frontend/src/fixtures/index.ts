@@ -6,7 +6,7 @@
 // HAND-WRITTEN = built here because the backend cannot produce them in replay mode.
 // Re-capture with scripts in frontend/agent-guide.md ("Re-capturing fixtures").
 
-import type { AskOut, Health, Models, ProposeOut, QueryOut, RuleEvaluation, Schema } from '../api/types'
+import type { AskOut, Health, Models, ProposeOut, QueryOut, ReplayQuestions, RuleEvaluation, Schema } from '../api/types'
 import askClarify from './raw/ask_clarify.json'
 import askHappy from './raw/ask_happy.json'
 import askNoRecording from './raw/ask_no_recording.json'
@@ -115,17 +115,18 @@ export const askRate: AskOut = {
   usage,
   latency_ms: 4200,
   replayed: false,
+  base_rate: 0.001727,
+  discovery_base_rate: 0.001711,
+  holdout_base_rate: 0.001839,
 }
 
-/** HAND-WRITTEN. The base-rate lookup the bar list issues through POST /api/query. */
-export const baseRateQuery: QueryOut = {
-  sql: 'SELECT 100.0 * SUM(is_fraud) / COUNT(*) AS base_rate_pct FROM fraud_labels LIMIT 1000',
-  columns: ['base_rate_pct'],
-  rows: [[0.1727]],
-  row_count: 1,
-  truncated: false,
-  limit_added: true,
-  query_ms: 300,
+/** HAND-WRITTEN. `GET /api/replay/questions` in replay mode (the questions recorded in tests/fixtures/llm). */
+export const replayQuestions: ReplayQuestions = {
+  questions: [
+    'How many transactions are there of each type?',
+    'What is the fraud rate by card brand?',
+    'What is the median transaction amount by transaction type?',
+  ],
 }
 
 /** HAND-WRITTEN. ok with zero rows. */

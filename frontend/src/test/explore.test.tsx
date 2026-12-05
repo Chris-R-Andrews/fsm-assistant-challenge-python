@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import * as fx from '../fixtures'
-import { askCalls, mockApi, renderApp } from './helpers'
+import { askCalls, calls, mockApi, renderApp } from './helpers'
 
 async function ask(question: string) {
   const user = userEvent.setup()
@@ -23,6 +23,8 @@ describe('Explore: an answered rate question', () => {
     const chart = screen.getByRole('img', { name: /Bar list: 5045|Bar list: Computers/ })
     expect(chart).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText(/Dashed line: base rate 0\.17%/)).toBeInTheDocument())
+    // The base rate comes with the answer: no extra query for it.
+    expect(calls.some((c) => c.url === '/api/query')).toBe(false)
     expect(screen.getByText('Assumptions')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Fraud rate is fraud ÷ labelled transactions' })).toBeInTheDocument()
   })
@@ -65,9 +67,7 @@ describe('Explore: an answered rate question', () => {
       'POST /api/query': (body) =>
         /DELETE/i.test((body as { sql: string }).sql)
           ? { status: 400, body: fx.errQueryGuard }
-          : (body as { sql: string }).sql.includes('base_rate_pct')
-            ? { body: fx.baseRateQuery }
-            : { body: fx.queryResult },
+          : { body: fx.queryResult },
     })
     renderApp()
     const user = await ask('q')
@@ -187,6 +187,47 @@ describe('Explore: answer states', () => {
     expect(await screen.findByText(/Replay mode\./)).toBeInTheDocument()
     await ask('never recorded')
     expect(await screen.findByText(/Replay mode: no recorded response for this request/)).toBeInTheDocument()
+  })
+
+  it('offers the recorded questions in the replay banner and the not-recorded state; a click asks it', async () => {
+    mockApi({
+      'GET /api/health': { body: fx.healthReplay },
+      'POST /api/ask': (body) =>
+        (body as { question: string }).question === 'never recorded'
+          ? { status: 404, body: fx.errNoRecording }
+          : { body: fx.askReplayedTypes },
+    })
+    renderApp()
+    const banner = await screen.findByRole('group', { name: 'Recorded questions' })
+    expect(banner).toHaveTextContent('What is the fraud rate by card brand?')
+    await ask('never recorded')
+    await screen.findByText(/Replay · not recorded/)
+    expect(screen.getAllByRole('group', { name: 'Recorded questions' })).toHaveLength(2)
+    const user = userEvent.setup()
+    await user.click(screen.getAllByRole('button', { name: 'How many transactions are there of each type?' })[0])
+    expect(await screen.findByText(/Transaction count and total value/)).toBeInTheDocument()
+    expect(askCalls().map((c) => (c.body as { question: string }).question)).toEqual([
+      'never recorded',
+      'How many transactions are there of each type?',
+    ])
+  })
+
+  it('takes the window labels in the "Create a rule" band from GET /api/schema', async () => {
+    mockApi({
+      'POST /api/ask': { body: fx.askRate },
+      'GET /api/schema': {
+        body: {
+          ...fx.schemaOut,
+          windows: {
+            discovery: { start: '2020-01-01', end_exclusive: '2020-04-01' },
+            holdout: { start: '2020-04-01', end_exclusive: '2020-06-01' },
+          },
+        },
+      },
+    })
+    renderApp()
+    await ask(fx.askRate.question)
+    expect(await screen.findByText(/discovery \(Jan–Mar 2020\) and holdout \(Apr–May 2020\) windows/)).toBeInTheDocument()
   })
 
   it('marks a replayed answer', async () => {

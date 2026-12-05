@@ -52,6 +52,8 @@ reference; `frontend/agent-guide.md` lists where the build deviates.
 - `make lint` — `ruff check` + `ruff format --check` (`make format` fixes).
 - `make fixtures` — re-author the LLM replay fixtures after any prompt/schema-text change.
 - `make api` — FastAPI dev server on :8000 (`FSM_LLM_MODE=replay` needs no key).
+- `make app` — build the frontend, then serve it and the API together on :8000 (`PORT=` overrides;
+  `FSM_LLM_MODE=replay` as usual): the one-command run.
 - `make web` — Vite dev server on :5173 (proxies `/api` to :8000); `make dev` runs API + web together.
 - `make web-lint` (tsc + eslint), `make web-test` (vitest, offline), `make web-build` — the frontend checks.
 - `make eval` — placeholder until the eval suite exists.

@@ -18,11 +18,12 @@ import {
   SpinIcon,
   Tabs,
 } from '../components/ui'
-import { fmtInt, fmtPct, fmtSeconds, windowLabel } from '../lib/format'
+import { fmtInt, fmtPct, fmtSeconds, windowLabel, windowLabelYear } from '../lib/format'
 import { useRuleBook, type RuleStatus, type SavedRule } from '../lib/rulebook'
 import { useModelLabel, useSession } from '../lib/session'
 import { highlightSql } from '../lib/sql'
 import { judge } from '../lib/verdict'
+import { useWindows } from '../lib/windows'
 
 interface RuleState {
   insight: string
@@ -100,6 +101,7 @@ export default function Rules() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.key])
 
+  const win = useWindows()
   const modelLabel = useModelLabel(rule?.model)
   const ev = rule?.evaluation ?? null
   const verdict = ev ? judge(ev) : null
@@ -154,8 +156,8 @@ export default function Rules() {
           </h1>
           <p className="m-0 max-w-[620px] text-ink2">
             Describe the pattern, or select “Create rule from finding” under an answer in Explore. A WHERE
-            clause on transactions is proposed and scored on the discovery (Jan–Jul 2019) and holdout
-            (Aug–Oct 2019) windows.
+            clause on transactions is proposed and scored on the discovery ({win.discovery}) and holdout
+            ({win.holdout}) windows.
           </p>
           <form
             className="flex flex-col gap-3"
@@ -197,7 +199,7 @@ export default function Rules() {
         <p role="status" className="m-0 flex flex-wrap items-center gap-x-2 text-sm font-semibold">
           <SpinIcon />
           Proposing rule
-          <span className="font-normal text-ink2">→ safety check → scoring on discovery (Jan–Jul) and holdout (Aug–Oct)</span>
+          <span className="font-normal text-ink2">→ safety check → scoring on discovery ({win.discoveryShort}) and holdout ({win.holdoutShort})</span>
         </p>
       )}
       {err(propose)}
@@ -467,7 +469,7 @@ function Matches({ ev }: { ev: RuleEvaluation }) {
     <DataTable
       columns={ev.sample_columns}
       rows={ev.sample_rows}
-      caption={`Sample of flagged holdout transactions${holdout ? `, ${windowLabel(holdout)} 2019` : ''} · ${ev.sample_rows.length} shown`}
+      caption={`Sample of flagged holdout transactions${holdout ? `, ${windowLabelYear(holdout)}` : ''} · ${ev.sample_rows.length} shown`}
       renderCell={(v, c) => (li >= 0 && c === 'is_fraud' ? label(v) : undefined)}
     />
   )

@@ -1,0 +1,32 @@
+import { useNavigate } from 'react-router-dom'
+import { useReplayQuestions } from '../lib/replay'
+import { useSession } from '../lib/session'
+import { linkBtn } from './ui'
+
+/** Recorded questions as clickable suggestions (replay mode); renders nothing when there are none. */
+export function ReplayQuestions({ limit, className = '' }: { limit?: number; className?: string }) {
+  const { ask, entries } = useSession()
+  const navigate = useNavigate()
+  const questions = useReplayQuestions(true).slice(0, limit)
+  const busy = entries.some((e) => e.state === 'pending')
+  if (questions.length === 0) return null
+  return (
+    <div role="group" aria-label="Recorded questions" className={`flex flex-wrap gap-x-4 gap-y-1.5 ${className}`}>
+      <span>Recorded:</span>
+      {questions.map((q) => (
+        <button
+          key={q}
+          type="button"
+          disabled={busy}
+          className={linkBtn}
+          onClick={() => {
+            navigate('/')
+            void ask(q)
+          }}
+        >
+          {q}
+        </button>
+      ))}
+    </div>
+  )
+}

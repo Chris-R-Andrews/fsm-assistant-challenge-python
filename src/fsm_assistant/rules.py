@@ -151,6 +151,44 @@ def _window_totals(ctx: Context, conn, start: str, end: str) -> tuple[int, int, 
     return _TOTALS_CACHE[key]
 
 
+def warm_window_totals(ctx: Context) -> None:
+    """Compute and cache the per-window totals (and the overall base rate) once, up front."""
+    with closing(ctx.connect()) as conn:
+        for start, end in WINDOWS.values():
+            _window_totals(ctx, conn, start, end)
+    overall_base_rate(ctx)
+
+
+_OVERALL_CACHE: dict[tuple[str, int], float | None] = {}
+
+
+def overall_base_rate(ctx: Context) -> float | None:
+    """Overall labelled fraud rate (a fraction) over every row of ``fraud_labels``; cached."""
+    path = ctx.settings.db_path.resolve()
+    key = (str(path), path.stat().st_mtime_ns)
+    if key not in _OVERALL_CACHE:
+        with closing(ctx.connect()) as conn:
+            qr = execute(
+                conn,
+                "SELECT COALESCE(SUM(is_fraud = 1), 0), COUNT(*) FROM fraud_labels",
+                max_rows=1,
+                timeout_s=ctx.settings.rule_timeout_s,
+            )
+        fraud, labelled = qr.rows[0]
+        _OVERALL_CACHE[key] = _ratio(int(fraud), int(labelled))
+    return _OVERALL_CACHE[key]
+
+
+def base_rates(ctx: Context) -> dict[str, float | None]:
+    """``base_rate`` (overall) plus the discovery and holdout window rates, all fractions."""
+    out: dict[str, float | None] = {"base_rate": overall_base_rate(ctx)}
+    with closing(ctx.connect()) as conn:
+        for name, (start, end) in WINDOWS.items():
+            _, labelled, fraud = _window_totals(ctx, conn, start, end)
+            out[f"{name}_base_rate"] = _ratio(fraud, labelled)
+    return out
+
+
 def _query_window_totals(conn, start: str, end: str, timeout_s: float) -> tuple[int, int, int]:
     qr = execute(
         conn,

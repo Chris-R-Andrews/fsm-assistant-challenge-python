@@ -8,7 +8,9 @@ cards. The canonical design (as built) is kept by the main session in `design/`,
 Run: `make dev` (API + web), or `make api` and `make web` separately; web is
 <http://localhost:5173>, `/api` is proxied to `:8000` (`vite.config.ts`). `FSM_LLM_MODE=replay`
 gives a keyless demo (only recorded questions answer; see `tests/agent-guide.md`).
-Checks: `make web-lint` (tsc + eslint), `make web-test` (vitest), `make web-build`.
+One-command run: `make app` builds `dist/` and the API serves it with the API at <http://localhost:8000>
+(`FSM_LLM_MODE=replay make app` for a keyless demo). Checks: `make web-lint` (tsc + eslint),
+`make web-test` (vitest), `make web-build`.
 
 ## Structure
 
@@ -20,8 +22,10 @@ Checks: `make web-lint` (tsc + eslint), `make web-test` (vitest), `make web-buil
 | `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase` |
 | `src/lib/verdict.ts` | `judge`: "Holds up" / "Does not hold up" and the headline sentence |
 | `src/lib/rulebook.ts` | Rule book in `localStorage` (`fsm.rulebook.v1`) |
-| `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting |
-| `src/components/` | `Shell` (header, replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart`, `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, buttons, tabs) |
+| `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting (`windowLabel` "Jan–Jul", `windowLabelYear` "Jan–Jul 2019") |
+| `src/lib/windows.ts` | `useWindows()`: scoring-window labels from `GET /api/schema` `windows`, with the standard split as loading/error fallback. Use it for any window text; never hard-code months |
+| `src/lib/replay.ts`, `components/ReplayQuestions.tsx` | Recorded questions from `GET /api/replay/questions` as clickable suggestions (replay banner, "Replay · not recorded" state) |
+| `src/components/` | `Shell` (header, replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart` (+ `LineChartView`, the only Recharts importer, lazy-loaded), `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, buttons, tabs) |
 | `src/pages/` | `Explore`, `Rules`, `Evals` |
 | `src/fixtures/` | API response fixtures (`raw/*.json` captured, `index.ts` re-exports + hand-written), `evals.ts` illustrative eval report |
 | `src/test/` | Vitest + Testing Library; `helpers.tsx` has `mockApi` (a fetch router over the fixtures), `renderApp` |
@@ -40,7 +44,7 @@ Checks: `make web-lint` (tsc + eslint), `make web-test` (vitest), `make web-buil
 - **Hero chart**: one row → big figures; a time-named column with ≥ 3 rows → Recharts line; a
   label + a rate-named column → ranked bars (top three accent) with a dashed base-rate line; other
   label + number → ranked bars on a count column; else the table. The base rate is the overall
-  labelled fraud rate, fetched once with `POST /api/query` (`SELECT … FROM fraud_labels`) and cached.
+  labelled fraud rate, `base_rate` (a fraction) on the ask response: no extra request.
 - **Assumptions** are the API's free-text strings; each is a button. Changing one re-asks via
   `/api/ask` with `"<question>\n\nChange of assumption: instead of "old", use "new"."` (the earlier
   answer is already in `history`).
@@ -89,7 +93,8 @@ SQL token classes `.kw .str .num .cm` are in `index.css`.
 (`var/fsm.db`), so SQL and numbers are real, but the model responses behind them are the
 hand-authored recordings in `tests/fixtures/llm` (no API key yet, T-25). Hand-written in
 `fixtures/index.ts`: `askRate` (the board's rate question, with a summary), `askNoRows`,
-`askReasked`, `errLlmUnavailable`, `proposalClarify`, `baseRateQuery`, `healthLive`. Captured
+`askReasked`, `errLlmUnavailable`, `proposalClarify`, `replayQuestions`, `healthLive`. The captured `ask_*.json` carry `base_rate` fields patched in by
+hand (0.00175 overall, from `var/fsm.db`); re-capture overwrites them with the API's values. Captured
 `summary` fields are `null` (the recordings have no summary call), so captured answers show the
 explanation as the finding. Re-capture: start `FSM_LLM_MODE=replay make api`, run
 `bash frontend/scripts/capture-fixtures.sh`, then re-run `make web-test`.
@@ -106,16 +111,24 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
   values ≤ 1 as fractions, > 1 as percent points; a rate in percent points that happens to be ≤ 1
   is misread as a fraction. The key-phrase highlight is likewise a heuristic (first clause with a `%`).
 - Recharts' `ResponsiveContainer` is 0×0 in jsdom; tests assert on the chart's `role="img"` label, not its SVG.
-- The vite dev server proxies only `/api`; a production build needs the same proxy or the API
-  serving `dist/` (not set up).
+- The vite dev server proxies only `/api`; in production the API serves `dist/` (`make app`, see
+  the API guide).
+- **Code splitting**: pages are `React.lazy` routes (`App.tsx`, Suspense "Loading" fallback) and Recharts
+  lives only in `LineChartView`, loaded on the first line chart. Do not import `recharts` anywhere
+  else or it lands in the main chunk. Build 2026-12-05: 775 kB single chunk -> main 306 kB
+  (97 kB gzip) + pages 9–27 kB + Recharts 413 kB (loaded only for line charts).
+- Phone (375 px): the composer wraps (question box full width, model + Ask below); tables, SQL and
+  the scorecard scroll inside their own box; the slope chart is an SVG scaled to the column. Page
+  width never exceeds the viewport (checked in the browser pane on Explore and Rules).
 
 ## Known issues
 
-- Replay mode answers only the 7 recorded questions; the starter suggestions use two of them.
+- Replay mode answers only the recorded questions; the starter suggestions use two of them and the
+  replay banner lists the rest (`GET /api/replay/questions`).
 - `needs_clarification` choices are derived by parsing the model's question; when it does not
   enumerate options only the reply box shows.
-- No phone design; below ~640 px columns stack and the layout holds, but it is not tuned.
-- Bundle is one 775 kB chunk (Recharts); not split.
+- No separate phone design; below ~640 px columns stack and the layout holds (see above). The slope chart's
+  labels shrink with it (about 9 px at 375 px).
 
 ## Post-mortems
 

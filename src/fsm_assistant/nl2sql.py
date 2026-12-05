@@ -16,6 +16,7 @@ import json
 import time
 from contextlib import closing
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from . import prompts
@@ -23,6 +24,7 @@ from .context import Context
 from .db import QueryError, QueryTimeout, execute
 from .guard import GuardError, check_sql
 from .llm import LLMError, LLMResult, Usage
+from .rules import base_rates
 
 SUMMARY_ROWS = 30  # rows of the result shown to the summariser
 
@@ -56,6 +58,11 @@ class AskResult:
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
     replayed: bool = False
+    # Overall labelled fraud rate and the two scoring windows' rates (fractions); None when the
+    # answer has no result or the rates could not be computed.
+    base_rate: float | None = None
+    discovery_base_rate: float | None = None
+    holdout_base_rate: float | None = None
 
 
 @dataclass
@@ -79,6 +86,38 @@ def _user_message(
         parts.append("\n".join(lines))
     parts.append(f"Question: {question.strip()}")
     return "\n\n".join(parts) + prompts.failed_attempts_block(failures, "SQL")
+
+
+def recorded_questions(fixtures_dir: Path) -> list[str]:
+    """Questions with a replay recording, read from the recorded requests.
+
+    Only first-attempt SQL requests count (no session history, no repair block). Recordings that
+    would not make a useful suggestion are skipped: refusals, clarification requests and SQL that
+    is not a SELECT. Sorted, de-duplicated.
+    """
+    found: set[str] = set()
+    for path in fixtures_dir.glob("*.json"):
+        try:
+            doc = json.loads(path.read_text("utf-8"))
+            request, response = doc["request"], doc["response"]
+            props = request["output_config"]["format"]["schema"]["properties"]
+            content = request["messages"][0]["content"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if "sql" not in props or response.get("stop_reason") == "refusal":
+            continue
+        if not content.startswith("Question: ") or "\n\nPrevious attempts failed:" in content:
+            continue
+        try:
+            answer = json.loads(response.get("text") or "")
+        except ValueError:
+            continue
+        if not isinstance(answer, dict) or answer.get("needs_clarification"):
+            continue
+        if not str(answer.get("sql", "")).lstrip().lower().startswith(("select", "with")):
+            continue
+        found.add(content[len("Question: ") :].strip())
+    return sorted(found)
 
 
 def _summarise(ctx: Context, model: str, question: str, res: AskResult) -> LLMResult:
@@ -193,6 +232,13 @@ def ask(
                     res.summary = summary.data.get("summary")
             except LLMError:
                 res.summary = None  # the answer stands without a summary
+        try:
+            rates = base_rates(ctx)
+        except Exception:  # the answer stands without the base rate
+            rates = {}
+        res.base_rate = rates.get("base_rate")
+        res.discovery_base_rate = rates.get("discovery_base_rate")
+        res.holdout_base_rate = rates.get("holdout_base_rate")
         return done("ok")
 
     last = res.attempts[-1].error if res.attempts else "no SQL produced"

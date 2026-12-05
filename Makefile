@@ -1,4 +1,6 @@
-.PHONY: setup db api web web-build web-test web-lint dev test lint format fixtures eval
+PORT ?= 8000
+
+.PHONY: setup db api app web web-build web-test web-lint dev test lint format fixtures eval
 
 # Install dependencies and build the indexed working copy of the database (var/fsm.db).
 setup:
@@ -13,6 +15,11 @@ db:
 # FastAPI dev server on http://localhost:8000 (reads .env; FSM_LLM_MODE=replay needs no key).
 api:
 	uv run uvicorn fsm_assistant.api.app:app --reload --port 8000
+
+# One command: build the frontend, then serve it and the API from http://localhost:$(PORT)
+# (FSM_LLM_MODE=replay for a demo without a key). No reload; rerun after frontend changes.
+app: web-build
+	uv run uvicorn fsm_assistant.api.app:app --port $(PORT)
 
 # React app (frontend/): Vite dev server on http://localhost:5173, proxying /api to :8000.
 web:

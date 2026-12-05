@@ -4,6 +4,7 @@ import { api } from '../api/client'
 import { fmtCost } from '../lib/format'
 import { useRuleBook } from '../lib/rulebook'
 import { useSession } from '../lib/session'
+import { ReplayQuestions } from './ReplayQuestions'
 import { Dot } from './ui'
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -62,6 +63,7 @@ export function Shell() {
             </span>
             <a href="#key" className="font-semibold !text-hl">Add an API key</a>
           </p>
+          <ReplayQuestions limit={4} className="mx-auto max-w-col px-6 pb-3 text-[13px] [&_button]:!text-hl" />
         </div>
       )}
       {health.data && !health.data.db_ok && (

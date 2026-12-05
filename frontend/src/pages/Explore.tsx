@@ -1,10 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
-import { api } from '../api/client'
 import { AnswerCard, EarlierEntry } from '../components/AnswerCard'
 import { Composer } from '../components/Composer'
-import { windowLabel } from '../lib/format'
 import { useSession } from '../lib/session'
+import { useWindows } from '../lib/windows'
 
 function investigationTitle(): string {
   return `Investigation, ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}`
@@ -13,9 +11,7 @@ function investigationTitle(): string {
 export default function Explore() {
   const { entries } = useSession()
   const [expanded, setExpanded] = useState<number | null>(null)
-  const schema = useQuery({ queryKey: ['schema'], queryFn: api.schema, staleTime: Infinity, retry: false })
-  const w = schema.data?.windows
-  const span = w ? `${windowLabel({ start: w.discovery.start, end_exclusive: w.holdout.end_exclusive })} ${w.discovery.start.slice(0, 4)}` : ''
+  const { span } = useWindows()
 
   const earlier = entries.slice(0, -1)
   const latest = entries[entries.length - 1]
@@ -28,7 +24,7 @@ export default function Explore() {
             <h1 id="case-title" className="m-0 font-serif text-[40px] font-medium leading-[1.1] tracking-[-0.02em]">
               {investigationTitle()}
             </h1>
-            <span className="text-[13px] text-ink3">Read-only · card transactions{span && ` · ${span}`}</span>
+            <span className="text-[13px] text-ink3">Read-only · card transactions · {span}</span>
           </div>
           {earlier.length > 0 && (
             <ol className="m-0 flex list-none flex-col border-t border-rule p-0">

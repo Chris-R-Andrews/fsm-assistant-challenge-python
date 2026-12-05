@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../api/client'
 import { useSession } from '../lib/session'
+import { useWindows } from '../lib/windows'
 import { ArrowUp, linkBtn } from './ui'
 
 // The first two are recorded in tests/fixtures/llm, so they also work in replay mode.
@@ -10,13 +11,13 @@ const STARTERS = [
   'What is the fraud rate by card brand?',
   'Which merchant categories had the highest fraud rate in Jan–Jul 2019?',
 ]
-const FOLLOW_UPS = ['Does it hold in Aug–Oct?', 'Break down by month']
 
 /** Pinned question box: follow-up suggestions, the question, the model picker, Ask. */
 export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
   const { ask, model, setModel, entries } = useSession()
   const [text, setText] = useState('')
   const models = useQuery({ queryKey: ['models'], queryFn: api.models, staleTime: Infinity })
+  const win = useWindows()
   const busy = entries.some((e) => e.state === 'pending')
 
   const submit = () => {
@@ -25,7 +26,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
     setText('')
     void ask(q)
   }
-  const suggestions = hasAnswers ? FOLLOW_UPS : STARTERS
+  const suggestions = hasAnswers ? [`Does it hold in ${win.holdoutShort}?`, 'Break down by month'] : STARTERS
 
   return (
     <div className="sticky bottom-0 border-t border-rule bg-paper">
@@ -59,9 +60,9 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
               }
             }}
             placeholder="Enter a question in plain English"
-            className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 font-serif text-[19px] leading-[1.4] outline-offset-4"
+            className="min-w-0 flex-1 resize-none border-0 max-sm:basis-full bg-transparent py-1.5 font-serif text-[19px] leading-[1.4] outline-offset-4"
           />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-sm:w-full max-sm:justify-between">
             <label htmlFor="composer-model" className="sr-only">Model</label>
             <select
               id="composer-model"

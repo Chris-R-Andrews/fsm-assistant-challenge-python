@@ -79,6 +79,9 @@ class AskOut(BaseModel):
     usage: UsageOut = UsageOut()
     latency_ms: float = 0.0
     replayed: bool = False
+    base_rate: float | None = None
+    discovery_base_rate: float | None = None
+    holdout_base_rate: float | None = None
 
 
 class QueryIn(BaseModel):
@@ -148,6 +151,10 @@ class ProposeOut(BaseModel):
     usage: UsageOut = UsageOut()
     latency_ms: float = 0.0
     replayed: bool = False
+
+
+class ReplayQuestionsOut(BaseModel):
+    questions: list[str] = []
 
 
 class ErrorOut(BaseModel):

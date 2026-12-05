@@ -52,6 +52,17 @@ export function windowLabel(w: Pick<WindowScore, 'start' | 'end_exclusive'>): st
   return a === b ? a : `${a}–${b}`
 }
 
+/** "2019-01-01" + "2019-08-01" (exclusive) -> "Jan–Jul 2019" (years on both ends if they differ). */
+export function windowLabelYear(w: Pick<WindowScore, 'start' | 'end_exclusive'>): string {
+  const last = new Date(`${w.end_exclusive}T00:00:00Z`)
+  last.setUTCDate(last.getUTCDate() - 1)
+  const y0 = w.start.slice(0, 4)
+  const y1 = String(last.getUTCFullYear())
+  if (y0 === y1) return `${windowLabel(w)} ${y0}`
+  const m0 = MONTHS[Number(w.start.slice(5, 7)) - 1]
+  return `${m0} ${y0}–${MONTHS[last.getUTCMonth()]} ${y1}`
+}
+
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

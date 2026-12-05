@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as fx from '../fixtures'
 import { planChart } from '../lib/chart'
-import { fmtPct, fmtPoints, windowLabel } from '../lib/format'
+import { fmtPct, fmtPoints, windowLabel, windowLabelYear } from '../lib/format'
 import { deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
 import { judge } from '../lib/verdict'
 
@@ -47,6 +47,8 @@ describe('text helpers', () => {
   it('labels windows', () => {
     expect(windowLabel({ start: '2019-08-01', end_exclusive: '2019-11-01' })).toBe('Aug–Oct')
     expect(windowLabel({ start: '2019-01-01', end_exclusive: '2019-08-01' })).toBe('Jan–Jul')
+    expect(windowLabelYear({ start: '2019-01-01', end_exclusive: '2019-08-01' })).toBe('Jan–Jul 2019')
+    expect(windowLabelYear({ start: '2019-11-01', end_exclusive: '2020-03-01' })).toBe('Nov 2019–Feb 2020')
   })
 })
 

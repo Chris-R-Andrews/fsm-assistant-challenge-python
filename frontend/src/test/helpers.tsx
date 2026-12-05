@@ -14,9 +14,9 @@ export const baseRoutes: Routes = {
   'GET /api/health': { body: fx.healthLive },
   'GET /api/models': { body: fx.modelsOut },
   'GET /api/schema': { body: fx.schemaOut },
+  'GET /api/replay/questions': { body: fx.replayQuestions },
   'POST /api/query': (body) => {
     const sql = (body as { sql: string }).sql
-    if (/fraud_labels$/i.test(sql.trim()) || /AS base_rate_pct/.test(sql)) return { body: fx.baseRateQuery }
     if (/^delete/i.test(sql.trim())) return { status: 400, body: fx.errQueryGuard }
     return { body: fx.queryResult }
   },

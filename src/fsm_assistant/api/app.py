@@ -7,33 +7,59 @@ client are blocking).
 
 from __future__ import annotations
 
-from contextlib import closing
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, closing
 from dataclasses import asdict
+from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings
 from ..context import Context
 from ..db import QueryError, QueryTimeout, execute
 from ..guard import GuardError, check_sql
 from ..llm import MODELS, LLMError, NoRecording
-from ..nl2sql import ContextTurn, ask
-from ..rules import RuleError, evaluate_rule, propose_rule
+from ..nl2sql import ContextTurn, ask, recorded_questions
+from ..rules import RuleError, evaluate_rule, propose_rule, warm_window_totals
 from ..schema import schema_as_dict
 from . import models as m
+
+log = logging.getLogger(__name__)
+
+# Built frontend (`make web-build`); served at `/` when it exists.
+FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
 
 def _error(status: int, error: str, reason: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"error": error, "reason": reason})
 
 
-def create_app(settings: Settings | None = None, context: Context | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    context: Context | None = None,
+    frontend_dist: Path | None = None,
+) -> FastAPI:
     settings = settings or (context.settings if context else Settings.from_env())
     ctx = context or Context.from_settings(settings)
+    dist = frontend_dist if frontend_dist is not None else FRONTEND_DIST
 
-    app = FastAPI(title="FSM Assistant API", version="0.1.0")
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # The first rule evaluation would otherwise pay ~1.4 s for the window totals. A missing
+        # or unreadable database must not stop the API: /api/health reports it as degraded.
+        try:
+            await run_in_threadpool(warm_window_totals, ctx)
+        except Exception as e:
+            log.warning("window totals not warmed: %s", e)
+        yield
+
+    app = FastAPI(title="FSM Assistant API", version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -93,6 +119,13 @@ def create_app(settings: Settings | None = None, context: Context | None = None)
                 if info.selectable
             ],
         }
+
+    @app.get("/api/replay/questions", response_model=m.ReplayQuestionsOut)
+    def replay_questions() -> dict[str, Any]:
+        """Questions that have a recorded answer (replay mode only; empty otherwise)."""
+        if settings.llm_mode != "replay":
+            return {"questions": []}
+        return {"questions": recorded_questions(settings.llm_fixtures_dir)}
 
     @app.post("/api/ask", response_model=m.AskOut)
     def ask_endpoint(body: m.AskIn) -> dict[str, Any]:
@@ -154,7 +187,27 @@ def create_app(settings: Settings | None = None, context: Context | None = None)
             raise llm_failure(e) from e
         return asdict(res)
 
+    if (dist / "index.html").is_file():
+        _serve_frontend(app, dist)
+
     return app
+
+
+def _serve_frontend(app: FastAPI, dist: Path) -> None:
+    """Serve the built SPA at ``/``; unknown non-API paths get ``index.html`` (client routes)."""
+    index = dist / "index.html"
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
+
+    # Registered last, so every /api route above wins. Unknown /api/* paths stay JSON 404s.
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str) -> FileResponse:
+        if path == "api" or path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        target = (dist / path).resolve()
+        if path and target.is_file() and dist.resolve() in target.parents:
+            return FileResponse(target)
+        return FileResponse(index)
 
 
 def __getattr__(name: str) -> Any:

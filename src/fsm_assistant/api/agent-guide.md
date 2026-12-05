@@ -5,10 +5,11 @@ errors to HTTP. No business logic lives here. The React app is built against the
 
 | File | What |
 |---|---|
-| `app.py` | `create_app(settings=None, context=None)` factory and every route; module attribute `app` is built lazily from the environment for `uvicorn fsm_assistant.api.app:app` |
+| `app.py` | `create_app(settings=None, context=None, frontend_dist=None)` factory, every route, the startup warm-up (lifespan) and the SPA serving; module attribute `app` is built lazily from the environment for `uvicorn fsm_assistant.api.app:app` |
 | `models.py` | Pydantic request/response models — the HTTP contract |
 
-Run: `make api` (uvicorn `--reload` on :8000). CORS allows the Vite dev server
+Run: `make api` (uvicorn `--reload` on :8000), or `make app` (builds the frontend, then serves it and
+the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
 (`http://localhost:5173`, `http://127.0.0.1:5173`).
 
 ## Endpoints
@@ -18,6 +19,7 @@ Run: `make api` (uvicorn `--reload` on :8000). CORS allows the Vite dev server
 | `GET /api/health` | → `{status: ok\|degraded, db_path, db_ok, db_error, llm_mode, model}` | never fails; `degraded` when the DB is missing |
 | `GET /api/schema` | → `{tables: [{name, note, columns: [{name, type, note, values[]}]}], windows: {discovery, holdout: {start, end_exclusive}}}` | |
 | `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}` | |
+| `GET /api/replay/questions` | → `{questions: [str]}` — replay mode: questions with a recorded answer (refusals, clarifications and non-SELECT recordings left out); `[]` in other modes | |
 | `POST /api/ask` | `{question, model?, history?: [{question, sql?}], summarize?=true}` → `AskOut` | 400 `unknown_model`; 404 `no_recording` (replay mode); 503 `llm_unavailable` |
 | `POST /api/query` | `{sql}` → `{sql, columns, rows, row_count, truncated, limit_added, query_ms}` — hand-edited SQL through the same guard | 400 `guard_rejected` / `sqlite_error`; 408 `timeout` |
 | `POST /api/rules/evaluate` | `{where_clause}` → `RuleEvaluationOut` | 400 `invalid_rule` |
@@ -31,7 +33,8 @@ any forced LIMIT), `explanation`, `assumptions[]`, `clarifying_question`, `colum
 `rows[][]`, `row_count`, `truncated`, `limit_added`, `query_ms`, `summary`, `attempts[]`
 (`{sql, error, stage: guard|execute|output|null}`), `error`, `refusal_category`, `usage`
 (`{input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, cost_usd,
-calls}`), `latency_ms`, `replayed`.
+calls}`), `latency_ms`, `replayed`, `base_rate` (overall labelled fraud rate, a fraction),
+`discovery_base_rate`, `holdout_base_rate` (all `null` unless `status` is `ok`).
 
 `RuleEvaluationOut`: `where_clause`, `windows[]` (discovery then holdout: `transactions,
 labelled, fraud, alerts, labelled_alerts, unlabelled_alerts, fraud_caught, precision, recall,
@@ -41,6 +44,17 @@ base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined),
 `ProposeOut`: like `AskOut`'s envelope (`status`, `attempts[]` of `{where_clause, error}`,
 `usage`, `latency_ms`, `replayed`, `clarifying_question`, `refusal_category`) plus
 `where_clause`, `rationale`, `assumptions[]`, `evaluation` (a `RuleEvaluationOut` or `null`).
+
+## Startup and static serving
+
+- **Lifespan warm-up**: at startup the window totals and the overall base rate are computed once
+  (in the threadpool) so the first rule evaluation and the first answer are not ~1.4 s slower. A
+  missing/unreadable database only logs a warning; `/api/health` reports `degraded`.
+- **Frontend**: when `frontend/dist/index.html` exists (`make web-build`) the API serves it: `/assets/*`
+  statically, any other non-`/api` GET returns a file from `dist` or else `index.html` (client routes
+  `/rules`, `/evals`). The catch-all is registered last; `/api/*` paths that match no route return a
+  JSON 404, never `index.html`. Without a build nothing is mounted (the Vite dev server is used).
+  Tests pass `frontend_dist=` explicitly so a local build does not change them.
 
 ## Things to know before editing
 

@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { Shell } from './components/Shell'
 import { SessionProvider } from './lib/session'
-import Evals from './pages/Evals'
-import Explore from './pages/Explore'
-import Rules from './pages/Rules'
+
+// Routes load on demand, so the first paint only carries the shell and the page being opened.
+const Explore = lazy(() => import('./pages/Explore'))
+const Rules = lazy(() => import('./pages/Rules'))
+const Evals = lazy(() => import('./pages/Evals'))
 
 export function makeQueryClient() {
   return new QueryClient({
@@ -23,14 +25,22 @@ export function Providers({ client, children }: { client?: QueryClient; children
   )
 }
 
+function Page({ children }: { children: ReactNode }) {
+  return (
+    <Suspense fallback={<main className="mx-auto w-full max-w-col flex-1 px-6 pt-12 text-sm text-ink3" role="status">Loading</main>}>
+      {children}
+    </Suspense>
+  )
+}
+
 export function AppRoutes() {
   return (
     <Routes>
       <Route element={<Shell />}>
-        <Route index element={<Explore />} />
-        <Route path="rules" element={<Rules />} />
-        <Route path="evals" element={<Evals />} />
-        <Route path="*" element={<Explore />} />
+        <Route index element={<Page><Explore /></Page>} />
+        <Route path="rules" element={<Page><Rules /></Page>} />
+        <Route path="evals" element={<Page><Evals /></Page>} />
+        <Route path="*" element={<Page><Explore /></Page>} />
       </Route>
     </Routes>
   )
