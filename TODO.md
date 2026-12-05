@@ -6,6 +6,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
+- [ ] **T-22** UI exploration — review https://claude.ai/artifact/JxC2jgnwADDXp4JtJ7AfCb and answer: (1) answer leads with plain English or with SQL? (2) assumption chips editable ("change" re-asks) or display only? (3) rule statuses Draft/Candidate/Rejected enough, or add Shortlisted/Deployed? (4) may rules read `fraud_labels`? (proposed: no) (5) Evals as an app page or only a report? (6) replay banner lists recorded questions or links out? · design helper, 2026-12-05 · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
 
@@ -32,7 +33,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
-- [ ] **T-22** (in progress — design helper) Design exploration — exploration artifact for the React UI (ask → SQL + results + chart; rule workbench with metrics) before building, per global rule 2 · T-2 · added 2026-12-05
 - [ ] **T-23** React app — build the UI from the agreed exploration · T-2 · added 2026-12-05
 - [ ] **T-11** Canonical design — once the UI is built, re-run `/repo-docs-setup` to create `design/canonical/` and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
