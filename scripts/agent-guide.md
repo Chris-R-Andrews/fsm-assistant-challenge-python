@@ -35,4 +35,10 @@ for the app's data setup (`build_working_db.py`, run through `uv`).
 
 ## Post-mortems
 
-None yet.
+- **2026-12-05 — a helper committed `frontend/node_modules` as a symlink.** `worktree-setup.mjs`
+  links a worktree's `node_modules` to the main checkout's. `.gitignore` had
+  `frontend/node_modules/`; a trailing slash matches directories only, so the symlink (a file) was
+  not ignored, `git add -A` committed it, and merging that branch replaced the main checkout's real
+  `node_modules` with a link to itself (frontend checks failed with exit 194). Fix: untracked it,
+  `.gitignore` now says `node_modules` (no slash: matches a file or a directory), reinstalled. Ignore
+  any path a setup script may turn into a symlink without a trailing slash.

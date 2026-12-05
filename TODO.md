@@ -33,7 +33,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
-- [ ] **T-31** (in progress — copy helper) Copy pass — UI text and model wording (summary, explanation, assumptions, clarifying questions) professional and to the point, not conversational · you, 2026-12-05 · added 2026-12-05
+- [ ] **T-35** Window labels ("Jan–Jul", "Aug–Oct 2019") are hard-coded in the Rules page text; take them from the schema's `windows` · copy helper · added 2026-12-05
+
 - [ ] **T-33** API additions the design wants — save-rule endpoint (rule book is browser-only), structured assumptions (key + value), base rate and key phrase in the ask response, list of recorded questions for replay mode, progress streaming for the working state, model-suggested rephrasings and follow-ups · frontend helper · added 2026-12-05
 - [ ] **T-34** Frontend polish — code-split the 775 kB bundle; serve `frontend/dist` from the API for a one-command run; phone layout check · frontend helper · added 2026-12-05
 
@@ -53,6 +54,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-31** Copy pass — UI, API error reasons and model prompts in a neutral, terse register; replay error no longer shows file paths; stale proposal error cleared; base-rate caption fixed · you, 2026-12-05 · merged 41fb864
 - [x] **T-28** Frontend scaffold — Vite + React 19 + TS strict, Tailwind, TanStack Query, Recharts, Router; `make web`, `web-test`, `web-lint`, `web-build`, `dev` · merged 1365b72
 - [x] **T-23** React app — Explore, answer states, Rules (verdict, slope chart, rule book in the browser), Evals (illustrative) built to B Casebook; 31 tests; replay-mode smoke test passed · merged 1365b72
 - [x] **T-30** UI direction — decided by you, 2026-12-05: B Casebook, to be tested in use before refining
