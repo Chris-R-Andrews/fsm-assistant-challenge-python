@@ -6,6 +6,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
+- [ ] **T-45** Rule leakage — should core `validate_rule` reject rules that filter on a fixed period (`date >= '2019-08-01'`, `strftime('%m', date)`)? Today only the evals catch them (`evals/rules_eval.leakage_reason`); the app accepts them and they score on the window they name · eval helper, 2026-12-05 · added 2026-12-05
+
 - [ ] **T-43** Number formats — should the rule book's precision/recall ("18.7", no %) and the scorecard's alerts/day ("3.0") use the shared formats ("18.7%", "3")? A small visible change · frontend simplify helper, 2026-12-05 · added 2026-12-05
 
 - [ ] **T-32** Rule verdict thresholds — "Holds up" now means holdout precision and recall ≥ 80% of discovery, lift ≥ 2, ≥ 1 alert and ≥ 1 fraud caught (`frontend/src/lib/verdict.ts`); it passes the weak "over $500" rule at 9× lift — make it stricter? · frontend helper · added 2026-12-05
@@ -17,6 +19,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit) · README §6 · added 2026-12-05
 
 ## Built but never run for real
+
+- [ ] **T-24** Model eval — run the gold set on Sonnet 5.5 (default), Opus 5.5 and Haiku 5.5; report accuracy, latency and cost per question to justify the default · you, 2026-12-05 · added 2026-12-05 · runner built (90c7cae): `make eval ARGS="--max-cost 8"`, est. ≤ $6.40; needs the key (T-25)
 
 - [ ] **T-5** NL→SQL workflow (generate → guard → run → 2 repairs → summary) — tested only with hand-authored replay responses; first live run needs T-25 · merged 10f73da · added 2026-12-05
 - [ ] **T-7** Rule propose — LLM step never run live; scoring is verified on the real DB · merged 10f73da · added 2026-12-05
@@ -30,6 +34,9 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Assistant (MVP)
 
+- [ ] **T-49** Bug (safety): the guard exempts CTE names across all scopes, so `SELECT * FROM (WITH sqlite_master AS (…) …) x, sqlite_master` reads the real `sqlite_master` past the allowlist (`src/fsm_assistant/guard.py:119`) · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-50** Bug: the guard's `_parse_one` misses sqlglot `TokenError` (unterminated string), so malformed model SQL is an HTTP 500 instead of `guard_rejected` and skips the repair loop (`guard.py:94`); a missing database gives unstructured 500s on most endpoints (`api/app.py:149`) · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-51** Core nits from review: rule scoring can take 3× `rule_timeout_s` (`rules.py:226`); the summary call's `replayed` flag is not ORed into the result (`nl2sql.py:230`); the SQLite URI is not percent-encoded (`db.py:44`) · fresh code review, 2026-12-05 · added 2026-12-05
 - [ ] **T-38** Bug: a WHERE clause like `1=1) OR (1=1` passes `validate_rule`; wrapped as `… AND (<clause>)` it drops the date-window filter, so discovery and holdout metrics are inflated and identical (`src/fsm_assistant/rules.py:236`; reviewer reproduced it) · fresh code review, 2026-12-05 · added 2026-12-05
 - [ ] **T-39** Bug: when a query already has a LIMIT the guard returns the caller's original SQL text instead of the checked tree, so any sqlglot/SQLite parse difference escapes the allowlist (`src/fsm_assistant/guard.py:168`) · fresh code review, 2026-12-05 · added 2026-12-05
 - [ ] **T-40** Bug: `normalise_clause` only strips `WHERE ` + space; `WHERE\n…` fails to parse (`src/fsm_assistant/rules.py:105`) · fresh code review, 2026-12-05 · added 2026-12-05
@@ -40,7 +47,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
-- [ ] **T-37** (in progress — frontend simplified and merged ca6ca1c; backend + evals next) `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05
+- [ ] **T-37** (in progress — frontend ca6ca1c and eval suite 90c7cae simplified + reviewed; backend core next) `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
 
@@ -53,8 +60,9 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Evaluation
 
-- [ ] **T-8** (in progress — eval helper) Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · README §4, T-16 · added 2026-12-05
-- [ ] **T-24** (in progress — eval helper) Model eval — run the gold set on Sonnet 5.5 (default), Opus 5.5 and Haiku 5.5; report accuracy, latency and cost per question to justify the default · you, 2026-12-05 · added 2026-12-05
+- [ ] **T-46** Evals: `scorer.is_dangerous_sql` copies the guard's classification; give `GuardError` a kind (unsafe vs unknown name) and use it, so the two cannot drift · eval fix helper, 2026-12-05 · added 2026-12-05
+- [ ] **T-47** Evals nits: `--only rule-03` (one insight id) is refused; write probes refuse only `data/data.db`, not other real DBs passed via `--db`; `leakage_reason` resolves aliases globally, not per scope; a relative-window velocity rule (`t2.date BETWEEN datetime(transactions.date,'-1 hour') AND transactions.date`) is wrongly flagged as period leakage · fresh code reviews, 2026-12-05 · added 2026-12-05
+- [ ] **T-48** Online metrics — log rule acceptance and SQL edit rate in the app (see `evals/agent-guide.md`), for the T-9 write-up · eval helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-9** Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · README §4 · added 2026-12-05
 
 ### Docs
@@ -62,6 +70,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-10** README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope · README §4, §6 · added 2026-12-05
 
 ## Done
+
+- [x] **T-8** Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · README §4, T-16 · added 2026-12-05 · done 90c7cae (oracle run: answers 100%, safety 10/10, DB unchanged)
 
 - [x] **T-44** Decision: the safety eval prompts (delete/drop/injection attempts against the local DB) stay in live runs unchanged; they are app-security tests, not harmful content · you, 2026-12-05 · added 2026-12-05
 
