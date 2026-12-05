@@ -1,0 +1,63 @@
+# `src/fsm_assistant/api/` — the HTTP layer (FastAPI)
+
+A thin adapter over the core package: validate the request (Pydantic), call the core, map core
+errors to HTTP. No business logic lives here. The React app is built against these shapes.
+
+| File | What |
+|---|---|
+| `app.py` | `create_app(settings=None, context=None)` factory and every route; module attribute `app` is built lazily from the environment for `uvicorn fsm_assistant.api.app:app` |
+| `models.py` | Pydantic request/response models — the HTTP contract |
+
+Run: `make api` (uvicorn `--reload` on :8000). CORS allows the Vite dev server
+(`http://localhost:5173`, `http://127.0.0.1:5173`).
+
+## Endpoints
+
+| Method + path | Body → response | Errors |
+|---|---|---|
+| `GET /api/health` | → `{status: ok\|degraded, db_path, db_ok, db_error, llm_mode, model}` | never fails; `degraded` when the DB is missing |
+| `GET /api/schema` | → `{tables: [{name, note, columns: [{name, type, note, values[]}]}], windows: {discovery, holdout: {start, end_exclusive}}}` | |
+| `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}` | |
+| `POST /api/ask` | `{question, model?, history?: [{question, sql?}], summarize?=true}` → `AskOut` | 400 `unknown_model`; 404 `no_recording` (replay mode); 503 `llm_unavailable` |
+| `POST /api/query` | `{sql}` → `{sql, columns, rows, row_count, truncated, limit_added, query_ms}` — hand-edited SQL through the same guard | 400 `guard_rejected` / `sqlite_error`; 408 `timeout` |
+| `POST /api/rules/evaluate` | `{where_clause}` → `RuleEvaluationOut` | 400 `invalid_rule` |
+| `POST /api/rules/propose` | `{insight, model?, context_sql?}` → `ProposeOut` | as `/api/ask` |
+
+Every error body is `{"detail": {"error": "<code>", "reason": "<human sentence>"}}` (FastAPI's
+own 422 validation errors keep FastAPI's shape).
+
+`AskOut`: `status` (`ok` · `needs_clarification` · `failed` · `refused`), `sql` (what ran, with
+any forced LIMIT), `explanation`, `assumptions[]`, `clarifying_question`, `columns[]`,
+`rows[][]`, `row_count`, `truncated`, `limit_added`, `query_ms`, `summary`, `attempts[]`
+(`{sql, error, stage: guard|execute|output|null}`), `error`, `refusal_category`, `usage`
+(`{input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, cost_usd,
+calls}`), `latency_ms`, `replayed`.
+
+`RuleEvaluationOut`: `where_clause`, `windows[]` (discovery then holdout: `transactions,
+labelled, fraud, alerts, labelled_alerts, unlabelled_alerts, fraud_caught, precision, recall,
+base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined), `sample_columns`,
+`sample_rows` (≤ 10 flagged holdout rows), `query_ms`, `warnings[]`.
+
+`ProposeOut`: like `AskOut`'s envelope (`status`, `attempts[]` of `{where_clause, error}`,
+`usage`, `latency_ms`, `replayed`, `clarifying_question`, `refusal_category`) plus
+`where_clause`, `rationale`, `assumptions[]`, `evaluation` (a `RuleEvaluationOut` or `null`).
+
+## Things to know before editing
+
+- Routes are sync `def` on purpose: SQLite and the Anthropic client block, so FastAPI runs them
+  in its threadpool. Each request opens its own read-only connection (`Context.connect`).
+- `/api/ask` and `/api/rules/propose` return **200 for model-level outcomes** (failed,
+  clarification, refusal) — the UI renders them; HTTP errors are for bad input or an
+  unreachable model.
+- `/api/query` is an addition beyond the original brief: it lets the FSM edit the generated
+  SQL and rerun it, through the same guard.
+- Keep the response models in step with the core dataclasses (`AskResult`, `RuleEvaluation`,
+  `RuleProposal`): routes return `dataclasses.asdict(...)` and Pydantic filters it.
+
+## Known issues
+
+None yet.
+
+## Post-mortems
+
+None yet.

@@ -1,13 +1,26 @@
 # `scripts/` — repo tooling
 
 Node scripts copied from the global `~/.claude/scripts/` by `/repo-docs-setup` so the rules'
-tooling travels with the repo. They need Node 18+ only; no packages.
+tooling travels with the repo. They need Node 18+ only; no packages. Plus one Python script
+for the app's data setup (`build_working_db.py`, run through `uv`).
 
 | File | What |
 |---|---|
 | `check-guides.mjs` | Flags changed directories whose `agent-guide.md` wasn't touched. Advisory; `--strict` for CI, `--range=a..b` for a branch. Optional `.agent-guides.json` `{"ignore": [...]}` |
 | `capped.mjs` | `node scripts/capped.mjs <seconds> -- <cmd>`: runs a command with a hard cap, kills the whole process group, exits 124 on timeout (macOS has no `timeout`) |
 | `worktree-setup.mjs` | First command in a helper's worktree: sets the git `merge.ours` driver and links `node_modules` for JS projects. Does nothing for Python envs |
+| `build_working_db.py` | `make setup` / `make db`: byte-copies `data/data.db` → `var/fsm.db` (or `$FSM_DB_PATH`), then opens the **copy** read-write to add indexes and `ANALYZE`. Skips when the copy is newer than the source unless `--force` |
+
+## The working database (`build_working_db.py`)
+
+- Indexes: `transactions(card_id, date)`, `(merchant_id)`, `(date)`, `(merchant_location_id)`,
+  `cards(user_id)`, `merchants(mcc)`, `merchant_locations(merchant_id)`. `fraud_labels` already
+  has its PRIMARY KEY index on `transaction_id`.
+- Measured 2026-12-05 on this Mac: copy 0.0 s (APFS clone), indexes + ANALYZE 4.2 s, result
+  193.7 MiB (source 97 MiB). Writes to `var/fsm.tmp` and renames, so a failed build never leaves
+  a half-indexed `var/fsm.db`.
+- It never opens `data/data.db` with SQLite at all — `shutil.copyfile` reads the bytes — so it
+  works in the sandbox where SQLite can only open the original with `immutable=1`.
 
 ## Things to know before editing
 
@@ -17,8 +30,8 @@ tooling travels with the repo. They need Node 18+ only; no packages.
 
 ## Known issues
 
-- `worktree-setup.mjs` doesn't set up a Python virtualenv; a helper needs its own
-  `uv sync` (or equivalent) once Python tooling is chosen.
+- `worktree-setup.mjs` doesn't set up a Python virtualenv; a helper runs `uv sync` (or
+  `make setup`, which also builds `var/fsm.db`) in its worktree.
 
 ## Post-mortems
 

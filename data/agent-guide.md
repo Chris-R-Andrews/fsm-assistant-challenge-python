@@ -40,7 +40,14 @@ schema. Everything the assistant queries comes from here. Treat both files as **
 - **Booleans are integers 0/1** (`has_chip`, `card_on_dark_web`, `is_fraud`).
 - **Dates are text** `YYYY-MM-DD HH:MM:SS`; use SQLite date functions (`strftime`, `date`).
 - **No indexes** except the primary keys. Joins on `card_id` / `merchant_id` over 1.16M rows are
-  slow; if the app needs speed, build indexes in a *copy* of the database, not in this file.
+  slow, so the app queries an indexed copy, `var/fsm.db`, built by `make setup`
+  (`scripts/build_working_db.py`) — never this file.
+- **`cards.card_on_dark_web` is 0 for every card** (3,437 of 3,437), so it carries no signal
+  here; the schema prompt says so. `has_chip` is 1 for 3,092 cards, 0 for 345.
+- A `LEFT JOIN fraud_labels` driven from `transactions` should join on
+  `f.transaction_id = CAST(t.id AS TEXT)` so SQLite uses the `transaction_id` PK index; the
+  plain `= t.id` form is fine for inner joins (SQLite scans `fraud_labels` and looks up
+  `transactions` by rowid).
 - Heavy class imbalance (0.17% fraud): evaluate rules by precision, recall and lift, not accuracy.
 
 ## Known issues

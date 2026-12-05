@@ -31,7 +31,10 @@ report names what is left. Nothing leaves silently: Done (with the commit) or Dr
 | Guide | Covers |
 |---|---|
 | [data](data/agent-guide.md) | The provided SQLite database and schema: tables, data facts, query footguns |
-| [scripts](scripts/agent-guide.md) | Repo tooling: guide check, capped runner, worktree setup |
+| [scripts](scripts/agent-guide.md) | Repo tooling: guide check, capped runner, worktree setup, working-DB build |
+| [src/fsm_assistant](src/fsm_assistant/agent-guide.md) | Core package: config, read-only DB, schema context, SQL guard, LLM client (live/replay/record), NL→SQL workflow, rule scoring |
+| [src/fsm_assistant/api](src/fsm_assistant/api/agent-guide.md) | FastAPI layer: endpoints, request/response contract, error codes |
+| [tests](tests/agent-guide.md) | pytest suite, fixture DB, hand-authored LLM replay fixtures and their format |
 
 ## The canonical design
 
@@ -41,6 +44,13 @@ There is no user interface yet, so there is no canonical design. **When the firs
 
 ## Checks
 
+- `make setup` — `uv sync` + build the indexed working DB `var/fsm.db` (≈5 s).
+- `make test` — the pytest suite, offline, ≈1 s (capped at 300 s). A single file:
+  `uv run pytest tests/test_guard.py`.
+- `make lint` — `ruff check` + `ruff format --check` (`make format` fixes).
+- `make fixtures` — re-author the LLM replay fixtures after any prompt/schema-text change.
+- `make api` — FastAPI dev server on :8000 (`FSM_LLM_MODE=replay` needs no key).
+- `make eval` — placeholder until the eval suite exists.
 - `node scripts/check-guides.mjs` — guides reviewed for every changed directory
   (`--strict` exits 1, for CI; `--range=main..HEAD` for a branch).
 - `node scripts/capped.mjs <seconds> -- <cmd>` — run any long command with a hard time cap
@@ -56,7 +66,9 @@ explore transaction data in natural language (NL → SQL), find fraud patterns, 
 **rules** — a SQL `WHERE` clause over `transactions`. Deliverables: the prototype, an evaluation
 suite (offline + online metrics), and a README justifying the design and LLM-risk mitigations.
 
-Current state: only the provided data (`data/`). No application code yet.
+Current state: the Python backend exists — core package `src/fsm_assistant/` and FastAPI
+layer `src/fsm_assistant/api/`, tested offline in replay mode. No UI yet; the live model has
+not been run (no API key on this machine).
 
 Decided shape (2026-12-05, see `TODO.md`):
 
@@ -74,8 +86,14 @@ Decided shape (2026-12-05, see `TODO.md`):
 
 ## Conventions
 
-- Python 3.12 with **uv** (`pyproject.toml`, `uv.lock`), **ruff**, **pytest**; a `Makefile` with
-  `setup`, `app`, `test`, `eval`.
+- Python 3.12 with **uv** (`pyproject.toml`, `uv.lock`, src layout), **ruff** (line length
+  100), **pytest**; a `Makefile` with `setup`, `api`, `test`, `lint`, `format`, `fixtures`, `eval`.
+  Run Python through `uv run …`.
+- **The core package imports no web framework**; FastAPI lives only in `fsm_assistant.api`.
+- Configuration is `FSM_*` environment variables (see `.env.example`); `Settings.from_env()`
+  reads them, tests construct `Settings(...)` directly.
+- **Prompt text is part of the replay key**: change a prompt or the schema description → run
+  `make fixtures` and commit the regenerated `tests/fixtures/llm/*.json` in the same commit.
 - Generated SQL runs against the database **read-only** (see `data/agent-guide.md`) — never let
   the LLM write to `data/data.db`.
 - LLM: **Claude Sonnet 5.5** (`claude-sonnet-5-5`) by default, switchable by env var; the API key

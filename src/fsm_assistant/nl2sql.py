@@ -1,0 +1,198 @@
+"""NL -> SQL workflow (a fixed workflow, not an agent).
+
+    generate {sql, explanation, assumptions, needs_clarification, clarifying_question}
+      -> guard -> execute read-only
+      -> on a guard rejection or SQLite error: feed the error back, regenerate
+         (at most ``settings.max_repairs`` repairs)
+      -> optional plain-English summary of the result
+
+Repairs are sent as a fresh single-turn request carrying the failed SQL and the error, not as a
+multi-turn conversation: the system prefix stays cached and no thinking blocks need replaying.
+"""
+
+from __future__ import annotations
+
+import json
+import time
+from contextlib import closing
+from dataclasses import dataclass, field
+from typing import Any
+
+from . import prompts
+from .context import Context
+from .db import QueryError, QueryTimeout, execute
+from .guard import GuardError, check_sql
+from .llm import LLMError, LLMResult, Usage
+
+SUMMARY_ROWS = 30  # rows of the result shown to the summariser
+
+
+@dataclass
+class Attempt:
+    sql: str
+    error: str | None = None
+    stage: str | None = None  # "guard" | "execute" | "output" when it failed
+
+
+@dataclass
+class AskResult:
+    status: str  # "ok" | "needs_clarification" | "failed" | "refused"
+    question: str
+    model: str
+    sql: str | None = None  # the SQL that ran (with any forced LIMIT)
+    explanation: str = ""
+    assumptions: list[str] = field(default_factory=list)
+    clarifying_question: str | None = None
+    columns: list[str] = field(default_factory=list)
+    rows: list[list[Any]] = field(default_factory=list)
+    row_count: int = 0
+    truncated: bool = False
+    limit_added: bool = False
+    query_ms: float | None = None
+    summary: str | None = None
+    attempts: list[Attempt] = field(default_factory=list)
+    error: str | None = None
+    refusal_category: str | None = None
+    usage: Usage = field(default_factory=Usage)
+    latency_ms: float = 0.0
+    replayed: bool = False
+
+
+@dataclass
+class ContextTurn:
+    """An earlier question in the same session, so follow-ups ("now by month") make sense."""
+
+    question: str
+    sql: str | None = None
+
+
+def _user_message(
+    question: str, history: list[ContextTurn], failures: list[tuple[str, str]]
+) -> str:
+    parts = []
+    if history:
+        lines = ["Earlier in this session:"]
+        for turn in history[-5:]:
+            lines.append(f"- Q: {turn.question}")
+            if turn.sql:
+                lines.append(f"  SQL: {turn.sql}")
+        parts.append("\n".join(lines))
+    parts.append(f"Question: {question.strip()}")
+    return "\n\n".join(parts) + prompts.failed_attempts_block(failures, "SQL")
+
+
+def _summarise(ctx: Context, model: str, question: str, res: AskResult) -> LLMResult:
+    shown = res.rows[:SUMMARY_ROWS]
+    payload = {
+        "question": question,
+        "sql": res.sql,
+        "columns": res.columns,
+        "rows": shown,
+        "rows_shown": len(shown),
+        "row_count": res.row_count,
+        "truncated": res.truncated,
+    }
+    return ctx.llm.call(
+        model=model,
+        system=prompts.SUMMARY_INSTRUCTIONS,
+        user=json.dumps(payload, ensure_ascii=False, default=str),
+        schema=prompts.SUMMARY_OUTPUT_SCHEMA,
+        effort="low",
+    )
+
+
+def ask(
+    ctx: Context,
+    question: str,
+    *,
+    model: str | None = None,
+    history: list[ContextTurn] | None = None,
+    summarize: bool = True,
+) -> AskResult:
+    """Answer one question. Never raises for model or SQL failures; see ``status``/``error``.
+
+    Raises ``LLMError`` only when the model cannot be reached at all (no key, no recording).
+    """
+    started = time.monotonic()
+    model = model or ctx.settings.model
+    res = AskResult(status="failed", question=question, model=model)
+    system = prompts.sql_system_prompt(ctx.schema_text)
+    failures: list[tuple[str, str]] = []
+
+    def done(status: str) -> AskResult:
+        res.status = status
+        res.latency_ms = round((time.monotonic() - started) * 1000, 1)
+        return res
+
+    for _ in range(1 + ctx.settings.max_repairs):
+        out = ctx.llm.call(
+            model=model,
+            system=system,
+            user=_user_message(question, history or [], failures),
+            schema=prompts.SQL_OUTPUT_SCHEMA,
+        )
+        res.usage = res.usage + out.usage
+        res.replayed = res.replayed or out.replayed
+        if out.refused:
+            res.refusal_category = out.refusal_category
+            res.error = "The model declined this request."
+            return done("refused")
+        data = out.data
+        if data is None:
+            res.attempts.append(
+                Attempt(sql="", error="Model output was not valid JSON.", stage="output")
+            )
+            failures.append(("(no SQL)", "Your output was not the required JSON object."))
+            continue
+
+        res.explanation = data.get("explanation", "")
+        res.assumptions = list(data.get("assumptions") or [])
+        if data.get("needs_clarification"):
+            res.clarifying_question = data.get("clarifying_question") or "Could you clarify?"
+            return done("needs_clarification")
+
+        sql = (data.get("sql") or "").strip()
+        attempt = Attempt(sql=sql)
+        res.attempts.append(attempt)
+        try:
+            guarded = check_sql(sql, ctx.schema, max_rows=ctx.settings.max_rows)
+        except GuardError as e:
+            attempt.error, attempt.stage = e.reason, "guard"
+            failures.append((sql, f"Rejected by the SQL guard: {e.reason}"))
+            continue
+
+        try:
+            with closing(ctx.connect()) as conn:
+                qr = execute(
+                    conn,
+                    guarded.sql,
+                    max_rows=ctx.settings.max_rows,
+                    timeout_s=ctx.settings.query_timeout_s,
+                )
+        except QueryTimeout as e:
+            attempt.error, attempt.stage = str(e), "execute"
+            failures.append((sql, f"{e}. Write a cheaper query (fewer joins, filter early)."))
+            continue
+        except QueryError as e:
+            attempt.error, attempt.stage = f"SQLite error: {e}", "execute"
+            failures.append((sql, f"SQLite error: {e}"))
+            continue
+
+        res.sql = guarded.sql
+        res.limit_added = guarded.limit_added
+        res.columns, res.rows = qr.columns, qr.rows
+        res.row_count, res.truncated, res.query_ms = qr.row_count, qr.truncated, qr.elapsed_ms
+
+        if summarize:
+            try:
+                summary = _summarise(ctx, model, question, res)
+                res.usage = res.usage + summary.usage
+                if summary.data and not summary.refused:
+                    res.summary = summary.data.get("summary")
+            except LLMError:
+                res.summary = None  # the answer stands without a summary
+        return done("ok")
+
+    last = res.attempts[-1].error if res.attempts else "no attempt produced SQL"
+    res.error = f"No valid query after {len(res.attempts)} attempts. Last error: {last}"
+    return done("failed")

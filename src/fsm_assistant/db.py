@@ -1,0 +1,97 @@
+"""Read-only SQLite access with a wall-clock cap and a row cap.
+
+Two independent layers keep generated SQL from writing: the connection is opened with a
+``mode=ro`` URI (the OS-level file handle is read-only) and ``PRAGMA query_only=ON`` (SQLite
+refuses any statement that would change the database). The SQL guard is a third layer in front.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+# How many SQLite VM instructions between progress-handler calls. Small enough that the time
+# cap is honoured within a few milliseconds, large enough to cost nothing measurable.
+_PROGRESS_STEPS = 10_000
+
+
+class QueryTimeout(Exception):
+    """The query ran past its wall-clock cap and was interrupted."""
+
+
+class QueryError(Exception):
+    """SQLite rejected or failed the query. ``str(e)`` is SQLite's message."""
+
+
+@dataclass
+class QueryResult:
+    columns: list[str]
+    rows: list[list[Any]]
+    row_count: int  # rows returned (after the row cap)
+    truncated: bool  # more rows existed than the cap allowed
+    elapsed_ms: float
+
+
+def connect_ro(db_path: str | Path) -> sqlite3.Connection:
+    """Open ``db_path`` read-only. Raises ``FileNotFoundError`` if it does not exist."""
+    path = Path(db_path).resolve()
+    if not path.exists():
+        raise FileNotFoundError(f"database not found: {path} (run `make setup`)")
+    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+    conn.execute("PRAGMA query_only = ON")
+    return conn
+
+
+def _jsonable(value: Any) -> Any:
+    if isinstance(value, bytes | bytearray | memoryview):
+        return bytes(value).hex()
+    return value
+
+
+def execute(
+    conn: sqlite3.Connection,
+    sql: str,
+    params: Sequence[Any] | dict[str, Any] = (),
+    *,
+    max_rows: int = 1000,
+    timeout_s: float = 10.0,
+) -> QueryResult:
+    """Run one statement with a time cap; return at most ``max_rows`` rows.
+
+    Raises ``QueryTimeout`` past the cap and ``QueryError`` for any SQLite error (including
+    attempted writes, which ``query_only`` turns into "attempt to write a readonly database").
+    """
+    started = time.monotonic()
+    deadline = started + timeout_s
+
+    def _progress() -> int:
+        return 1 if time.monotonic() > deadline else 0
+
+    conn.set_progress_handler(_progress, _PROGRESS_STEPS)
+    try:
+        cur = conn.execute(sql, params)
+        columns = [d[0] for d in cur.description] if cur.description else []
+        fetched = cur.fetchmany(max_rows + 1)
+        cur.close()
+    except sqlite3.OperationalError as e:
+        if "interrupted" in str(e).lower() and time.monotonic() > deadline:
+            raise QueryTimeout(f"query exceeded the {timeout_s:g}s time cap") from e
+        raise QueryError(str(e)) from e
+    except sqlite3.Error as e:
+        raise QueryError(str(e)) from e
+    finally:
+        conn.set_progress_handler(None, 0)
+
+    truncated = len(fetched) > max_rows
+    rows = [[_jsonable(v) for v in r] for r in fetched[:max_rows]]
+    return QueryResult(
+        columns=columns,
+        rows=rows,
+        row_count=len(rows),
+        truncated=truncated,
+        elapsed_ms=round((time.monotonic() - started) * 1000, 1),
+    )

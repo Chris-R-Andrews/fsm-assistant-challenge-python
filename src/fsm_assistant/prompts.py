@@ -1,0 +1,122 @@
+"""Prompt text and output schemas. Kept in one place so prompt changes are easy to review.
+
+Changing any string here changes the request hash, so recorded replay fixtures must be
+re-authored (``make fixtures``) in the same commit.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+SQL_INSTRUCTIONS = """\
+You are the SQL engine of an assistant for a Fraud Success Manager (FSM) at a payments company.
+The FSM asks questions about card transactions in plain English; you answer each with exactly
+one read-only SQLite SELECT over the schema below.
+
+Rules:
+- Use only the tables and columns listed in the schema. Never invent a column.
+- One statement, SELECT only (WITH ... SELECT is fine). No PRAGMA, ATTACH, or writes.
+- SQLite dialect: strftime()/date() for dates, CAST(x AS REAL) for ratios, no ILIKE, no MEDIAN.
+- Prefer aggregates. When listing rows, ORDER BY something meaningful and LIMIT 100 or fewer.
+- Money is in integer cents. Show dollars as ROUND(x / 100.0, 2) with a name ending in _usd.
+  When the user names an amount in dollars, convert it to cents in the filter.
+- Fraud rates and precision: INNER JOIN fraud_labels
+  ON fraud_labels.transaction_id = transactions.id (labelled rows only), and also return the
+  labelled count so small samples are visible.
+- Categorical values are exact strings from the schema (e.g. 'Online Transaction', 'Bad CVV').
+- Ask a clarifying question (needs_clarification = true, sql = "") only when the question is
+  too vague to answer and no sensible default exists, or the data cannot answer it. Otherwise
+  choose a sensible interpretation and state it in assumptions.
+- explanation: one or two plain-English sentences saying what the query computes.
+- assumptions: each interpretation you made that the FSM should check (units, time range,
+  how unlabelled transactions were treated). Empty if none.
+
+If a previous attempt failed, you are shown the SQL and the error; return a corrected query.
+"""
+
+SUMMARY_INSTRUCTIONS = """\
+You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in
+two to four plain sentences using only the numbers in the result shown. Mention the most
+notable pattern, convert cents to dollars if a column is in cents, and say if the result was
+truncated or the sample is small. Do not speculate beyond the data and do not restate the SQL.
+"""
+
+RULE_INSTRUCTIONS = """\
+You help a Fraud Success Manager turn an insight about fraud into a candidate fraud rule.
+A rule is a SQLite boolean expression usable as `SELECT * FROM transactions WHERE <rule>`.
+
+Rules for the rule:
+- Reference transactions columns unqualified (amount_usd_cents, transaction_type, ...) or as
+  transactions.<column>. Other tables only through subqueries, e.g.
+  card_id IN (SELECT id FROM cards WHERE card_type = 'Debit').
+- Never reference fraud_labels: a deployed rule cannot see the label it is predicting.
+- Never filter on the date column to pick a period: the rule is scored on a time split and
+  must generalise. Time-of-day or day-of-week conditions via strftime(date) are fine.
+- Money is in integer cents. Keep the rule simple (a few conditions) and readable.
+- No trailing semicolon, no SELECT at the top level, no comments.
+- rationale: two or three sentences on why this pattern should catch fraud and what it might
+  over-flag.
+- assumptions: interpretations of the insight the FSM should check.
+- Ask a clarifying question (needs_clarification = true, where_clause = "") only if the insight
+  is too vague to express as a rule.
+
+If a previous attempt failed validation, you are shown it and the error; return a corrected rule.
+"""
+
+SQL_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "sql": {"type": "string"},
+        "explanation": {"type": "string"},
+        "assumptions": {"type": "array", "items": {"type": "string"}},
+        "needs_clarification": {"type": "boolean"},
+        "clarifying_question": {"type": "string"},
+    },
+    "required": ["sql", "explanation", "assumptions", "needs_clarification", "clarifying_question"],
+    "additionalProperties": False,
+}
+
+SUMMARY_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"summary": {"type": "string"}},
+    "required": ["summary"],
+    "additionalProperties": False,
+}
+
+RULE_OUTPUT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "where_clause": {"type": "string"},
+        "rationale": {"type": "string"},
+        "assumptions": {"type": "array", "items": {"type": "string"}},
+        "needs_clarification": {"type": "boolean"},
+        "clarifying_question": {"type": "string"},
+    },
+    "required": [
+        "where_clause",
+        "rationale",
+        "assumptions",
+        "needs_clarification",
+        "clarifying_question",
+    ],
+    "additionalProperties": False,
+}
+
+
+def sql_system_prompt(schema_text: str) -> str:
+    return f"{SQL_INSTRUCTIONS}\n{schema_text}\n"
+
+
+def rule_system_prompt(schema_text: str) -> str:
+    return f"{RULE_INSTRUCTIONS}\n{schema_text}\n"
+
+
+def failed_attempts_block(attempts: list[tuple[str, str]], what: str = "SQL") -> str:
+    if not attempts:
+        return ""
+    parts = []
+    for i, (text, error) in enumerate(attempts, 1):
+        parts.append(f"Attempt {i} {what}:\n{text}\nError: {error}")
+    return (
+        "\n\nPrevious attempts failed:\n\n" + "\n\n".join(parts) + f"\n\nReturn a corrected {what}."
+    )

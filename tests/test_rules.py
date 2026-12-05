@@ -1,0 +1,120 @@
+"""Rule validation and scoring on the fixture database.
+
+Expected numbers are worked out by hand from ``tests/fixtures/fixture_db.py`` TRANSACTIONS:
+
+Window totals
+  discovery (ids 1-16): 16 transactions, 13 labelled (6, 9, 14 unlabelled), 5 fraud (2,4,10,15,16)
+  holdout  (ids 17-26): 10 transactions,  8 labelled (20, 25 unlabelled),   3 fraud (17,23,24)
+
+Rule A: amount_usd_cents > 50000
+  discovery flags 2(F) 4(F) 6(?) 8(ok) 10(F) 12(ok) 15(F)  -> alerts 7, labelled 6, caught 4
+      precision 4/6, recall 4/5, base 5/13, lift (4/6)/(5/13) = 52/30
+      (16 is 40000: not flagged, so it is the missed fraud)
+  holdout flags 17(F) 19(ok) 20(?) 24(F)                    -> alerts 4, labelled 3, caught 2
+      precision 2/3, recall 2/3, base 3/8, lift (2/3)/(3/8) = 16/9
+
+Rule B: online AND card on dark web (cards 2 and 3)
+  discovery flags 4(F) 6(?) 10(F) 14(?) 15(F) -> alerts 5, labelled 3, caught 3
+      precision 1, recall 3/5, lift 1/(5/13) = 13/5
+  holdout flags 19(ok) 23(F)                  -> alerts 2, labelled 2, caught 1
+      precision 1/2, recall 1/3, lift (1/2)/(3/8) = 4/3
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from fsm_assistant.rules import RuleError, evaluate_rule, propose_rule, validate_rule
+from tests.fixtures.llm_scenarios import DARK_WEB_ONLINE, PROPOSE_SCENARIOS
+
+PROPOSALS = {s.name: s for s in PROPOSE_SCENARIOS}
+
+
+def _w(ev, name):
+    return next(w for w in ev.windows if w.name == name)
+
+
+def test_amount_rule_scores(ctx):
+    ev = evaluate_rule(ctx, "amount_usd_cents > 50000")
+    d, h = _w(ev, "discovery"), _w(ev, "holdout")
+
+    assert (d.transactions, d.labelled, d.fraud) == (16, 13, 5)
+    assert (d.alerts, d.labelled_alerts, d.unlabelled_alerts, d.fraud_caught) == (7, 6, 1, 4)
+    assert d.precision == pytest.approx(4 / 6, abs=1e-5)
+    assert d.recall == pytest.approx(4 / 5)
+    assert d.base_rate == pytest.approx(5 / 13, abs=1e-5)
+    assert d.lift == pytest.approx(52 / 30, abs=1e-3)
+    assert d.alert_rate == pytest.approx(7 / 16)
+    assert d.alerts_per_day == round(7 / 212, 2)  # 2019-01-01..2019-08-01 is 212 days
+
+    assert (h.transactions, h.labelled, h.fraud) == (10, 8, 3)
+    assert (h.alerts, h.labelled_alerts, h.unlabelled_alerts, h.fraud_caught) == (4, 3, 1, 2)
+    assert h.precision == pytest.approx(2 / 3, abs=1e-5)
+    assert h.recall == pytest.approx(2 / 3, abs=1e-5)
+    assert h.lift == pytest.approx(16 / 9, abs=1e-3)
+
+    # Sample rows come from the holdout window, oldest first.
+    assert [r[0] for r in ev.sample_rows] == [17, 19, 20, 24]
+
+
+def test_subquery_rule_scores(ctx):
+    ev = evaluate_rule(ctx, DARK_WEB_ONLINE)
+    d, h = _w(ev, "discovery"), _w(ev, "holdout")
+    assert (d.alerts, d.labelled_alerts, d.fraud_caught) == (5, 3, 3)
+    assert d.precision == 1.0
+    assert d.recall == pytest.approx(3 / 5)
+    assert d.lift == pytest.approx(13 / 5, abs=1e-3)
+    assert (h.alerts, h.labelled_alerts, h.fraud_caught) == (2, 2, 1)
+    assert h.precision == 0.5
+    assert h.recall == pytest.approx(1 / 3, abs=1e-5)
+    assert h.lift == pytest.approx(4 / 3, abs=1e-3)
+    assert any("noisy" in w for w in ev.warnings)
+
+
+def test_rule_with_no_alerts_has_no_precision(ctx):
+    ev = evaluate_rule(ctx, "amount_usd_cents > 99999999")
+    for w in ev.windows:
+        assert w.alerts == 0 and w.precision is None and w.lift is None and w.recall == 0.0
+
+
+def test_where_prefix_and_semicolon_are_tolerated(ctx):
+    assert validate_rule(ctx, "WHERE amount_usd_cents > 5;") == "amount_usd_cents > 5"
+
+
+@pytest.mark.parametrize(
+    ("clause", "reason"),
+    [
+        ("", "empty"),
+        ("amount > 500", "could not be resolved"),
+        ("id IN (SELECT transaction_id FROM fraud_labels WHERE is_fraud = 1)", "fraud_labels"),
+        ("1=1) UNION SELECT id FROM cards WHERE (1=1", "single boolean condition"),
+        ("1=1) ORDER BY (1", "single boolean condition"),
+        ("1=1); DELETE FROM transactions; --", "Exactly one statement"),
+        ("card_id IN (SELECT id FROM sqlite_master)", "Unknown table"),
+    ],
+)
+def test_invalid_rules_are_rejected(ctx, clause, reason):
+    with pytest.raises(RuleError) as err:
+        evaluate_rule(ctx, clause)
+    assert reason.lower() in err.value.reason.lower()
+
+
+def test_propose_happy_path(ctx):
+    sc = PROPOSALS["ok"]
+    prop = propose_rule(ctx, sc.insight)
+    assert prop.status == "ok"
+    assert prop.where_clause == DARK_WEB_ONLINE
+    assert prop.evaluation is not None
+    assert _w(prop.evaluation, "holdout").precision == 0.5
+    assert "dark-web" in prop.rationale
+    assert prop.replayed
+
+
+def test_propose_repairs_a_label_leak(ctx):
+    sc = PROPOSALS["repair"]
+    prop = propose_rule(ctx, sc.insight)
+    assert prop.status == "ok"
+    assert "fraud_labels" in prop.attempts[0]["error"]
+    assert prop.where_clause == "amount_usd_cents > 50000"
+    assert _w(prop.evaluation, "discovery").fraud_caught == 4
+    assert prop.usage.calls == 2

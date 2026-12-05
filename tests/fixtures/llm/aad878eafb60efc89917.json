@@ -1,0 +1,60 @@
+{
+  "key": "aad878eafb60efc89917",
+  "source": "hand-authored",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four plain sentences using only the numbers in the result shown. Mention the most\nnotable pattern, convert cents to dollars if a column is in cents, and say if the result was\ntruncated or the sample is small. Do not speculate beyond the data and do not restate the SQL.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"What is the fraud rate by card brand?\", \"sql\": \"SELECT c.card_brand, COUNT(*) AS labelled, SUM(f.is_fraud) AS fraud, ROUND(AVG(f.is_fraud), 4) AS fraud_rate FROM transactions AS t JOIN cards AS c ON c.id = t.card_id JOIN fraud_labels AS f ON f.transaction_id = t.id GROUP BY c.card_brand ORDER BY fraud_rate DESC LIMIT 1000\", \"columns\": [\"card_brand\", \"labelled\", \"fraud\", \"fraud_rate\"], \"rows\": [[\"Visa\", 10, 4, 0.4], [\"Amex\", 5, 2, 0.4], [\"Mastercard\", 6, 2, 0.3333]], \"rows_shown\": 3, \"row_count\": 3, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\": \"Amex has the highest fraud rate in this sample, but every brand has only a handful of labelled transactions, so the rates are noisy.\"}",
+    "usage": {
+      "input_tokens": 194,
+      "output_tokens": 156,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2100
+    }
+  }
+}

@@ -1,0 +1,165 @@
+"""FastAPI app over the core package. Thin: validate input, call the core, map errors to HTTP.
+
+Run: ``make api`` (uvicorn, reload) or ``uv run uvicorn fsm_assistant.api.app:app``.
+Endpoints are sync ``def`` so FastAPI runs them in its threadpool (SQLite and the Anthropic
+client are blocking).
+"""
+
+from __future__ import annotations
+
+from contextlib import closing
+from dataclasses import asdict
+from typing import Any
+
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+
+from ..config import Settings
+from ..context import Context
+from ..db import QueryError, QueryTimeout, execute
+from ..guard import GuardError, check_sql
+from ..llm import MODELS, LLMError, NoRecording
+from ..nl2sql import ContextTurn, ask
+from ..rules import RuleError, evaluate_rule, propose_rule
+from ..schema import schema_as_dict
+from . import models as m
+
+
+def _error(status: int, error: str, reason: str) -> HTTPException:
+    return HTTPException(status_code=status, detail={"error": error, "reason": reason})
+
+
+def create_app(settings: Settings | None = None, context: Context | None = None) -> FastAPI:
+    settings = settings or (context.settings if context else Settings.from_env())
+    ctx = context or Context.from_settings(settings)
+
+    app = FastAPI(title="FSM Assistant API", version="0.1.0")
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_methods=["GET", "POST"],
+        allow_headers=["*"],
+    )
+    app.state.ctx = ctx
+
+    def pick_model(requested: str | None) -> str:
+        model = requested or settings.model
+        if requested and (requested not in MODELS or not MODELS[requested].selectable):
+            choices = ", ".join(k for k, v in MODELS.items() if v.selectable)
+            raise _error(
+                400, "unknown_model", f"Unknown model {requested!r}. Choose one of: {choices}."
+            )
+        return model
+
+    def llm_failure(e: LLMError) -> HTTPException:
+        if isinstance(e, NoRecording):
+            return _error(404, "no_recording", str(e))
+        return _error(503, "llm_unavailable", str(e))
+
+    @app.get("/api/health", response_model=m.HealthOut)
+    def health() -> dict[str, Any]:
+        db_ok, db_error = True, None
+        try:
+            with closing(ctx.connect()) as conn:
+                conn.execute("SELECT 1 FROM transactions LIMIT 1").fetchall()
+        except Exception as e:
+            db_ok, db_error = False, str(e)
+        return {
+            "status": "ok" if db_ok else "degraded",
+            "db_path": str(settings.db_path),
+            "db_ok": db_ok,
+            "db_error": db_error,
+            "llm_mode": settings.llm_mode,
+            "model": settings.model,
+        }
+
+    @app.get("/api/schema")
+    def schema() -> dict[str, Any]:
+        return schema_as_dict(ctx.schema)
+
+    @app.get("/api/models", response_model=m.ModelsOut)
+    def list_models() -> dict[str, Any]:
+        return {
+            "default": settings.model,
+            "models": [
+                {
+                    "id": info.id,
+                    "label": info.label,
+                    "input_per_mtok": info.input_per_mtok,
+                    "output_per_mtok": info.output_per_mtok,
+                    "default": info.id == settings.model,
+                }
+                for info in MODELS.values()
+                if info.selectable
+            ],
+        }
+
+    @app.post("/api/ask", response_model=m.AskOut)
+    def ask_endpoint(body: m.AskIn) -> dict[str, Any]:
+        model = pick_model(body.model)
+        try:
+            res = ask(
+                ctx,
+                body.question,
+                model=model,
+                history=[ContextTurn(question=h.question, sql=h.sql) for h in body.history],
+                summarize=body.summarize,
+            )
+        except LLMError as e:
+            raise llm_failure(e) from e
+        return asdict(res)
+
+    @app.post("/api/query", response_model=m.QueryOut)
+    def query_endpoint(body: m.QueryIn) -> dict[str, Any]:
+        """Run SQL the FSM edited by hand — through the same guard and read-only executor."""
+        try:
+            guarded = check_sql(body.sql, ctx.schema, max_rows=settings.max_rows)
+        except GuardError as e:
+            raise _error(400, "guard_rejected", e.reason) from e
+        try:
+            with closing(ctx.connect()) as conn:
+                qr = execute(
+                    conn,
+                    guarded.sql,
+                    max_rows=settings.max_rows,
+                    timeout_s=settings.query_timeout_s,
+                )
+        except QueryTimeout as e:
+            raise _error(408, "timeout", str(e)) from e
+        except QueryError as e:
+            raise _error(400, "sqlite_error", str(e)) from e
+        return {
+            "sql": guarded.sql,
+            "columns": qr.columns,
+            "rows": qr.rows,
+            "row_count": qr.row_count,
+            "truncated": qr.truncated,
+            "limit_added": guarded.limit_added,
+            "query_ms": qr.elapsed_ms,
+        }
+
+    @app.post("/api/rules/evaluate", response_model=m.RuleEvaluationOut)
+    def evaluate_endpoint(body: m.RuleIn) -> dict[str, Any]:
+        try:
+            return asdict(evaluate_rule(ctx, body.where_clause))
+        except RuleError as e:
+            raise _error(400, "invalid_rule", e.reason) from e
+
+    @app.post("/api/rules/propose", response_model=m.ProposeOut)
+    def propose_endpoint(body: m.ProposeIn) -> dict[str, Any]:
+        model = pick_model(body.model)
+        try:
+            res = propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql)
+        except LLMError as e:
+            raise llm_failure(e) from e
+        return asdict(res)
+
+    return app
+
+
+def __getattr__(name: str) -> Any:
+    # `uvicorn fsm_assistant.api.app:app` builds the app from the environment on first access,
+    # so importing this module (e.g. in tests) never needs a database or an API key.
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

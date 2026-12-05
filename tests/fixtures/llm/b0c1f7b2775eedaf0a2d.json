@@ -1,0 +1,60 @@
+{
+  "key": "b0c1f7b2775eedaf0a2d",
+  "source": "hand-authored",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four plain sentences using only the numbers in the result shown. Mention the most\nnotable pattern, convert cents to dollars if a column is in cents, and say if the result was\ntruncated or the sample is small. Do not speculate beyond the data and do not restate the SQL.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"How many transactions are there of each type?\", \"sql\": \"SELECT transaction_type, COUNT(*) AS transactions, ROUND(SUM(amount_usd_cents) / 100.0, 2) AS total_usd FROM transactions GROUP BY transaction_type ORDER BY transactions DESC LIMIT 1000\", \"columns\": [\"transaction_type\", \"transactions\", \"total_usd\"], \"rows\": [[\"Chip Transaction\", 11, 990.5], [\"Online Transaction\", 10, 9092.0], [\"Swipe Transaction\", 5, 1338.0]], \"rows_shown\": 3, \"row_count\": 3, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\": \"Chip transactions are the most common (11), followed by online (10) and swipe (5). Online transactions carry the most value.\"}",
+    "usage": {
+      "input_tokens": 181,
+      "output_tokens": 154,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2100
+    }
+  }
+}

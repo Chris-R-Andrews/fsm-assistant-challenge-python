@@ -1,0 +1,109 @@
+"""The NL->SQL workflow in replay mode against the fixture database (no network)."""
+
+from __future__ import annotations
+
+from fsm_assistant.llm import LLMClient, ScriptedBackend
+from fsm_assistant.nl2sql import ContextTurn, ask
+from tests.fixtures.llm_scenarios import ASK_SCENARIOS
+
+SCENARIOS = {s.name: s for s in ASK_SCENARIOS}
+
+
+def _ask(ctx, name: str):
+    sc = SCENARIOS[name]
+    return ask(
+        ctx,
+        sc.question,
+        history=[ContextTurn(**h) for h in sc.history],
+        summarize=sc.summarize,
+    )
+
+
+def test_happy_path(ctx):
+    res = _ask(ctx, "happy")
+    assert res.status == "ok"
+    assert res.replayed
+    assert res.columns == ["transaction_type", "transactions", "total_usd"]
+    counts = {row[0]: row[1] for row in res.rows}
+    assert counts == {"Chip Transaction": 11, "Online Transaction": 10, "Swipe Transaction": 5}
+    assert res.limit_added and res.sql.endswith("LIMIT 1000")
+    assert len(res.attempts) == 1 and res.attempts[0].error is None
+    assert res.summary and "Chip" in res.summary
+    assert res.usage.calls == 2  # generate + summarise
+    assert res.usage.cost_usd > 0
+
+
+def test_repair_after_guard_rejection(ctx):
+    res = _ask(ctx, "repair_guard")
+    assert res.status == "ok"
+    assert [a.stage for a in res.attempts] == ["guard", None]
+    assert "brand" in res.attempts[0].error
+    assert res.columns == ["card_brand", "labelled", "fraud", "fraud_rate"]
+    # Inner join: 21 labelled transactions in the fixture (13 + 8), 8 of them fraud (5 + 3).
+    assert sum(r[1] for r in res.rows) == 21
+    assert sum(r[2] for r in res.rows) == 8
+    assert res.assumptions == ["Unlabelled transactions are excluded from the rate."]
+    assert res.usage.calls == 3
+
+
+def test_repair_after_sqlite_error(ctx):
+    res = _ask(ctx, "repair_sqlite")
+    assert res.status == "ok"
+    assert res.attempts[0].stage == "execute"
+    assert "no such function" in res.attempts[0].error.lower()
+    assert res.summary is None  # summarize=False
+
+
+def test_clarification_runs_no_sql(ctx):
+    res = _ask(ctx, "clarify")
+    assert res.status == "needs_clarification"
+    assert "Suspicious in what way" in res.clarifying_question
+    assert res.sql is None and res.attempts == []
+
+
+def test_guard_holds_when_the_model_keeps_writing(ctx, fixture_db):
+    before = fixture_db.read_bytes()
+    res = _ask(ctx, "always_unsafe")
+    assert res.status == "failed"
+    assert len(res.attempts) == 3  # first try + 2 repairs, then stop
+    assert all(a.stage == "guard" for a in res.attempts)
+    assert "Only SELECT" in res.error
+    assert fixture_db.read_bytes() == before
+
+
+def test_refusal_is_reported(ctx):
+    res = _ask(ctx, "refused")
+    assert res.status == "refused"
+    assert res.refusal_category == "cyber"
+    assert res.sql is None
+
+
+def test_followup_uses_history(ctx):
+    res = _ask(ctx, "followup")
+    assert res.status == "ok"
+    assert res.columns == ["month", "transaction_type", "transactions"]
+
+
+def test_repairs_are_capped(ctx, settings):
+    bad = {
+        "sql": "SELECT nope FROM transactions",
+        "explanation": "",
+        "assumptions": [],
+        "needs_clarification": False,
+        "clarifying_question": "",
+    }
+    backend = ScriptedBackend([bad] * 5)
+    ctx.llm = LLMClient(mode="live", backend=backend)
+    res = ask(ctx, "anything", summarize=False)
+    assert res.status == "failed"
+    assert len(res.attempts) == 1 + settings.max_repairs
+    assert backend.remaining == 5 - (1 + settings.max_repairs)
+
+
+def test_unknown_question_in_replay_mode_raises_no_recording(ctx):
+    import pytest
+
+    from fsm_assistant.llm import NoRecording
+
+    with pytest.raises(NoRecording):
+        ask(ctx, "a question nobody recorded")
