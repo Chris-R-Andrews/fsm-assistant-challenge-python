@@ -58,11 +58,28 @@ suite (offline + online metrics), and a README justifying the design and LLM-ris
 
 Current state: only the provided data (`data/`). No application code yet.
 
+Decided shape (2026-12-05, see `TODO.md`):
+
+- **Core package** (no web code): schema context, NL→SQL, SQL guard, read-only executor, rule
+  scoring. Everything else calls it.
+- **Workflow, not an agent**: on the Claude Messages API — generate SQL (structured output) →
+  validate → run read-only → at most 2 repair attempts with the error → summarise.
+- **SQL guard, in layers**: read-only URI + `PRAGMA query_only`, sqlglot parse to exactly one
+  SELECT, table/column allowlist from the schema, forced LIMIT, time cap.
+- **Database**: queries run on an indexed working copy built by `make setup`, never on
+  `data/data.db` itself.
+- **API**: FastAPI over the core package. **UI**: React app calling the API.
+- **Evals**: gold NL→SQL set scored by result-set match; rules scored on a time split (find on
+  Jan–Jul, test on Aug–Oct); a model comparison across Sonnet / Opus / Haiku 5.5.
+
 ## Conventions
 
-- Python. Choose and record the tooling (uv/poetry/pip) here when the project is scaffolded.
+- Python 3.12 with **uv** (`pyproject.toml`, `uv.lock`), **ruff**, **pytest**; a `Makefile` with
+  `setup`, `app`, `test`, `eval`.
 - Generated SQL runs against the database **read-only** (see `data/agent-guide.md`) — never let
   the LLM write to `data/data.db`.
-- Default to the latest Claude models for LLM calls.
+- LLM: **Claude Sonnet 5.5** (`claude-sonnet-5-5`) by default, switchable by env var; the API key
+  comes from a git-ignored `.env` (`.env.example` committed); a replay mode plays back recorded
+  responses so tests and a demo need no key.
 - Tests never reach the network: LLM calls in tests use recorded/fake responses; live-model
   evals are a separate, explicitly-run suite.
