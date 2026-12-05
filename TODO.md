@@ -33,6 +33,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
+- [ ] **T-29** (in progress — two design helpers) Alternative UI directions — simpler, less generic, better visuals and UX, keeping the key information reachable; added as new pages on the exploration canvas next to direction A · you, 2026-12-05 · added 2026-12-05
+
 - [ ] **T-28** Frontend scaffold — Vite + React + TS app in `frontend/`, Tailwind, TanStack Query, Recharts; Makefile targets; the JS half of T-18 · T-18 · added 2026-12-05
 
 - [ ] **T-23** React app — build the UI from the agreed exploration · T-2 · added 2026-12-05
