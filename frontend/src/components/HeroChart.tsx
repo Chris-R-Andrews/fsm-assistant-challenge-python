@@ -3,7 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { api } from '../api/client'
 import type { Cell } from '../api/types'
 import { planChart, ratePoints, type ChartPlan } from '../lib/chart'
-import { fmtCell, fmtInt } from '../lib/format'
+import { fmtCell, fmtInt, fmtPoints } from '../lib/format'
 import { DataTable } from './DataTable'
 
 interface Data {
@@ -35,7 +35,7 @@ const humanize = (c: string) => c.replace(/_/g, ' ')
 const labelOf = (v: Cell) => (v === null ? '–' : String(v))
 
 function fmtValue(v: number, plan: Extract<ChartPlan, { kind: 'bars' }>): string {
-  if (plan.isRate) return `${ratePoints(v, plan).toFixed(1)}%`
+  if (plan.isRate) return fmtPoints(ratePoints(v, plan))
   return Number.isInteger(v) ? fmtInt(v) : String(v)
 }
 

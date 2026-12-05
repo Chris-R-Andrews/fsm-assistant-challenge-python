@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as fx from '../fixtures'
 import { planChart } from '../lib/chart'
-import { windowLabel } from '../lib/format'
+import { fmtPct, fmtPoints, windowLabel } from '../lib/format'
 import { deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
 import { judge } from '../lib/verdict'
 
@@ -59,5 +59,18 @@ describe('judge', () => {
   it('does not hold up a rule with no alerts', () => {
     const ev = { ...fx.ruleEvaluation, windows: fx.ruleEvaluation.windows.map((w) => (w.name === 'holdout' ? { ...w, alerts: 0, fraud_caught: 0, precision: null, recall: 0 } : w)) }
     expect(judge(ev)).toMatchObject({ holds: false })
+  })
+})
+
+describe('percent formatting', () => {
+  it('keeps two decimals below 1% so small fraud rates stay distinguishable', () => {
+    expect(fmtPct(0.0033)).toBe('0.33%')
+    expect(fmtPct(0.0019)).toBe('0.19%')
+    expect(fmtPoints(0.171)).toBe('0.17%')
+  })
+  it('uses one decimal at 1% and above, and honours explicit digits', () => {
+    expect(fmtPct(0.1869)).toBe('18.7%')
+    expect(fmtPct(0)).toBe('0.0%')
+    expect(fmtPct(0.0033, 1)).toBe('0.3%')
   })
 })
