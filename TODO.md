@@ -6,6 +6,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
+- [ ] **T-32** Rule verdict thresholds — "Holds up" now means holdout precision and recall ≥ 80% of discovery, lift ≥ 2, ≥ 1 alert and ≥ 1 fraud caught (`frontend/src/lib/verdict.ts`); it passes the weak "over $500" rule at 9× lift — make it stricter? · frontend helper · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
 
@@ -32,10 +33,12 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
+- [ ] **T-31** (in progress — copy helper) Copy pass — UI text and model wording (summary, explanation, assumptions, clarifying questions) professional and to the point, not conversational · you, 2026-12-05 · added 2026-12-05
+- [ ] **T-33** API additions the design wants — save-rule endpoint (rule book is browser-only), structured assumptions (key + value), base rate and key phrase in the ask response, list of recorded questions for replay mode, progress streaming for the working state, model-suggested rephrasings and follow-ups · frontend helper · added 2026-12-05
+- [ ] **T-34** Frontend polish — code-split the 775 kB bundle; serve `frontend/dist` from the API for a one-command run; phone layout check · frontend helper · added 2026-12-05
 
-- [ ] **T-28** (in progress — frontend helper) Frontend scaffold — Vite + React + TS app in `frontend/`, Tailwind, TanStack Query, Recharts; Makefile targets; the JS half of T-18 · T-18 · added 2026-12-05
 
-- [ ] **T-23** (in progress — frontend helper) React app — build direction B Casebook as drawn (Explore, answer states, Rules, Evals); saved rules kept in the browser for now; editable assumptions re-ask through `/api/ask` · T-30 · added 2026-12-05
+
 - [ ] **T-11** Canonical design — once the UI is built, re-run `/repo-docs-setup` to create `design/canonical/` and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
 ### Evaluation
@@ -50,6 +53,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-28** Frontend scaffold — Vite + React 19 + TS strict, Tailwind, TanStack Query, Recharts, Router; `make web`, `web-test`, `web-lint`, `web-build`, `dev` · merged 1365b72
+- [x] **T-23** React app — Explore, answer states, Rules (verdict, slope chart, rule book in the browser), Evals (illustrative) built to B Casebook; 31 tests; replay-mode smoke test passed · merged 1365b72
 - [x] **T-30** UI direction — decided by you, 2026-12-05: B Casebook, to be tested in use before refining
 - [x] **T-22** First-draft design questions — superseded by T-30: the build follows B as drawn (plain-English finding first, assumptions editable in a sentence, Evals as a page); rules still may not read `fraud_labels` · you, 2026-12-05
 - [x] **T-29** Alternative UI directions — B Casebook and C Signal desk published as canvas pages beside A · you, 2026-12-05
