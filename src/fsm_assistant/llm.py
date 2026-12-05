@@ -76,7 +76,7 @@ class NoRecording(LLMError):
     def __init__(self, key: str, path: Path):
         super().__init__(
             f"No recorded LLM response for this request (key {key}, looked for {path}). "
-            "Replay mode only answers requests that were recorded; use FSM_LLM_MODE=live."
+            "Replay mode answers recorded requests only. Set FSM_LLM_MODE=live to answer any question."
         )
         self.key = key
 
@@ -151,7 +151,7 @@ class AnthropicBackend:
             try:
                 self._client = anthropic.Anthropic()
             except Exception as e:  # missing credentials surface here or on first call
-                raise LLMError(f"Could not create the Anthropic client: {e}") from e
+                raise LLMError(f"Anthropic client could not be created: {e}") from e
         return self._client
 
     def __call__(self, params: dict[str, Any]) -> dict[str, Any]:
@@ -162,16 +162,16 @@ class AnthropicBackend:
             resp = client.beta.messages.create(**params)
         except anthropic.AuthenticationError as e:
             raise LLMError(
-                "Anthropic API rejected the credentials (check ANTHROPIC_API_KEY)."
+                "Anthropic API rejected the credentials. Check ANTHROPIC_API_KEY."
             ) from e
         except anthropic.BadRequestError as e:
             raise LLMError(f"Anthropic API rejected the request: {e.message}") from e
         except anthropic.RateLimitError as e:
-            raise LLMError("Anthropic API rate limit reached; try again shortly.") from e
+            raise LLMError("Anthropic API rate limit reached. Retry shortly.") from e
         except anthropic.APIStatusError as e:
             raise LLMError(f"Anthropic API error {e.status_code}: {e.message}") from e
         except anthropic.APIConnectionError as e:
-            raise LLMError(f"Could not reach the Anthropic API: {e}") from e
+            raise LLMError(f"Anthropic API unreachable: {e}") from e
         except TypeError as e:  # e.g. no credentials configured at all
             raise LLMError(f"Anthropic client error: {e}") from e
 

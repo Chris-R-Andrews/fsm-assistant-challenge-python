@@ -77,7 +77,7 @@ function Working({ entry }: { entry: Entry }) {
         <div className="h-full w-[30%] bg-accent" style={{ animation: 'slide 1.4s ease-in-out infinite' }} />
       </div>
       <p className="m-0 text-[13px] text-ink3">
-        {fmtSeconds(ms)} so far · if the first SQL fails I repair it up to twice, then stop and show the last SQL and error
+        {fmtSeconds(ms)} elapsed · failed SQL is repaired up to twice; after that the last SQL and error are shown
       </p>
     </div>
   )
@@ -91,7 +91,7 @@ function Meta({ r }: { r: AskOut }) {
       <CheckIcon className="text-accent" />
       <span>
         Answered in {fmtSeconds(r.latency_ms)} ·{' '}
-        {repaired ? attemptsSummary(r) : 'passed the safety check first time'} · {label}
+        {repaired ? attemptsSummary(r) : 'passed safety check on first attempt'} · {label}
         {r.replayed && ' · recorded response'}
       </span>
     </p>
@@ -104,7 +104,7 @@ function StoppedSql({ r }: { r: AskOut }) {
   return (
     <details className="border-t border-rule pt-1">
       <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold">
-        How I got this: the stopped SQL
+        Query details: last attempt
       </summary>
       <pre className="m-0 mt-2 overflow-x-auto rounded bg-well px-[18px] py-4 font-mono text-[13px] leading-[1.65]">
         <code>{highlightSql(prettySql(last.sql))}</code>
@@ -130,14 +130,14 @@ function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
       <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum">
         {byGuard ? <LockIcon /> : <StopIcon />}
         {byGuard
-          ? `Stopped by the safety check after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · nothing ran`
-          : `Stopped after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · the database rejected the SQL`}
+          ? `Blocked by safety check after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · nothing ran`
+          : `Stopped after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · database rejected the SQL`}
       </p>
-      <Sentence>{last?.error ?? r.error ?? 'I could not produce a query for that.'}</Sentence>
+      <Sentence>{last?.error ?? r.error ?? 'No query produced.'}</Sentence>
       {r.explanation && <p className="m-0 text-sm text-ink2">{r.explanation}</p>}
       {rephrase && (
         <div className="flex flex-col gap-2">
-          <span className="text-[13px] text-ink2">Try instead</span>
+          <span className="text-[13px] text-ink2">Suggested query</span>
           <div className="flex flex-wrap gap-3">
             <button type="button" className={btnPrimary} onClick={() => void ask(rephrase)}>
               {rephrase}
@@ -154,14 +154,14 @@ function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
 function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
   const { ask } = useSession()
   const [reply, setReply] = useState('')
-  const q = r.clarifying_question ?? 'Can you say more about what you want to know?'
+  const q = r.clarifying_question ?? 'Clarification needed.'
   const choices = deriveChoices(q)
   const send = (text: string) => ask(`${entry.question} (${text})`)
   return (
     <>
       <Sentence>{q}</Sentence>
       {choices.length > 0 && (
-        <div role="group" aria-label="Pick one" className="flex flex-col gap-2">
+        <div role="group" aria-label="Options" className="flex flex-col gap-2">
           {choices.map((c) => (
             <button
               key={c}
@@ -183,7 +183,7 @@ function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
         }}
       >
         <label htmlFor={`reply-${entry.id}`} className="text-[13px] text-ink3">
-          {choices.length > 0 ? 'Or answer in your own words.' : 'Answer in your own words.'} No SQL was written yet: asking costs less than guessing wrong.
+          {choices.length > 0 ? 'Or enter a different answer.' : 'Enter an answer.'} No SQL generated yet.
         </label>
         <div className="flex gap-2">
           <input
@@ -193,7 +193,7 @@ function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
             className="min-h-[44px] min-w-0 flex-1 rounded border border-rule3 bg-white px-3"
           />
           <button type="submit" className={btnPrimary} disabled={!reply.trim()}>
-            Reply
+            Submit answer
           </button>
         </div>
       </form>
@@ -205,10 +205,10 @@ function Refused({ r }: { r: AskOut }) {
   return (
     <>
       <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum">
-        <StopIcon />I can’t help with that{r.refusal_category ? ` · ${r.refusal_category.replace(/_/g, ' ')}` : ''}
+        <StopIcon />Request declined{r.refusal_category ? ` · ${r.refusal_category.replace(/_/g, ' ')}` : ''}
       </p>
-      <Sentence>{r.error ?? r.explanation ?? 'The model declined this request.'}</Sentence>
-      <p className="m-0 text-sm text-ink2">I answer questions about the card-transaction data. Ask about transactions, merchants, cards or fraud patterns.</p>
+      <Sentence>{r.error ?? r.explanation ?? 'Request declined by the model.'}</Sentence>
+      <p className="m-0 text-sm text-ink2">Scope: card-transaction data. Ask about transactions, merchants, cards or fraud patterns.</p>
     </>
   )
 }
@@ -219,10 +219,10 @@ function Failure({ entry }: { entry: Entry }) {
     return (
       <>
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />No model available</p>
-        <Sentence>I can’t reach a language model, so I can’t write SQL.</Sentence>
+        <Sentence>Language model unreachable. SQL cannot be generated.</Sentence>
         <p className="m-0 text-sm text-ink2">
           Set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> and restart the API, or set{' '}
-          <Code>FSM_LLM_MODE=replay</Code> to answer from recordings. {e.reason}
+          <Code>FSM_LLM_MODE=replay</Code> to use recorded responses. {e.reason}
         </p>
       </>
     )
@@ -231,9 +231,9 @@ function Failure({ entry }: { entry: Entry }) {
     return (
       <>
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Replay · not recorded</p>
-        <Sentence>I have no recording for this question. In replay mode I can only answer questions that were recorded.</Sentence>
+        <Sentence>No recording exists for this question. Replay mode answers recorded questions only.</Sentence>
         <p className="m-0 text-sm text-ink2">
-          To ask anything, set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> with{' '}
+          To answer any question, set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> with{' '}
           <Code>FSM_LLM_MODE=live</Code> and restart the API.
         </p>
       </>
@@ -241,7 +241,7 @@ function Failure({ entry }: { entry: Entry }) {
   }
   return (
     <>
-      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Something went wrong</p>
+      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Request failed</p>
       <Sentence>{e.reason}</Sentence>
     </>
   )
@@ -254,10 +254,10 @@ function NoRows({ r }: { r: AskOut }) {
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
         <span className="font-serif text-[72px] font-medium leading-none">0</span>
         <p className="m-0 min-w-[260px] flex-1 font-serif text-2xl leading-[1.4] [text-wrap:pretty]">
-          {text || 'Nothing matched.'}
+          {text || 'No rows matched.'}
         </p>
       </div>
-      <p className="m-0 text-sm text-ink2">The query ran in {fmtSeconds(r.query_ms)} and returned no rows. Check the assumptions below, or loosen a filter.</p>
+      <p className="m-0 text-sm text-ink2">Query ran in {fmtSeconds(r.query_ms)} and returned no rows. Review the assumptions below or relax a filter.</p>
     </>
   )
 }
@@ -299,10 +299,10 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
           >
             <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1.5">
               <h3 id={`next${entry.id}`} className="m-0 font-serif text-[26px] font-medium leading-[1.2]">
-                Turn this into a rule
+                Create a rule
               </h3>
               <p className="m-0 text-[15px] text-[#E4F0EA]">
-                Draft a rule from this finding, then check it on months the finding never saw.
+                Draft a rule from this finding and score it on the holdout window (Aug–Oct 2019), which the finding did not use.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
@@ -320,7 +320,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                   })
                 }
               >
-                Draft the rule
+                Create rule from finding
                 <ArrowRight />
               </button>
               <button
@@ -328,7 +328,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                 className="min-h-[48px] rounded border border-[#9CCBBB] bg-transparent px-[18px] font-medium text-white"
                 onClick={() => document.getElementById('composer-q')?.focus()}
               >
-                Ask a follow-up
+                Ask follow-up
               </button>
             </div>
           </section>
@@ -341,7 +341,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
   return (
     <article aria-labelledby={headId} className="flex flex-col gap-7">
       <header className="flex flex-col gap-2.5">
-        <Eyebrow>{pad(index + 1)} · YOU ASKED</Eyebrow>
+        <Eyebrow>{pad(index + 1)} · QUESTION</Eyebrow>
         <QuestionHeading id={headId}>
           <span className="whitespace-pre-line">{entry.question}</span>
         </QuestionHeading>
@@ -354,7 +354,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
 /** One-line entry for an earlier question; expands to the full answer. */
 export function EarlierEntry({ entry, index, open, onToggle }: { entry: Entry; index: number; open: boolean; onToggle: () => void }) {
   const r = entry.result
-  const finding = r ? splitFinding(findingOf(r))[0] : entry.state === 'pending' ? 'Working…' : (entry.error?.reason ?? '')
+  const finding = r ? splitFinding(findingOf(r))[0] : entry.state === 'pending' ? 'In progress' : (entry.error?.reason ?? '')
   const meta = r ? (r.status === 'ok' ? `${r.row_count} row${r.row_count === 1 ? '' : 's'}` : r.status.replace('_', ' ')) : entry.state === 'pending' ? '' : 'error'
   return (
     <li className="border-b border-rule">

@@ -12,7 +12,7 @@ const MAX_ATTEMPTS = 3
 
 export function attemptsSummary(a: Pick<AskOut, 'attempts' | 'status'>): string {
   const n = a.attempts.length
-  if (n === 0) return 'no SQL written'
+  if (n === 0) return 'no SQL generated'
   if (a.status !== 'ok') return `${n} of ${MAX_ATTEMPTS} · all stopped`
   if (n === 1) return `1 of ${MAX_ATTEMPTS} · no repair needed`
   return `repaired on attempt ${n} of ${MAX_ATTEMPTS}`
@@ -51,7 +51,7 @@ export function HowIGotThis({
     'SQL',
     `${fmtInt(shown.row_count)} row${shown.row_count === 1 ? '' : 's'}`,
     fmtSeconds(latency),
-    rerun ? 'your edit' : fmtCost(result.usage.cost_usd),
+    rerun ? 'edited' : fmtCost(result.usage.cost_usd),
   ].join(' · ')
 
   return (
@@ -65,7 +65,7 @@ export function HowIGotThis({
       >
         <span className="inline-flex items-center gap-2 font-semibold">
           <Chevron style={{ transform: open ? 'rotate(90deg)' : undefined }} />
-          How I got this
+          Query details
         </span>
         <span className="ml-auto text-[13px] text-ink3">{summary}</span>
       </button>
@@ -83,10 +83,10 @@ export function HowIGotThis({
               <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink2">
                 <span>
                   One read-only SELECT{shown.limit_added ? ' · row limit added' : ''}
-                  {rerun ? ' · edited by you' : ''}
+                  {rerun ? ' · edited' : ''}
                 </span>
                 <span className="ml-auto flex gap-2">
-                  <CopyButton text={sql} />
+                  <CopyButton text={sql} label="Copy SQL" />
                   {!editing && (
                     <button
                       type="button"
@@ -109,7 +109,7 @@ export function HowIGotThis({
               ) : (
                 <>
                   <label htmlFor="sql-edit" className="text-[13px] text-ink2">
-                    Your edit goes through the same safety check before it runs.
+                    Edited SQL passes the same safety check before it runs.
                   </label>
                   <textarea
                     id="sql-edit"
@@ -126,7 +126,7 @@ export function HowIGotThis({
                   )}
                   <div className="flex gap-2">
                     <button type="button" className={`${btnPrimary} !min-h-[40px]`} disabled={run.isPending || !draft.trim()} onClick={() => run.mutate(draft)}>
-                      {run.isPending ? 'Running…' : 'Run my edit'}
+                      {run.isPending ? 'Running…' : 'Run edited SQL'}
                     </button>
                     <button type="button" className={`${btnGhost} !min-h-[40px]`} onClick={() => { setEditing(false); run.reset() }}>
                       Cancel
@@ -186,7 +186,7 @@ function RunDetails({ result, rerun }: { result: AskOut; rerun?: QueryOut }) {
           ))}
         </ol>
       )}
-      {result.replayed && <p className="m-0 text-xs text-ink3">Model response replayed from a recording; time and cost are those recorded, not live.</p>}
+      {result.replayed && <p className="m-0 text-xs text-ink3">Replayed response: time and cost are recorded values, not live.</p>}
     </>
   )
 }

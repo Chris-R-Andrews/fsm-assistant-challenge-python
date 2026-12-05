@@ -5,7 +5,7 @@ export interface Verdict {
   holds: boolean
   discovery: WindowScore
   holdout: WindowScore
-  /** Plain-language reason for the stamp. */
+  /** One-line reason for the stamp. */
   headline: string
   /** The phrase to highlight inside `headline`. */
   key: string
@@ -43,8 +43,8 @@ export function judge(ev: RuleEvaluation): Verdict | null {
       holds: false,
       discovery,
       holdout,
-      headline: `On ${label}, months it never saw, the rule raised no alerts.`,
-      key: 'raised no alerts',
+      headline: `Holdout window (${label}): no alerts raised.`,
+      key: 'no alerts raised',
     }
   }
   const p = move(discovery.precision, holdout.precision)
@@ -57,7 +57,7 @@ export function judge(ev: RuleEvaluation): Verdict | null {
     holds,
     discovery,
     holdout,
-    headline: `On ${label}, months it never saw, ${pTxt} and ${rTxt}.`,
+    headline: `Holdout window (${label}): ${pTxt}, ${rTxt}.`,
     key,
   }
 }

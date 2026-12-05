@@ -57,17 +57,17 @@ export function Shell() {
         <div role="status" className="bg-ink text-paper">
           <p className="m-0 mx-auto flex max-w-col flex-wrap items-baseline gap-x-4 gap-y-1 px-6 py-3 text-sm">
             <span>
-              <strong className="font-semibold">Replay mode.</strong> No API key is set, so answers
-              are recorded model responses. The SQL still runs live on the database.
+              <strong className="font-semibold">Replay mode.</strong> No API key set: answers are
+              recorded model responses. SQL runs live against the database.
             </span>
-            <a href="#key" className="font-semibold !text-hl">How to add a key</a>
+            <a href="#key" className="font-semibold !text-hl">Add an API key</a>
           </p>
         </div>
       )}
       {health.data && !health.data.db_ok && (
         <div role="alert" className="bg-plum text-white">
           <p className="m-0 mx-auto max-w-col px-6 py-3 text-sm">
-            The database is not available: {health.data.db_error ?? 'unknown error'}. Run{' '}
+            Database unavailable: {health.data.db_error ?? 'unknown error'}. Run{' '}
             <code className="font-mono">make setup</code> and restart the API.
           </p>
         </div>

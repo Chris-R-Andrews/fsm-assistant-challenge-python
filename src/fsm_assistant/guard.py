@@ -121,7 +121,7 @@ def _check_tables(tree: exp.Expression, schema: Schema) -> list[str]:
     for table in tree.find_all(exp.Table):
         if not isinstance(table.this, exp.Identifier):
             raise GuardError(
-                "Table-valued functions are not allowed in FROM; query the schema's tables."
+                "Table-valued functions are not allowed in FROM. Query schema tables only."
             )
         if table.args.get("db") or table.args.get("catalog"):
             raise GuardError("Schema-qualified table names (e.g. main.x) are not allowed.")
@@ -151,7 +151,7 @@ def _check_columns(tree: exp.Expression, schema: Schema) -> None:
             msg += " (unknown, or ambiguous across joined tables; qualify it with a table alias)"
         raise GuardError(f"{msg}.") from e
     except Exception as e:  # sqlglot raises a few other types on odd input
-        raise GuardError(f"Could not resolve columns: {e}") from e
+        raise GuardError(f"Columns could not be resolved: {e}") from e
 
 
 def check_sql(sql: str, schema: Schema, *, max_rows: int = 1000) -> GuardResult:

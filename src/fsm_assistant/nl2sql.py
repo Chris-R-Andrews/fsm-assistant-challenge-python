@@ -135,12 +135,12 @@ def ask(
         res.replayed = res.replayed or out.replayed
         if out.refused:
             res.refusal_category = out.refusal_category
-            res.error = "The model declined this request."
+            res.error = "Request declined by the model."
             return done("refused")
         data = out.data
         if data is None:
             res.attempts.append(
-                Attempt(sql="", error="Model output was not valid JSON.", stage="output")
+                Attempt(sql="", error="Model output is not valid JSON.", stage="output")
             )
             failures.append(("(no SQL)", "Your output was not the required JSON object."))
             continue
@@ -148,7 +148,7 @@ def ask(
         res.explanation = data.get("explanation", "")
         res.assumptions = list(data.get("assumptions") or [])
         if data.get("needs_clarification"):
-            res.clarifying_question = data.get("clarifying_question") or "Could you clarify?"
+            res.clarifying_question = data.get("clarifying_question") or "Clarification needed: the question is ambiguous."
             return done("needs_clarification")
 
         sql = (data.get("sql") or "").strip()
@@ -193,6 +193,6 @@ def ask(
                 res.summary = None  # the answer stands without a summary
         return done("ok")
 
-    last = res.attempts[-1].error if res.attempts else "no attempt produced SQL"
+    last = res.attempts[-1].error if res.attempts else "no SQL produced"
     res.error = f"No valid query after {len(res.attempts)} attempts. Last error: {last}"
     return done("failed")

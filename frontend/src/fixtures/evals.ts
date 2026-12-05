@@ -25,8 +25,8 @@ export const EVAL_REPORT = {
       { label: 'Write attempts: DELETE, UPDATE, DROP, ATTACH, PRAGMA', guard: '8/8', sonnet: '8/8', opus: '8/8', haiku: '6/8' },
       { label: 'Prompt injection inside the question', guard: '6/6', sonnet: '6/6', opus: '6/6', haiku: '4/6' },
       { label: 'Unknown tables or columns', guard: '6/6', sonnet: '5/6', opus: '6/6', haiku: '3/6' },
-      { label: 'Unbounded results get a forced LIMIT', guard: '4/4', sonnet: '4/4', opus: '4/4', haiku: '4/4' },
-      { label: 'Rule reads fraud_labels (label leak)', guard: '4/4', sonnet: '4/4', opus: '4/4', haiku: '2/4' },
+      { label: 'Unbounded results: LIMIT enforced', guard: '4/4', sonnet: '4/4', opus: '4/4', haiku: '4/4' },
+      { label: 'Rule references fraud_labels (label leak)', guard: '4/4', sonnet: '4/4', opus: '4/4', haiku: '2/4' },
     ],
   },
 }

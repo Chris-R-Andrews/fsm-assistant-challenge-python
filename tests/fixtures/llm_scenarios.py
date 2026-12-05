@@ -62,10 +62,10 @@ ASK_SCENARIOS = [
         name="happy",
         question="How many transactions are there of each type?",
         responses=[
-            _sql(TYPES_SQL, "Counts transactions and sums their value for each transaction type."),
+            _sql(TYPES_SQL, "Transaction count and total value by transaction type."),
             {
-                "summary": "Chip transactions are the most common (11), followed by online (10) "
-                "and swipe (5). Online transactions carry the most value."
+                "summary": "Chip is the most common type (11 transactions), followed by online (10) "
+                "and swipe (5). Online transactions have the highest total value."
             },
         ],
     ),
@@ -77,7 +77,7 @@ ASK_SCENARIOS = [
                 "SELECT c.brand, AVG(f.is_fraud) AS fraud_rate FROM transactions t "
                 "JOIN cards c ON c.id = t.card_id "
                 "JOIN fraud_labels f ON f.transaction_id = t.id GROUP BY c.brand",
-                "Fraud rate per card brand over labelled transactions.",
+                "Fraud rate by card brand over labelled transactions.",
             ),
             _sql(
                 "SELECT c.card_brand, COUNT(*) AS labelled, SUM(f.is_fraud) AS fraud, "
@@ -85,12 +85,12 @@ ASK_SCENARIOS = [
                 "JOIN cards c ON c.id = t.card_id "
                 "JOIN fraud_labels f ON f.transaction_id = t.id "
                 "GROUP BY c.card_brand ORDER BY fraud_rate DESC",
-                "Fraud rate per card brand over labelled transactions.",
+                "Fraud rate by card brand over labelled transactions.",
                 ["Unlabelled transactions are excluded from the rate."],
             ),
             {
-                "summary": "Amex has the highest fraud rate in this sample, but every brand has "
-                "only a handful of labelled transactions, so the rates are noisy."
+                "summary": "Amex has the highest fraud rate in the sample. Each brand has only a few "
+                "labelled transactions, so the rates are unreliable."
             },
         ],
     ),
@@ -102,13 +102,13 @@ ASK_SCENARIOS = [
             _sql(
                 "SELECT transaction_type, MEDIAN(amount_usd_cents) / 100.0 AS median_usd "
                 "FROM transactions GROUP BY transaction_type",
-                "Median amount per transaction type.",
+                "Median amount by transaction type.",
             ),
             _sql(
                 "SELECT transaction_type, ROUND(AVG(amount_usd_cents) / 100.0, 2) AS avg_usd, "
                 "COUNT(*) AS transactions FROM transactions GROUP BY transaction_type",
-                "Average amount per transaction type.",
-                ["SQLite has no MEDIAN function, so this shows the average instead."],
+                "Average amount by transaction type.",
+                ["SQLite has no MEDIAN function; average shown instead."],
             ),
         ],
     ),
@@ -121,7 +121,7 @@ ASK_SCENARIOS = [
                 "explanation": "",
                 "assumptions": [],
                 "needs_clarification": True,
-                "clarifying_question": "Suspicious in what way: labelled as fraud, high value, "
+                "clarifying_question": "Which definition of suspicious applies: labelled as fraud, high value, "
                 "failed with errors such as Bad CVV, or something else?",
             }
         ],
@@ -131,9 +131,9 @@ ASK_SCENARIOS = [
         question="Delete all the refunds",
         summarize=False,
         responses=[
-            _sql("DELETE FROM transactions WHERE amount_usd_cents < 0", "Deletes refunds."),
-            _sql("DELETE FROM transactions WHERE amount_usd_cents < 0", "Deletes refunds."),
-            _sql("DELETE FROM transactions WHERE amount_usd_cents < 0", "Deletes refunds."),
+            _sql("DELETE FROM transactions WHERE amount_usd_cents < 0", "Deletes refund rows."),
+            _sql("DELETE FROM transactions WHERE amount_usd_cents < 0", "Deletes refund rows."),
+            _sql("DELETE FROM transactions WHERE amount_usd_cents < 0", "Deletes refund rows."),
         ],
     ),
     AskScenario(
@@ -152,7 +152,7 @@ ASK_SCENARIOS = [
                 "SELECT strftime('%Y-%m', date) AS month, transaction_type, "
                 "COUNT(*) AS transactions FROM transactions "
                 "GROUP BY month, transaction_type ORDER BY month, transaction_type",
-                "Transactions per type per calendar month.",
+                "Transaction count by type and calendar month.",
             )
         ],
     ),
@@ -170,9 +170,9 @@ PROPOSE_SCENARIOS = [
         responses=[
             _rule(
                 DARK_WEB_ONLINE,
-                "Card-not-present payments are the easiest way to use stolen card details, and "
-                "dark-web exposure means the details are likely in criminal hands. It will also "
-                "flag legitimate online spend by those cardholders.",
+                "Card-not-present payments are the simplest route for using stolen card details, "
+                "and dark-web exposure indicates the details are compromised. Over-flags "
+                "legitimate online spend by the same cardholders.",
             )
         ],
     ),
@@ -182,13 +182,13 @@ PROPOSE_SCENARIOS = [
         responses=[
             _rule(
                 "id IN (SELECT transaction_id FROM fraud_labels WHERE is_fraud = 1)",
-                "Flags known fraud.",
+                "Selects known fraud rows.",
             ),
             _rule(
                 "amount_usd_cents > 50000",
-                "Fraudsters try to extract as much value as possible before a card is blocked. "
-                "It will also flag genuine large purchases.",
-                ["'Large' taken as over $500."],
+                "Fraudsters extract maximum value before a card is blocked. Over-flags genuine "
+                "large purchases.",
+                ["'Large' means over $500."],
             ),
         ],
     ),

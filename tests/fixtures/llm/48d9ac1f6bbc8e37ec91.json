@@ -1,5 +1,5 @@
 {
-  "key": "aad878eafb60efc89917",
+  "key": "48d9ac1f6bbc8e37ec91",
   "source": "hand-authored",
   "request": {
     "model": "claude-sonnet-5-5",
@@ -28,7 +28,7 @@
     "system": [
       {
         "type": "text",
-        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four plain sentences using only the numbers in the result shown. Mention the most\nnotable pattern, convert cents to dollars if a column is in cents, and say if the result was\ntruncated or the sample is small. Do not speculate beyond the data and do not restate the SQL.\n",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, summary,\nrationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
         "cache_control": {
           "type": "ephemeral"
         }
@@ -49,10 +49,10 @@
     "model": "claude-sonnet-5-5",
     "stop_reason": "end_turn",
     "stop_details": null,
-    "text": "{\"summary\": \"Amex has the highest fraud rate in this sample, but every brand has only a handful of labelled transactions, so the rates are noisy.\"}",
+    "text": "{\"summary\": \"Amex has the highest fraud rate in the sample. Each brand has only a few labelled transactions, so the rates are unreliable.\"}",
     "usage": {
       "input_tokens": 194,
-      "output_tokens": 156,
+      "output_tokens": 154,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 2100
     }

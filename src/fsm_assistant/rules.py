@@ -111,7 +111,7 @@ def validate_rule(ctx: Context, clause: str) -> str:
     """Return the normalised clause, or raise ``RuleError`` with the reason."""
     text = normalise_clause(clause)
     if not text:
-        raise RuleError("The rule is empty.")
+        raise RuleError("Rule is empty.")
     wrapped = f"SELECT transactions.id FROM transactions WHERE ({text})"
     try:
         check_sql(wrapped, ctx.schema, max_rows=1)
@@ -122,19 +122,19 @@ def validate_rule(ctx: Context, clause: str) -> str:
     # The wrapper must survive intact: one SELECT from transactions, nothing appended after the
     # clause (a stray ")" plus UNION/ORDER BY/LIMIT would otherwise smuggle in a new query).
     if not isinstance(tree, exp.Select):
-        raise RuleError("The rule must be a single boolean condition, not a query.")
+        raise RuleError("Rule must be a single boolean condition, not a query.")
     if any(tree.args.get(k) for k in ("group", "having", "order", "limit", "offset", "joins")):
-        raise RuleError("The rule must be a single boolean condition (no GROUP/ORDER/LIMIT/JOIN).")
+        raise RuleError("Rule must be a single boolean condition (no GROUP, ORDER, LIMIT or JOIN).")
     from_node = tree.args.get("from_") or tree.args.get(
         "from"
     )  # key renamed across sqlglot versions
     from_tables = [t.name.lower() for t in from_node.find_all(exp.Table)] if from_node else []
     if from_tables != ["transactions"]:
-        raise RuleError("The rule must filter the transactions table only.")
+        raise RuleError("Rule must filter the transactions table only.")
     for table in tree.find_all(exp.Table):
         if table.name.lower() == "fraud_labels":
             raise RuleError(
-                "A rule cannot use fraud_labels: a deployed rule never sees the label it predicts."
+                "Rules cannot reference fraud_labels: the label is not available when a deployed rule runs."
             )
     return text
 
@@ -245,7 +245,7 @@ def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
                 timeout_s=timeout,
             )
     except QueryTimeout as e:
-        raise RuleError(f"Scoring the rule took too long: {e}") from e
+        raise RuleError(f"Rule scoring timed out: {e}") from e
     except QueryError as e:
         raise RuleError(f"SQLite error: {e}") from e
 
@@ -311,17 +311,17 @@ def propose_rule(
         res.replayed = res.replayed or out.replayed
         if out.refused:
             res.refusal_category = out.refusal_category
-            res.error = "The model declined this request."
+            res.error = "Request declined by the model."
             return done("refused")
         data = out.data
         if data is None:
-            res.attempts.append({"where_clause": "", "error": "Model output was not valid JSON."})
+            res.attempts.append({"where_clause": "", "error": "Model output is not valid JSON."})
             failures.append(("(no rule)", "Your output was not the required JSON object."))
             continue
         res.rationale = data.get("rationale", "")
         res.assumptions = list(data.get("assumptions") or [])
         if data.get("needs_clarification"):
-            res.clarifying_question = data.get("clarifying_question") or "Could you clarify?"
+            res.clarifying_question = data.get("clarifying_question") or "Clarification needed: the insight is ambiguous."
             return done("needs_clarification")
         clause = normalise_clause(data.get("where_clause", ""))
         attempt: dict[str, Any] = {"where_clause": clause, "error": None}
@@ -335,6 +335,6 @@ def propose_rule(
         res.where_clause = res.evaluation.where_clause
         return done("ok")
 
-    last = res.attempts[-1]["error"] if res.attempts else "no attempt produced a rule"
+    last = res.attempts[-1]["error"] if res.attempts else "no rule produced"
     res.error = f"No valid rule after {len(res.attempts)} attempts. Last error: {last}"
     return done("failed")

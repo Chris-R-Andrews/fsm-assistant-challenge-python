@@ -1,10 +1,16 @@
 import { useState } from 'react'
 
+/** Display form: trailing punctuation dropped, first letter capitalised. */
+const display = (a: string) => {
+  const t = a.replace(/[.\s]+$/, '')
+  return t.charAt(0).toUpperCase() + t.slice(1)
+}
+
 const chip =
   'inline min-h-0 rounded-sm border-0 border-b-2 border-dotted border-accent bg-tint px-0.5 font-[inherit] text-[inherit] leading-[inherit] text-accentDeep'
 
 /**
- * "What I assumed": the model's assumptions as one sentence whose values are inline buttons.
+ * "Assumptions": the model's assumptions as a list whose items are inline buttons.
  * Changing one calls `onChange(old, new)`; the caller re-asks the question with the change.
  */
 export function Assumptions({
@@ -29,17 +35,15 @@ export function Assumptions({
   return (
     <section aria-labelledby="assume" className="flex flex-col gap-2">
       <h3 id="assume" className="m-0 text-xs font-semibold uppercase tracking-[0.08em] text-ink3">
-        What I assumed
+        Assumptions
       </h3>
-      <p className="m-0 font-serif text-[20px] leading-[1.6] [text-wrap:pretty]">
-        I assumed{' '}
+      <ul className="m-0 flex list-none flex-col gap-1 p-0 font-serif text-[20px] leading-[1.5] [text-wrap:pretty]">
         {assumptions.map((a, i) => (
-          <span key={i}>
-            {i > 0 && (i === assumptions.length - 1 ? ', and ' : ', ')}
+          <li key={i}>
             {editing === i ? (
               <input
                 autoFocus
-                aria-label={`Change assumption: ${a}`}
+                aria-label={`Edit assumption: ${a}`}
                 value={draft}
                 size={Math.max(18, Math.min(draft.length + 2, 60))}
                 onChange={(e) => setDraft(e.target.value)}
@@ -60,15 +64,14 @@ export function Assumptions({
                   setEditing(i)
                 }}
               >
-                {a.replace(/[.\s]+$/, '')}
+                {display(a)}
               </button>
             )}
-          </span>
+          </li>
         ))}
-        .
-      </p>
+      </ul>
       <p className="m-0 text-[13px] text-ink3">
-        Change an underlined value and press Enter; I’ll ask the question again with it.
+        Select an assumption to edit it. Enter re-runs the question with the change.
       </p>
     </section>
   )
@@ -76,5 +79,5 @@ export function Assumptions({
 
 /** The question sent when an assumption is changed (also added to `history` by the session). */
 export function reaskQuestion(question: string, oldValue: string, newValue: string): string {
-  return `${question}\n\nChange of assumption: instead of "${oldValue.replace(/[.\s]+$/, '')}", use "${newValue}".`
+  return `${question}\n\nAssumption change: instead of "${oldValue.replace(/[.\s]+$/, '')}", use "${newValue}".`
 }

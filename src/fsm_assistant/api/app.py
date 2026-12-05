@@ -47,7 +47,7 @@ def create_app(settings: Settings | None = None, context: Context | None = None)
         if requested and (requested not in MODELS or not MODELS[requested].selectable):
             choices = ", ".join(k for k, v in MODELS.items() if v.selectable)
             raise _error(
-                400, "unknown_model", f"Unknown model {requested!r}. Choose one of: {choices}."
+                400, "unknown_model", f"Unknown model {requested!r}. Available: {choices}."
             )
         return model
 

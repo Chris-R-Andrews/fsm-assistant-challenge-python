@@ -29,7 +29,7 @@ const WRITE_VERB = /^\s*(delete|remove|drop|update|change|modify|insert|add|eras
 export function suggestRephrase(question: string, error: string | null): string | null {
   if (WRITE_VERB.test(question)) return question.replace(WRITE_VERB, 'Show ').replace(/\.$/, '')
   if (error && /unknown (column|table)|no such (column|table)/i.test(error)) {
-    return 'Which tables and columns can you answer questions about?'
+    return 'Which tables and columns are available?'
   }
   return null
 }

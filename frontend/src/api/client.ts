@@ -31,7 +31,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
     })
   } catch {
-    throw new ApiError(0, 'network', 'The API is not reachable. Is `make api` running?')
+    throw new ApiError(0, 'network', 'API unreachable. Start it with `make api`.')
   }
   const text = await res.text()
   let body: unknown
@@ -49,9 +49,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // FastAPI validation errors: detail is a list of {msg, loc, ...}
     if (Array.isArray(detail)) {
       const msg = detail.map((x: { msg?: string }) => x.msg).filter(Boolean).join('; ')
-      throw new ApiError(res.status, 'validation', msg || 'The request was not valid.')
+      throw new ApiError(res.status, 'validation', msg || 'Invalid request.')
     }
-    throw new ApiError(res.status, 'http_error', `The API answered ${res.status}.`)
+    throw new ApiError(res.status, 'http_error', `API returned HTTP ${res.status}.`)
   }
   return body as T
 }

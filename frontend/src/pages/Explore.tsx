@@ -50,10 +50,10 @@ export default function Explore() {
         ) : (
           <section className="flex max-w-[620px] flex-col gap-3">
             <p className="m-0 font-serif text-[26px] leading-[1.35]">
-              Ask a question about the card transactions in plain English. I write read-only SQL, show
-              it to you, and turn patterns into fraud rules you can test.
+              Ask a question about the card transactions in plain English. Read-only SQL is generated and
+              shown with each answer; patterns can be turned into fraud rules and scored.
             </p>
-            <p className="m-0 text-sm text-ink2">Start with one of the suggestions below the page, or type your own.</p>
+            <p className="m-0 text-sm text-ink2">Select a suggested question below or enter your own.</p>
           </section>
         )}
       </main>

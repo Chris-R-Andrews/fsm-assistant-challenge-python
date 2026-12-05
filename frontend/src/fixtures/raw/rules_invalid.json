@@ -1,1 +1,1 @@
-{"detail":{"error":"invalid_rule","reason":"A rule cannot use fraud_labels: a deployed rule never sees the label it predicts."}}
+{"detail":{"error":"invalid_rule","reason":"Rules cannot reference fraud_labels: the label is not available when a deployed rule runs."}}

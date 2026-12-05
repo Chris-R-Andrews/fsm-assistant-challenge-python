@@ -151,7 +151,7 @@ export function HeroChart({ data, title }: { data: Data; title: string }) {
         <>
           <DataTable columns={data.columns} rows={data.rows.slice(0, 10)} />
           <p className="m-0 text-[12px] text-ink3">
-            {data.rows.length > 10 ? `First 10 of ${fmtInt(data.row_count)} rows. See the Table tab under “How I got this”.` : `${data.row_count} rows`}
+            {data.rows.length > 10 ? `First 10 of ${fmtInt(data.row_count)} rows. See the Table tab under “Query details”.` : `${data.row_count} rows`}
             {data.truncated && ' · truncated'}
           </p>
         </>

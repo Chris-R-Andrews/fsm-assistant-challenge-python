@@ -14,7 +14,7 @@ export interface SavedRule {
   savedAt: string
 }
 
-/** The rule book lives in localStorage: there is no save endpoint yet (see TODO.md). */
+/** The rule book is stored in localStorage: there is no save endpoint yet (see TODO.md). */
 export const RULEBOOK_KEY = 'fsm.rulebook.v1'
 
 export function loadRules(): SavedRule[] {

@@ -10,7 +10,7 @@ const STARTERS = [
   'What is the fraud rate by card brand?',
   'Which merchant categories had the highest fraud rate in Jan–Jul 2019?',
 ]
-const FOLLOW_UPS = ['Does it hold in Aug–Oct?', 'Break that down by month']
+const FOLLOW_UPS = ['Does it hold in Aug–Oct?', 'Break down by month']
 
 /** Pinned question box: follow-up suggestions, the question, the model picker, Ask. */
 export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
@@ -38,7 +38,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
         }}
       >
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] text-ink2">
-          <span>{hasAnswers ? 'Follow up:' : 'Try:'}</span>
+          <span>{hasAnswers ? 'Follow-ups:' : 'Suggested:'}</span>
           {suggestions.map((s) => (
             <button key={s} type="button" className={linkBtn} disabled={busy} onClick={() => void ask(s)}>
               {s}
@@ -46,7 +46,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
           ))}
         </div>
         <div className="flex items-end gap-3 rounded-md border border-[#9AA39D] bg-white py-2.5 pl-[18px] pr-2.5 max-sm:flex-wrap">
-          <label htmlFor="composer-q" className="sr-only">Your next question</label>
+          <label htmlFor="composer-q" className="sr-only">Question</label>
           <textarea
             id="composer-q"
             rows={2}
@@ -58,7 +58,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
                 submit()
               }
             }}
-            placeholder="Ask the next question in plain English"
+            placeholder="Enter a question in plain English"
             className="min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 font-serif text-[19px] leading-[1.4] outline-offset-4"
           />
           <div className="flex items-center gap-2">
