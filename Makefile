@@ -6,7 +6,8 @@ PORT ?= 8000
 setup:
 	uv sync
 	uv run python scripts/build_working_db.py
-	npm --prefix frontend ci
+	@# In a helper worktree node_modules is a symlink to the main checkout's: npm ci would wipe the shared install.
+	@if [ -L frontend/node_modules ]; then echo 'frontend/node_modules is linked to the main checkout: skipping npm ci'; else npm --prefix frontend ci; fi
 
 # Rebuild the working database even if it looks up to date.
 db:

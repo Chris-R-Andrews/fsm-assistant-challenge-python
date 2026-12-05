@@ -42,3 +42,9 @@ for the app's data setup (`build_working_db.py`, run through `uv`).
   `node_modules` with a link to itself (frontend checks failed with exit 194). Fix: untracked it,
   `.gitignore` now says `node_modules` (no slash: matches a file or a directory), reinstalled. Ignore
   any path a setup script may turn into a symlink without a trailing slash.
+- **2026-12-05 — `make setup` in a helper worktree emptied the main checkout's `node_modules`.**
+  `worktree-setup.mjs` links `frontend/node_modules` to the main checkout's; `make setup` then ran
+  `npm ci`, which deletes `node_modules` contents before installing — through the link, so the
+  main checkout was left with an empty folder and every frontend check failed. Fix: `make setup`
+  skips `npm ci` when `frontend/node_modules` is a symlink. Never run `npm ci`/`npm install` in a
+  worktree whose `node_modules` is linked.

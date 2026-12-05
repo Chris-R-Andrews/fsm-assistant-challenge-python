@@ -28,15 +28,14 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Assistant (MVP)
 
-- [ ] **T-27** (in progress — polish helper) Warm the rule-scoring window totals at API startup (first rule after start takes ~1.4 s extra) · backend helper · added 2026-12-05
 
 
 ### Frontend
 
-- [ ] **T-35** (in progress — polish helper) Window labels ("Jan–Jul", "Aug–Oct 2019") are hard-coded in the Rules page text; take them from the schema's `windows` · copy helper · added 2026-12-05
+- [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
 
-- [ ] **T-33** (in progress — polish helper: base rate + replay question list only) API additions the design wants — save-rule endpoint (rule book is browser-only), structured assumptions (key + value), base rate and key phrase in the ask response, list of recorded questions for replay mode, progress streaming for the working state, model-suggested rephrasings and follow-ups · frontend helper · added 2026-12-05
-- [ ] **T-34** (in progress — polish helper) Frontend polish — code-split the 775 kB bundle; serve `frontend/dist` from the API for a one-command run; phone layout check · frontend helper · added 2026-12-05
+
+- [ ] **T-33** API additions the design wants — save-rule endpoint (rule book is browser-only), structured assumptions (key + value), key phrase in the ask response, progress streaming for the working state, model-suggested rephrasings and follow-ups (base rate and replay question list are done) · frontend helper · added 2026-12-05
 
 
 
@@ -54,6 +53,10 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-27** Window totals and base rate warmed at API startup (missing DB → health "degraded") · merged f663ba7
+- [x] **T-35** Window labels from `GET /api/schema` via `useWindows()` · merged f663ba7
+- [x] **T-34** Bundle split (initial 775 → 306 kB; Recharts lazy), `make app` serves the built app on :8000 with SPA fallback, 375 px pass (composer fixed) · merged f663ba7
+- [x] **T-33 (part)** `base_rate` / `discovery_base_rate` / `holdout_base_rate` in the ask response; `GET /api/replay/questions` and clickable recorded questions in replay mode · merged f663ba7
 - [x] **T-31** Copy pass — UI, API error reasons and model prompts in a neutral, terse register; replay error no longer shows file paths; stale proposal error cleared; base-rate caption fixed · you, 2026-12-05 · merged 41fb864
 - [x] **T-28** Frontend scaffold — Vite + React 19 + TS strict, Tailwind, TanStack Query, Recharts, Router; `make web`, `web-test`, `web-lint`, `web-build`, `dev` · merged 1365b72
 - [x] **T-23** React app — Explore, answer states, Rules (verdict, slope chart, rule book in the browser), Evals (illustrative) built to B Casebook; 31 tests; replay-mode smoke test passed · merged 1365b72
