@@ -134,7 +134,7 @@ def validate_rule(ctx: Context, clause: str) -> str:
     for table in tree.find_all(exp.Table):
         if table.name.lower() == "fraud_labels":
             raise RuleError(
-                "Rules cannot reference fraud_labels: the label is not available when a deployed rule runs."
+                "Rules cannot reference fraud_labels: the label is unavailable to a deployed rule."
             )
     return text
 
@@ -321,7 +321,9 @@ def propose_rule(
         res.rationale = data.get("rationale", "")
         res.assumptions = list(data.get("assumptions") or [])
         if data.get("needs_clarification"):
-            res.clarifying_question = data.get("clarifying_question") or "Clarification needed: the insight is ambiguous."
+            res.clarifying_question = (
+                data.get("clarifying_question") or "Clarification needed: ambiguous insight."
+            )
             return done("needs_clarification")
         clause = normalise_clause(data.get("where_clause", ""))
         attempt: dict[str, Any] = {"where_clause": clause, "error": None}

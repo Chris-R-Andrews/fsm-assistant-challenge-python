@@ -1,5 +1,5 @@
 {
-  "key": "9b7eceae89876a32dc45",
+  "key": "01b3fd5835ae8e5d2cd1",
   "source": "hand-authored",
   "request": {
     "model": "claude-sonnet-5-5",
@@ -56,7 +56,7 @@
     "messages": [
       {
         "role": "user",
-        "content": "Insight: Large transactions are risky\n\nPrevious attempts failed:\n\nAttempt 1 rule:\nid IN (SELECT transaction_id FROM fraud_labels WHERE is_fraud = 1)\nError: Rules cannot reference fraud_labels: the label is not available when a deployed rule runs.\n\nReturn a corrected rule."
+        "content": "Insight: Large transactions are risky\n\nPrevious attempts failed:\n\nAttempt 1 rule:\nid IN (SELECT transaction_id FROM fraud_labels WHERE is_fraud = 1)\nError: Rules cannot reference fraud_labels: the label is unavailable to a deployed rule.\n\nReturn a corrected rule."
       }
     ],
     "betas": [
@@ -70,7 +70,7 @@
     "stop_details": null,
     "text": "{\"where_clause\": \"amount_usd_cents > 50000\", \"rationale\": \"Fraudsters extract maximum value before a card is blocked. Over-flags genuine large purchases.\", \"assumptions\": [\"'Large' means over $500.\"], \"needs_clarification\": false, \"clarifying_question\": \"\"}",
     "usage": {
-      "input_tokens": 128,
+      "input_tokens": 125,
       "output_tokens": 184,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 2100

@@ -69,6 +69,9 @@ def test_ask_unrecorded_question_is_404_in_replay(client):
     r = client.post("/api/ask", json={"question": "never recorded"})
     assert r.status_code == 404
     assert r.json()["detail"]["error"] == "no_recording"
+    reason = r.json()["detail"]["reason"]
+    assert "/" not in reason and ".json" not in reason  # no filesystem path
+    assert "key " not in reason.replace("API key", "")  # no internal request key
 
 
 def test_ask_validation(client):

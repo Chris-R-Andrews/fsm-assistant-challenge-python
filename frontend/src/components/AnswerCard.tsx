@@ -231,7 +231,7 @@ function Failure({ entry }: { entry: Entry }) {
     return (
       <>
         <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Replay · not recorded</p>
-        <Sentence>No recording exists for this question. Replay mode answers recorded questions only.</Sentence>
+        <Sentence>{e.reason}</Sentence>
         <p className="m-0 text-sm text-ink2">
           To answer any question, set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> with{' '}
           <Code>FSM_LLM_MODE=live</Code> and restart the API.

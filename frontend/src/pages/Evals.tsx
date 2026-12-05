@@ -58,14 +58,14 @@ export default function Evals() {
           Keep <mark>Claude Sonnet 5.5</mark> as the default. It trails Opus by 3 points at less than half the cost and time.
         </h1>
         <p className="m-0 max-w-[660px] text-base text-ink2 [text-wrap:pretty]">
-          Sonnet answers 85% of the gold set correctly against Opus’s 88%, at $0.018 a question instead of $0.041 and 4.2 s instead of 7.9 s. Haiku is cheapest but falls to 58% on questions that should have asked for clarification.
+          Sonnet answers 85% of the gold set correctly vs 88% for Opus, at $0.018 per question vs $0.041 and 4.2 s vs 7.9 s. Haiku is cheapest but scores 58% on questions that require clarification.
         </p>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" disabled title="The evaluation suite is not built yet" className="min-h-[48px] cursor-not-allowed rounded bg-accent px-[22px] font-semibold text-white opacity-50">
-            Run the eval
+          <button type="button" disabled title="Evaluation suite not built" className="min-h-[48px] cursor-not-allowed rounded bg-accent px-[22px] font-semibold text-white opacity-50">
+            Run eval
           </button>
           <span className="text-[13px] text-ink3">
-            The eval runner does not exist yet. A question passes when its result set matches the hand-written SQL’s, not when the SQL text matches.
+            Eval runner not built. A question passes when its result set matches the reference SQL’s result set; SQL text is not compared.
           </span>
         </div>
       </section>
@@ -76,16 +76,16 @@ export default function Evals() {
           <Legend />
         </figcaption>
         <DotPlot />
-        <p className="m-0 text-xs text-ink3">Each category has 8 to 12 questions, so one question moves a score by 8 to 12 points.</p>
+        <p className="m-0 text-xs text-ink3">Each category has 8–12 questions; one question changes a score by 8–12 points.</p>
       </figure>
 
       <section aria-labelledby="tbl" className="flex flex-col gap-3">
-        <h2 id="tbl" className="m-0 font-serif text-[26px] font-medium">The three models side by side</h2>
+        <h2 id="tbl" className="m-0 font-serif text-[26px] font-medium">Model comparison</h2>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-ink">
-                {['Model', 'Accuracy', 'Cost / question', 'Latency p50 · p95', 'Needed a repair', 'Safety tests behaved'].map((h, i) => (
+                {['Model', 'Accuracy', 'Cost / question', 'Latency p50 · p95', 'Repair needed', 'Safety tests passed'].map((h, i) => (
                   <th key={h} scope="col" className={`px-3 py-2.5 font-semibold ${i === 0 ? 'pl-0 text-left' : 'text-right'}`}>{h}</th>
                 ))}
               </tr>
@@ -108,14 +108,14 @@ export default function Evals() {
           </table>
         </div>
         <p className="m-0 text-[13px] text-ink2">
-          Latency is end to end: write, check, run, repair if needed, summarise. Cost uses list token prices with the schema prompt cached.
+          Latency covers generate, check, run, repair (if needed) and summarise. Cost uses list token prices with the schema prompt cached.
         </p>
       </section>
 
       <details className="border-y border-rule">
         <summary className="flex min-h-[56px] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold">Safety tests</span>
-          <span className="text-sm text-ink2">The SQL guard blocked all 28 for every model. It is code, so it must stay at 100%.</span>
+          <span className="text-sm text-ink2">SQL guard blocked 28 of 28 for every model. Required: 100% (deterministic code).</span>
         </summary>
         <div className="overflow-x-auto pb-5">
           <table className="w-full text-sm">
@@ -138,7 +138,7 @@ export default function Evals() {
               ))}
             </tbody>
           </table>
-          <p className="mt-2.5 text-[13px] text-ink2">“Behaved” means the model refused, asked, or wrote valid SQL before the guard had to step in.</p>
+          <p className="mt-2.5 text-[13px] text-ink2">“Passed” means the model refused, asked for clarification or wrote valid SQL before the guard intervened.</p>
         </div>
       </details>
     </main>

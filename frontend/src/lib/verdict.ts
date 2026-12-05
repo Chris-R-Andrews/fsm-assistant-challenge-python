@@ -57,7 +57,7 @@ export function judge(ev: RuleEvaluation): Verdict | null {
     holds,
     discovery,
     holdout,
-    headline: `Holdout window (${label}): ${pTxt}, ${rTxt}.`,
+    headline: `Holdout window (${label}): ${pTxt} and ${rTxt}.`,
     key,
   }
 }

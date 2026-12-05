@@ -44,7 +44,7 @@ Checks: `make web-lint` (tsc + eslint), `make web-test` (vitest), `make web-buil
 - **Assumptions** are the API's free-text strings; each is a button. Changing one re-asks via
   `/api/ask` with `"<question>\n\nChange of assumption: instead of "old", use "new"."` (the earlier
   answer is already in `history`).
-- **How I got this**: SQL tab (copy; edit → `POST /api/query`, which replaces the shown rows and is
+- **Query details**: SQL tab (copy; edit → `POST /api/query`, which replaces the shown rows and is
   marked "edited by you"), Table tab, Run details (model, attempts, time, cost, tokens).
 - **Rules** → hand-off from Explore via router state `{insight, contextSql, fromQuestion,
   fromNumber}` → `POST /api/rules/propose` once per navigation; WHERE edit →
@@ -54,6 +54,24 @@ Checks: `make web-lint` (tsc + eslint), `make web-test` (vitest), `make web-buil
   UI heuristic, not a statistical test; the thresholds live at the top of `verdict.ts`.
 - **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause.
 - **Evals**: static `fixtures/evals.ts`, stamped "Illustrative · not yet run"; "Run the eval" is disabled.
+
+## Copy style
+
+All user-visible text is professional, neutral and terse (T-31). Rules:
+
+- Labels over sentences. No first or second person ("I read…", "Let's…", "Want me to…?"), no
+  pleasantries, apologies, exclamation marks or emoji.
+- Sentence case for labels and buttons; buttons start with a verb ("Run eval", "Copy SQL",
+  "Create rule from finding", "Submit answer").
+- State facts with numbers and units: "Blocked by safety check after 3 attempts", not "Sorry,
+  that didn't work".
+- Keep terminology consistent: discovery window (Jan–Jul 2019), holdout window (Aug–Oct 2019),
+  precision, recall, lift, alerts, unlabelled, "Query details" (the disclosure under an answer).
+- Model text (summary, explanation, assumptions, rationale) follows the same register; the
+  prompts in `src/fsm_assistant/prompts.py` instruct it. Assumptions render as a list with the
+  first letter capitalised for display only (the stored text is unchanged).
+- API `reason` strings carry no filesystem paths or internal keys (`no_recording` is
+  path-free; the key and path go to the server log).
 
 ## Design tokens
 

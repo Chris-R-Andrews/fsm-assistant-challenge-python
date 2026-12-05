@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -75,10 +76,11 @@ class NoRecording(LLMError):
 
     def __init__(self, key: str, path: Path):
         super().__init__(
-            f"No recorded LLM response for this request (key {key}, looked for {path}). "
-            "Replay mode answers recorded requests only. Set FSM_LLM_MODE=live to answer any question."
+            "Replay mode: no recorded response for this request. Add an API key to run it live."
         )
         self.key = key
+        self.path = path
+        logging.getLogger(__name__).warning("no recording: key %s, looked for %s", key, path)
 
 
 @dataclass

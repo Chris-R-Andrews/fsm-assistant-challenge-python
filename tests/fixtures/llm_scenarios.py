@@ -64,8 +64,8 @@ ASK_SCENARIOS = [
         responses=[
             _sql(TYPES_SQL, "Transaction count and total value by transaction type."),
             {
-                "summary": "Chip is the most common type (11 transactions), followed by online (10) "
-                "and swipe (5). Online transactions have the highest total value."
+                "summary": "Chip is the most common type (11 transactions), followed by online "
+                "(10) and swipe (5). Online transactions have the highest total value."
             },
         ],
     ),
@@ -89,8 +89,8 @@ ASK_SCENARIOS = [
                 ["Unlabelled transactions are excluded from the rate."],
             ),
             {
-                "summary": "Amex has the highest fraud rate in the sample. Each brand has only a few "
-                "labelled transactions, so the rates are unreliable."
+                "summary": "Amex has the highest fraud rate in the sample. Each brand has only a "
+                "few labelled transactions, so the rates are unreliable."
             },
         ],
     ),
@@ -121,8 +121,8 @@ ASK_SCENARIOS = [
                 "explanation": "",
                 "assumptions": [],
                 "needs_clarification": True,
-                "clarifying_question": "Which definition of suspicious applies: labelled as fraud, high value, "
-                "failed with errors such as Bad CVV, or something else?",
+                "clarifying_question": "Which definition of suspicious applies: labelled as fraud, "
+                "high value, failed with errors such as Bad CVV, or something else?",
             }
         ],
     ),

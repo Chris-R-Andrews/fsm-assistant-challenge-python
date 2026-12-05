@@ -40,6 +40,14 @@ unlabelled alerts are **counted but excluded** from precision; recall and base r
 rows only. Window totals are cached per DB file version (`_TOTALS_CACHE`). Warnings flag < 30
 labelled alerts, > 50% unlabelled alerts, and holdout precision under half of discovery.
 
+## Prompt register
+
+`prompts.STYLE` is appended to the SQL, summary and rule prompts: neutral, professional, concise
+text fields; no first or second person; findings as facts with numbers and units; assumptions as
+short declarative statements. Error `reason` strings follow the same register and never include
+filesystem paths (`NoRecording` logs the key and path, and returns a short path-free message).
+Changing the prompt changes replay keys: run `make fixtures`.
+
 ## Things to know before editing
 
 - **Prompt text is part of the replay key.** Any change to `prompts.py`, `schema.py`'s notes or

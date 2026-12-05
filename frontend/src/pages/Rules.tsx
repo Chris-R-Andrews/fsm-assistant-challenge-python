@@ -63,6 +63,9 @@ export default function Rules() {
     mutationFn: (where: string) => api.evaluateRule(where),
     onSuccess: (ev, where) => {
       setRule((r) => ({ ...(r ?? blank(where)), where, evaluation: ev }))
+      // A failed proposal no longer applies once a clause has been scored.
+      propose.reset()
+      setProposed((p) => (p && p.status !== 'ok' ? null : p))
       setEditing(false)
     },
   })
@@ -111,7 +114,7 @@ export default function Rules() {
       precision: h?.precision ?? null,
       recall: h?.recall ?? null,
       alerts: h?.alerts ?? null,
-      note: status === 'Rejected' ? 'rejected as drawn' : h ? `${fmtInt(h.alerts)} alerts` : '',
+      note: status === 'Rejected' ? 'rejected' : h ? `${fmtInt(h.alerts)} alerts` : '',
     })
   }
 
@@ -147,11 +150,12 @@ export default function Rules() {
       {!rule && !propose.isPending && (
         <section aria-labelledby="draft" className="flex flex-col gap-4">
           <h1 id="draft" className="m-0 font-serif text-[36px] font-medium leading-[1.25] tracking-[-0.015em]">
-            Turn a pattern into a rule
+            Create a rule from a pattern
           </h1>
           <p className="m-0 max-w-[620px] text-ink2">
-            Describe what you saw, or open Explore and press “Draft the rule” under an answer. I propose a
-            WHERE clause on transactions, then score it on months it never saw.
+            Describe the pattern, or select “Create rule from finding” under an answer in Explore. A WHERE
+            clause on transactions is proposed and scored on the holdout window (Aug–Oct 2019), which the
+            rule was not drawn from.
           </p>
           <form
             className="flex flex-col gap-3"
@@ -160,27 +164,29 @@ export default function Rules() {
               if (insightDraft.trim()) propose.mutate(insightDraft.trim())
             }}
           >
-            <label htmlFor="insight" className="text-[13px] text-ink2">The insight</label>
+            <label htmlFor="insight" className="text-[13px] text-ink2">Insight</label>
             <textarea
               id="insight"
               rows={3}
               value={insightDraft}
               onChange={(e) => setInsightDraft(e.target.value)}
               className="rounded border border-rule3 bg-white px-4 py-3 font-serif text-[19px] leading-[1.4]"
-              placeholder="Large online transactions late at night look risky"
+              placeholder="Example: large online transactions late at night"
             />
             <div className="flex flex-wrap gap-3">
-              <button type="submit" className={btnPrimary} disabled={!insightDraft.trim()}>Propose a rule</button>
+              <button type="submit" className={btnPrimary} disabled={!insightDraft.trim()}>Propose rule</button>
               <button
                 type="button"
                 className={btnGhost}
                 onClick={() => {
+                  propose.reset()
+                  setProposed(null)
                   setRule(blank(''))
                   setDraftWhere('')
                   setEditing(true)
                 }}
               >
-                Write the WHERE clause myself
+                Write WHERE clause manually
               </button>
             </div>
           </form>
@@ -190,8 +196,8 @@ export default function Rules() {
       {propose.isPending && (
         <p role="status" className="m-0 flex flex-wrap items-center gap-x-2 text-sm font-semibold">
           <SpinIcon />
-          Drafting a rule
-          <span className="font-normal text-ink2">→ safety check → scoring on Jan–Jul and Aug–Oct</span>
+          Proposing rule
+          <span className="font-normal text-ink2">→ safety check → scoring on discovery (Jan–Jul) and holdout (Aug–Oct)</span>
         </p>
       )}
       {err(propose)}
@@ -200,8 +206,8 @@ export default function Rules() {
         <section className="flex flex-col gap-3">
           <p className="m-0 font-serif text-[26px] leading-[1.35]">
             {proposed.status === 'needs_clarification'
-              ? (proposed.clarifying_question ?? 'Can you say more about the pattern?')
-              : (proposed.error ?? 'I could not turn that into a rule.')}
+              ? (proposed.clarifying_question ?? 'Clarification needed.')
+              : (proposed.error ?? 'No rule produced.')}
           </p>
           {proposed.status === 'needs_clarification' && (
             <form
@@ -214,9 +220,9 @@ export default function Rules() {
                 }
               }}
             >
-              <label htmlFor="clarify" className="sr-only">Your answer</label>
+              <label htmlFor="clarify" className="sr-only">Answer</label>
               <input id="clarify" value={clarifyReply} onChange={(e) => setClarifyReply(e.target.value)} className="min-h-[44px] min-w-0 flex-1 rounded border border-rule3 bg-white px-3" />
-              <button type="submit" className={btnPrimary} disabled={!clarifyReply.trim()}>Reply</button>
+              <button type="submit" className={btnPrimary} disabled={!clarifyReply.trim()}>Submit answer</button>
             </form>
           )}
           {proposed.status === 'failed' && proposed.attempts.length > 0 && (
@@ -233,15 +239,15 @@ export default function Rules() {
         <>
           <section aria-labelledby="rule" className="flex flex-col gap-[18px]">
             <Eyebrow>
-              DRAFT RULE{rule.model ? ` · PROPOSED BY ${modelLabel.toUpperCase()}` : ' · WRITTEN BY YOU'}
+              DRAFT RULE{rule.model ? ` · PROPOSED BY ${modelLabel.toUpperCase()}` : ' · WRITTEN MANUALLY'}
               {proposed?.replayed && ' · RECORDED RESPONSE'}
             </Eyebrow>
             <h1 id="rule" className="m-0 font-serif text-[36px] font-medium leading-[1.25] tracking-[-0.015em] [text-wrap:pretty] max-sm:text-[28px]">
-              {rule.insight || 'A rule you wrote'}
+              {rule.insight || 'Manual rule'}
             </h1>
             <div className="flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[13px] text-ink2">As a WHERE clause on <code className="font-mono">transactions</code></span>
+                <span className="text-[13px] text-ink2">WHERE clause on <code className="font-mono">transactions</code></span>
                 {!editing && (
                   <button
                     type="button"
@@ -272,8 +278,8 @@ export default function Rules() {
                     className="resize-y rounded border border-accent bg-white px-5 py-4 font-mono text-sm leading-[1.65]"
                   />
                   <p className="m-0 text-[13px] text-ink2">
-                    Subqueries may read cards, users, merchants, merchant_locations and mcc_codes, never
-                    fraud_labels: a rule has to work before a label exists.
+                    Subqueries may read cards, users, merchants, merchant_locations and mcc_codes.
+                    fraud_labels is not allowed: a rule must work before a label exists.
                   </p>
                   {err(evaluate)}
                   <div className="flex gap-2">
@@ -318,11 +324,11 @@ export default function Rules() {
 
               <div className="flex flex-wrap items-stretch gap-8 border-y border-rule py-6">
                 <figure className="m-0 flex min-w-0 flex-[1_1_400px] flex-col gap-2">
-                  <figcaption className="text-[13px] font-semibold">Discovery against holdout</figcaption>
+                  <figcaption className="text-[13px] font-semibold">Discovery vs holdout</figcaption>
                   <SlopeChart discovery={verdict.discovery} holdout={verdict.holdout} />
                 </figure>
                 <dl className="m-0 flex flex-[1_1_220px] flex-col justify-center gap-[18px]">
-                  <Figure label="Lift over base rate" big={fx(verdict.holdout.lift)} small={`from ${fx(verdict.discovery.lift)}`} />
+                  <Figure label="Lift over base rate" big={fx(verdict.holdout.lift)} small={`discovery ${fx(verdict.discovery.lift)}`} />
                   <Figure
                     label="Alerts to review"
                     big={`${verdict.holdout.alerts_per_day >= 10 ? Math.round(verdict.holdout.alerts_per_day) : verdict.holdout.alerts_per_day.toFixed(1).replace(/\.0$/, '')} a day`}
@@ -335,8 +341,8 @@ export default function Rules() {
               <div className="flex flex-wrap items-center gap-3">
                 <button type="button" className={btnPrimary} onClick={() => save('Candidate')}>Save as candidate</button>
                 <button type="button" className={btnGhost} onClick={() => save('Draft')}>Save as draft</button>
-                {!verdict.holds && <button type="button" className={btnGhost} onClick={() => save('Rejected')}>Reject as drawn</button>}
-                <button type="button" className={btnGhost} onClick={() => { setRule(null); setProposed(null); evaluate.reset() }}>Propose another</button>
+                {!verdict.holds && <button type="button" className={btnGhost} onClick={() => save('Rejected')}>Reject rule</button>}
+                <button type="button" className={btnGhost} onClick={() => { setRule(null); setProposed(null); evaluate.reset() }}>Propose new rule</button>
                 <span className="ml-auto text-[13px] text-ink3">
                   Scored in {fmtSeconds(ev.query_ms)} on {fmtInt(verdict.discovery.transactions + verdict.holdout.transactions)} transactions
                 </span>
@@ -391,13 +397,13 @@ function Rationale({ rationale, assumptions }: { rationale: string; assumptions:
   return (
     <details className="border-y border-rule">
       <summary className="flex min-h-[52px] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-semibold">Why the model proposed it</span>
+        <span className="font-semibold">Rationale</span>
         <span className="font-serif text-[17px] italic text-ink2">“{sentences[0]}”</span>
       </summary>
       <ul className="m-0 flex flex-col gap-2 pb-5 pl-5 pr-0 text-[#2E3833]">
         {sentences.slice(1).map((s, i) => <li key={i}>{s}</li>)}
-        {assumptions.map((a, i) => <li key={`a${i}`}>Assumed: {a}</li>)}
-        <li className="-ml-5 list-none text-[13px] text-ink3">Every figure on this page is recomputed by the scorer, not copied from the model’s text.</li>
+        {assumptions.map((a, i) => <li key={`a${i}`}>Assumption: {a}</li>)}
+        <li className="-ml-5 list-none text-[13px] text-ink3">All figures are computed by the scorer, not taken from model text.</li>
       </ul>
     </details>
   )
@@ -409,12 +415,12 @@ function Scorecard({ windows }: { windows: WindowScore[] }) {
   if (!d || !h) return null
   const rows: [string, string, (w: WindowScore) => string][] = [
     ['Precision', 'Fraud ÷ labelled matches', (w) => `${fmtPct(w.precision)}  ${fmtInt(w.fraud_caught)} / ${fmtInt(w.labelled_alerts)}`],
-    ['Recall', 'Share of the window’s fraud caught', (w) => `${fmtPct(w.recall)}  ${fmtInt(w.fraud_caught)} / ${fmtInt(w.fraud)}`],
+    ['Recall', 'Share of window fraud caught', (w) => `${fmtPct(w.recall)}  ${fmtInt(w.fraud_caught)} / ${fmtInt(w.fraud)}`],
     ['Lift', 'Precision ÷ base rate', (w) => `${fx(w.lift)}  base ${fmtPct(w.base_rate, 3)}`],
-    ['Alerts', 'All matches, labelled or not', (w) => fmtInt(w.alerts)],
+    ['Alerts', 'All matches, labelled and unlabelled', (w) => fmtInt(w.alerts)],
     ['Alerts per day', 'Alerts ÷ days in the window', (w) => w.alerts_per_day.toFixed(1)],
     ['Fraud caught', 'Labelled fraud matched', (w) => `${fmtInt(w.fraud_caught)} of ${fmtInt(w.fraud)}`],
-    ['Unlabelled matches', 'Unknown, not legitimate', (w) => `${fmtInt(w.unlabelled_alerts)}  ${w.alerts ? Math.round((100 * w.unlabelled_alerts) / w.alerts) : 0}%`],
+    ['Unlabelled matches', 'Status unknown, not legitimate', (w) => `${fmtInt(w.unlabelled_alerts)}  ${w.alerts ? Math.round((100 * w.unlabelled_alerts) / w.alerts) : 0}%`],
   ]
   return (
     <div className="overflow-x-auto">
@@ -439,8 +445,8 @@ function Scorecard({ windows }: { windows: WindowScore[] }) {
         </tbody>
       </table>
       <p className="mt-2.5 text-[13px] text-ink2">
-        Precision and recall count labelled transactions only. Unlabelled matches are unknown, not
-        legitimate, so they still count as alerts.
+        Precision and recall use labelled transactions only. Unlabelled matches have unknown status and
+        still count as alerts.
       </p>
     </div>
   )
@@ -461,7 +467,7 @@ function Matches({ ev }: { ev: RuleEvaluation }) {
     <DataTable
       columns={ev.sample_columns}
       rows={ev.sample_rows}
-      caption={`A sample of flagged holdout transactions${holdout ? `, ${windowLabel(holdout)} 2019` : ''} · up to ${ev.sample_rows.length} shown`}
+      caption={`Sample of flagged holdout transactions${holdout ? `, ${windowLabel(holdout)} 2019` : ''} · ${ev.sample_rows.length} shown`}
       renderCell={(v, c) => (li >= 0 && c === 'is_fraud' ? label(v) : undefined)}
     />
   )
@@ -478,12 +484,12 @@ function RuleBook({ rules, onOpen, onRemove }: { rules: SavedRule[]; onOpen: (r:
     <section id="rulebook" aria-labelledby="book" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="book" className="m-0 font-serif text-[28px] font-medium">Rule book</h2>
-        <span className="text-[13px] text-ink2">Holdout precision · recall · kept in this browser</span>
+        <span className="text-[13px] text-ink2">Holdout precision · recall (%) · stored in this browser</span>
       </div>
       {rules.length === 0 ? (
         <p className="m-0 border-t border-ink pt-3 text-sm text-ink2">
-          No saved rules yet. Score a rule and save it as a draft or candidate; the rule book is kept in this
-          browser until the API has a save endpoint.
+          No saved rules. Score a rule and save it as draft or candidate. Rules are stored in this browser
+          until the API has a save endpoint.
         </p>
       ) : (
         <ul className="m-0 list-none border-t border-ink p-0">

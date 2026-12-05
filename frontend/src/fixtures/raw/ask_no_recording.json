@@ -1,1 +1,1 @@
-{"detail":{"error":"no_recording","reason":"No recorded LLM response for this request (key 369c3ded7c6777bde897, looked for /Users/chrisandrews/dev/fsm-assistant-challenge-python/.claude/worktrees/agent-a6d3172cb7d46b5ef/tests/fixtures/llm/369c3ded7c6777bde897.json). Replay mode answers recorded requests only. Set FSM_LLM_MODE=live to answer any question."}}
+{"detail":{"error":"no_recording","reason": "Replay mode: no recorded response for this request. Add an API key to run it live."}}

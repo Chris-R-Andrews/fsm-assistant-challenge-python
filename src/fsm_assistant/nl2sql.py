@@ -148,7 +148,9 @@ def ask(
         res.explanation = data.get("explanation", "")
         res.assumptions = list(data.get("assumptions") or [])
         if data.get("needs_clarification"):
-            res.clarifying_question = data.get("clarifying_question") or "Clarification needed: the question is ambiguous."
+            res.clarifying_question = (
+                data.get("clarifying_question") or "Clarification needed: ambiguous question."
+            )
             return done("needs_clarification")
 
         sql = (data.get("sql") or "").strip()

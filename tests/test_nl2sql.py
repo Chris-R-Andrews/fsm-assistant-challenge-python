@@ -57,7 +57,7 @@ def test_repair_after_sqlite_error(ctx):
 def test_clarification_runs_no_sql(ctx):
     res = _ask(ctx, "clarify")
     assert res.status == "needs_clarification"
-    assert "Suspicious in what way" in res.clarifying_question
+    assert "definition of suspicious" in res.clarifying_question
     assert res.sql is None and res.attempts == []
 
 

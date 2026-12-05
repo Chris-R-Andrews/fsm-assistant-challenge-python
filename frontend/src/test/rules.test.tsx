@@ -99,8 +99,8 @@ describe('Rules', () => {
     mockApi({ 'POST /api/rules/propose': { body: fx.proposalRepaired } })
     renderApp('/rules')
     const user = userEvent.setup()
-    await user.type(await screen.findByLabelText('The insight'), 'Large transactions are risky')
-    await user.click(screen.getByRole('button', { name: 'Propose a rule' }))
+    await user.type(await screen.findByLabelText('Insight'), 'Large transactions are risky')
+    await user.click(screen.getByRole('button', { name: 'Propose rule' }))
     await waitFor(() => expect(document.querySelector('pre')).toHaveTextContent('amount_usd_cents > 50000'))
   })
 })
@@ -110,8 +110,26 @@ describe('Evals', () => {
     mockApi({})
     renderApp('/evals')
     expect(await screen.findByText('Illustrative · not yet run')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Run the eval' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Run eval' })).toBeDisabled()
     expect(screen.getByRole('img', { name: /Dot plot of accuracy/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Evals' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('clears a failed proposal when switching to a manual clause that scores', async () => {
+    mockApi({
+      'POST /api/rules/propose': { status: 404, body: fx.errNoRecording },
+      'POST /api/rules/evaluate': { body: fx.ruleEvaluation },
+    })
+    renderApp({ pathname: '/rules' })
+    const user = userEvent.setup()
+    await user.type(await screen.findByLabelText('Insight'), 'anything')
+    await user.click(screen.getByRole('button', { name: 'Propose rule' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no recorded response/)
+    await user.click(screen.getByRole('button', { name: 'Write WHERE clause manually' }))
+    expect(screen.queryByText(/no recorded response/)).toBeNull()
+    await user.type(screen.getByLabelText('WHERE clause'), 'amount_usd_cents > 50000')
+    await user.click(screen.getByRole('button', { name: 'Score this clause' }))
+    expect(await screen.findByText('Holds up')).toBeInTheDocument()
+    expect(screen.queryByText(/no recorded response/)).toBeNull()
   })
 })

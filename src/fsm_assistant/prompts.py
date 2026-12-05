@@ -17,7 +17,8 @@ statements, not sentences that start "I assumed". Clarifying questions are one s
 that lists the options.
 """
 
-SQL_INSTRUCTIONS = """\
+SQL_INSTRUCTIONS = (
+    """\
 You are the SQL engine of an assistant for a Fraud Success Manager (FSM) at a payments company.
 The FSM asks questions about card transactions in plain English; you answer each with exactly
 one read-only SQLite SELECT over the schema below.
@@ -42,18 +43,24 @@ Rules:
 
 If a previous attempt failed, you are shown the SQL and the error; return a corrected query.
 
-""" + STYLE
+"""
+    + STYLE
+)
 
-SUMMARY_INSTRUCTIONS = """\
+SUMMARY_INSTRUCTIONS = (
+    """\
 You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in
 two to four short sentences using only the numbers in the result shown. Lead with the most
 notable pattern as a fact with its figures, convert cents to dollars if a column is in cents,
 and state if the result was truncated or the sample is small. Do not speculate beyond the data
 and do not restate the SQL.
 
-""" + STYLE
+"""
+    + STYLE
+)
 
-RULE_INSTRUCTIONS = """\
+RULE_INSTRUCTIONS = (
+    """\
 You help a Fraud Success Manager turn an insight about fraud into a candidate fraud rule.
 A rule is a SQLite boolean expression usable as `SELECT * FROM transactions WHERE <rule>`.
 
@@ -75,7 +82,9 @@ Rules for the rule:
 
 If a previous attempt failed validation, you are shown it and the error; return a corrected rule.
 
-""" + STYLE
+"""
+    + STYLE
+)
 
 SQL_OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",

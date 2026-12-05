@@ -86,7 +86,7 @@ export const askRate: AskOut = {
   assumptions: [
     'the window is Jan 1 – Jul 31, 2019',
     'fraud rate is fraud ÷ labelled transactions',
-    'unlabelled transactions are left out',
+    'unlabelled transactions are excluded',
     'categories need at least 10 fraud cases',
   ],
   clarifying_question: null,
@@ -108,7 +108,7 @@ export const askRate: AskOut = {
   limit_added: false,
   query_ms: 410,
   summary:
-    'Three categories stand far above the rest: computer equipment, furniture and precious metals run 12–20% fraud against a base rate of 0.17%. Together they hold 76 of the window’s 928 fraud cases from only 527 labelled transactions.',
+    'Three categories stand far above the rest: computer equipment, furniture and precious metals have 12–20% fraud against a base rate of 0.17%. Together they hold 76 of the discovery window’s 928 fraud cases from only 527 labelled transactions.',
   attempts: [{ sql: 'SELECT …', error: null, stage: null }],
   error: null,
   refusal_category: null,
@@ -138,7 +138,7 @@ export const askNoRows: AskOut = {
   columns: ['id'],
   rows: [],
   row_count: 0,
-  summary: 'Nothing matched, and not because of the $1,000 filter: no labelled online transaction is fraud at any amount.',
+  summary: 'No rows matched. The $1,000 filter is not the cause: no labelled online transaction is fraud at any amount.',
   query_ms: 3400,
   latency_ms: 3400,
 }
@@ -148,7 +148,7 @@ export const askReasked: AskOut = {
   ...askRate,
   question: askRate.question,
   assumptions: ['the window is Aug 1 – Oct 31, 2019', ...askRate.assumptions.slice(1)],
-  summary: 'Aug–Oct looks different: the same three categories still lead, at 9–14% fraud.',
+  summary: 'Aug–Oct: the same three categories still lead, at 9–14% fraud.',
 }
 
 /** HAND-WRITTEN. A proposal that needs clarification. */
@@ -158,5 +158,5 @@ export const proposalClarify: ProposeOut = {
   where_clause: null,
   rationale: '',
   evaluation: null,
-  clarifying_question: 'Which transactions count as risky: large amounts, or certain merchants?',
+  clarifying_question: 'Which transactions count as risky: large amounts, or specific merchants?',
 }

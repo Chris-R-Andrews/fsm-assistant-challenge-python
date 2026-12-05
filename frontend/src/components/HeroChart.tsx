@@ -91,7 +91,7 @@ function Bars({ data, plan, caption }: { data: Data; plan: Extract<ChartPlan, { 
         })}
       </div>
       <p className="m-0 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink3">
-        {baseRate !== null && <span>Dashed line: base rate {baseRate.toFixed(2)}%, too small to show as a bar</span>}
+        {baseRate !== null && <span>Dashed line: base rate {baseRate.toFixed(2)}% (all labelled transactions)</span>}
         <span>
           {data.row_count} rows · {data.truncated ? 'truncated' : 'not truncated'}
           {data.rows.length > MAX_BARS && ` · top ${MAX_BARS} shown`}
