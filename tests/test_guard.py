@@ -113,3 +113,14 @@ def test_cte_visible_from_enclosing_scope(ctx):
         "SELECT * FROM (SELECT id FROM b) s WHERE id IN (SELECT id FROM a)"
     )
     assert check_sql(sql, ctx.schema).tables == ["transactions"]
+
+
+def test_deep_nesting_is_a_guard_error_not_a_crash(ctx):
+    with pytest.raises(GuardError, match="nested too deeply"):
+        check_sql("SELECT " + "(" * 300 + "1" + ")" * 300, ctx.schema)
+
+
+def test_blob_builders_are_refused(ctx):
+    for fn in ("zeroblob(1000000000)", "randomblob(1000000000)"):
+        with pytest.raises(GuardError, match="not allowed"):
+            check_sql(f"SELECT {fn}", ctx.schema)

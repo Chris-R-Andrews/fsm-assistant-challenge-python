@@ -114,3 +114,8 @@ Changing the prompt changes replay keys: run `make fixtures`.
 - **`TokenError` slipped past the guard (T-50).** `_parse_one` caught `ParseError` only; an
   unterminated string raises sqlglot's `TokenError` (a sibling class), which escaped the repair
   loop. Catch the base `SqlglotError`.
+- **Deep nesting and blob builders (2026-12-05, fresh review).** sqlglot parses recursively, so
+  ~100 nested parentheses (200 characters, far under the request limits) raised `RecursionError`
+  past the `SqlglotError` catch: a 500 that also escaped the repair loop. `_parse_one` turns it
+  into a `GuardError`. And the row cap does not cap value size: `SELECT zeroblob(1e9)` is one
+  row but ~2 GB once `_jsonable` hex-encodes it, so `zeroblob` / `randomblob` are denied.

@@ -352,3 +352,7 @@ def test_period_leak_through_a_cte_is_flagged_but_merchant_ctes_are_not():
     assert leakage_reason(leak) is not None
     ok = "merchant_id IN (WITH x AS (SELECT id FROM merchants) SELECT id FROM x)"
     assert leakage_reason(ok) is None
+
+
+def test_leak_check_handles_a_trailing_comment():
+    assert leakage_reason("transactions.date >= '2019-08-01' -- recent") is not None

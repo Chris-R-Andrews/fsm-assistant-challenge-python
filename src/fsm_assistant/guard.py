@@ -37,7 +37,18 @@ logging.getLogger("sqlglot").setLevel(logging.ERROR)
 DIALECT = "sqlite"
 
 DENIED_FUNCTIONS = frozenset(
-    {"load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "zipfile", "sqlar"}
+    {
+        "load_extension",
+        "readfile",
+        "writefile",
+        "edit",
+        "fts3_tokenizer",
+        "zipfile",
+        "sqlar",
+        # Blob builders: SELECT zeroblob(1e9) is one row but gigabytes once hex-encoded for JSON.
+        "zeroblob",
+        "randomblob",
+    }
 )
 
 
@@ -99,6 +110,8 @@ def _parse_one(sql: str) -> exp.Expression:
         errors = e.errors if isinstance(e, ParseError) else None
         first = errors[0]["description"] if errors else str(e)
         raise GuardError(f"SQL does not parse: {first}") from e
+    except RecursionError as e:  # sqlglot recurses per nesting level: ~100 parentheses is enough
+        raise GuardError("SQL is nested too deeply to check.") from e
     if len(statements) != 1:
         raise GuardError(f"Exactly one statement is allowed; got {len(statements)}.")
     return statements[0]
