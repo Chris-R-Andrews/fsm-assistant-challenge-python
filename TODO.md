@@ -6,9 +6,13 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
-- [ ] **T-1** Tooling — pick the Python tooling (uv / poetry / pip / Docker) to scaffold with · README §6 · added 2026-12-05
-- [ ] **T-2** Interface — choose the UI: terminal app, or a frontend (e.g. Streamlit / web); a UI also starts the canonical design · README §5 · added 2026-12-05
-- [ ] **T-3** LLM — confirm the provider/model for NL→SQL (default: latest Claude) and how the API key is supplied · added 2026-12-05
+- [ ] **T-1** Tooling — pick the Python tooling (uv / poetry / pip / Docker) to scaffold with · recommended: uv + pyproject + uv.lock, Python 3.12, ruff, pytest, Makefile · README §6 · added 2026-12-05
+- [ ] **T-2** Interface — choose the UI: terminal app, or a frontend (e.g. Streamlit / web); a UI also starts the canonical design · recommended: Streamlit over a UI-free core package, plus a thin CLI for evals · README §5 · added 2026-12-05
+- [ ] **T-3** LLM — confirm the provider/model for NL→SQL (default: latest Claude) and how the API key is supplied · recommended: Claude Opus 5.5 by default, model set by env var, eval compares Opus/Sonnet/Haiku 5.5; `.env` key + replay mode with no key · added 2026-12-05
+- [ ] **T-13** Architecture — code-driven workflow on the Messages API (generate → validate → run → bounded repair) vs single-shot vs an agent framework vs Managed Agents · recommended: the workflow · added 2026-12-05
+- [ ] **T-14** SQL safety — layered guard: read-only URI + `PRAGMA query_only`, sqlglot parse to one SELECT, table/column allowlist, LIMIT, time cap · recommended: all layers · added 2026-12-05
+- [ ] **T-15** Query speed — indexed working copy of `data.db` built by `make setup` vs DuckDB vs as-is · recommended: indexed SQLite copy (rules stay SQLite SQL) · added 2026-12-05
+- [ ] **T-16** Eval method — gold NL→SQL set scored by result-set match, safety/unanswerable cases, rules scored on a time split (train Jan–Jul, test Aug–Oct) · recommended: plain Python + pytest, cost per run reported · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
 
