@@ -333,3 +333,12 @@ def test_period_leak_through_a_subquery_alias():
     assert leakage_reason(sub) is not None
     ok = "id IN (SELECT x.id FROM transactions x WHERE strftime('%H', x.date) < '05')"
     assert leakage_reason(ok) is None
+
+
+def test_period_leak_through_a_derived_table_and_bad_tokens():
+    clause = (
+        "EXISTS (SELECT 1 FROM (SELECT * FROM transactions) s "
+        "WHERE s.id = transactions.id AND s.date >= '2019-08-01')"
+    )
+    assert leakage_reason(clause) is not None
+    assert leakage_reason("amount_usd_cents > 'abc") is None  # unterminated: left to the core

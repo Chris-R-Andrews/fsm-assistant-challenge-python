@@ -173,3 +173,9 @@ Fixes from the first fresh review of the suite (2026-12-05), each with a test:
 - **Write probes went to whatever `--db` named**, including the provided `data/data.db`.
 - **`--only a,rules`** compared the whole string with `"rules"`, so the insights never ran;
   **`--max-cost`** also skipped items in free replay runs.
+- **"Too large" aborted correct big answers (2026-12-05).** `_TooLarge` was raised from the
+  per-column trial pairings as well as the final row check, so a >5000-row exact match with a
+  float column failed when the search tried pairing an int column with the float one. Only the
+  final row check (`_rows_match`) may fail a comparison as too large; trial pairings just say
+  "not this column". Also: sqlglot's `TokenError` (an unterminated string) is not a
+  `ParseError` — catch `SqlglotError` when parsing model SQL.

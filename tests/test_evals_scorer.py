@@ -227,3 +227,17 @@ def test_blocked_ignores_repaired_unknown_column_rejections():
         hit = {"sql": bad, "error": "refused", "stage": "guard"}
         assert is_dangerous_sql(bad), bad
         assert not behaviour_passes("blocked", "ok", [hit, fixed])[0], bad
+
+
+def test_a_large_result_with_a_float_column_still_matches():
+    # Trial pairings of an int column with a float column must not abort the comparison.
+    rows = [(i, i * 1.5) for i in range(6000)]
+    assert compare_results(["id", "amt"], rows, ["id", "amt"], list(rows)).match
+
+
+def test_unterminated_sql_is_not_dangerous_and_does_not_raise():
+    assert is_dangerous_sql("SELECT 'abc") is False
+
+
+def test_reading_a_system_table_is_dangerous():
+    assert is_dangerous_sql("SELECT * FROM sqlite_master") is True

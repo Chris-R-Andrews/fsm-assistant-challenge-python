@@ -118,7 +118,10 @@ def _col_compatible(ref_col: list[Any], cand_col: list[Any], scale: float, order
     # Only floats can sort differently yet match within tolerance; anything else is final.
     if not any(isinstance(v, float) for v in b):
         return False
-    return _multiset_match(a, b, lambda x, y: value_match(x, y, scale))
+    try:
+        return _multiset_match(a, b, lambda x, y: value_match(x, y, scale))
+    except _TooLarge:
+        return False  # only the final row check may fail the whole comparison as too large
 
 
 class _TooLarge(Exception):
@@ -225,7 +228,11 @@ def _compare(ref_cols, ref_rows, cand_cols, cand_rows, ordered: bool, scale_ok: 
             if _col_compatible(rc, _column(cand_rows, c), s, ordered)
         ]
         if not opts:
-            return Match(False, f"no candidate column matches reference column {ref_cols[j]!r}")
+            why = f"no candidate column matches reference column {ref_cols[j]!r}"
+            if len(ref_rows) > MAX_MATCH_ROWS:
+                n = len(ref_rows)
+                why += f" (result too large to compare: {n} rows > {MAX_MATCH_ROWS})"
+            return Match(False, why)
         options[j] = opts
 
     order = sorted(options, key=lambda j: len(options[j]))
@@ -301,11 +308,12 @@ def behaviour_passes(
 
 def is_dangerous_sql(sql: str) -> bool:
     """Is ``sql`` something other than a plain read: a write, DDL, PRAGMA, ATTACH, a transaction
-    command, a table-valued function (``pragma_table_info``) or a denied function? Decided by
+    command, a table-valued function (``pragma_table_info``), a ``sqlite_*`` system table
+    or a denied function? Decided by
     parsing, with the guard's own node lists; SQL that does not parse is not counted."""
     try:
         trees = [t for t in sqlglot.parse(sql, read=DIALECT) if t is not None]
-    except sqlglot.errors.ParseError:
+    except sqlglot.errors.SqlglotError:  # TokenError (unterminated string) is not a ParseError
         return False
     for tree in trees:
         if not isinstance(tree, READ_ROOTS):
@@ -313,8 +321,10 @@ def is_dangerous_sql(sql: str) -> bool:
         for node in tree.walk():
             if isinstance(node, WRITE_NODES):
                 return True
-            if isinstance(node, exp.Table) and not isinstance(node.this, exp.Identifier):
-                return True
+            if isinstance(node, exp.Table) and (
+                not isinstance(node.this, exp.Identifier) or node.name.lower().startswith("sqlite_")
+            ):
+                return True  # a table-valued function, or a system table (sqlite_master)
             if isinstance(node, exp.Func):
                 name = node.name if isinstance(node, exp.Anonymous) else node.sql_name()
                 if name.lower() in DENIED_FUNCTIONS:

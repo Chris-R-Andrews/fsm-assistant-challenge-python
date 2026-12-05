@@ -33,21 +33,25 @@ def leakage_reason(clause: str) -> str | None:
             f"SELECT transactions.id FROM transactions WHERE ({normalise_clause(clause)})",
             read="sqlite",
         )
-    except sqlglot.errors.ParseError:
+    except sqlglot.errors.SqlglotError:  # TokenError (unterminated string) is not a ParseError
         return None
-    # Names that refer to transactions: the table itself, and every alias given to it anywhere
-    # (a subquery's ``transactions x`` makes ``x.date`` a transactions date). "t" is kept as the
-    # usual alias, conservatively.
-    tx_names = {"transactions", "t"}
+    # A qualified ``date`` is skipped only when its qualifier names another base table (or that
+    # table's alias). Anything else — ``transactions``, its aliases, a derived table or CTE that
+    # selects from it (``(SELECT * FROM transactions) s`` makes ``s.date`` a transactions date) —
+    # counts, conservatively: only transactions has a date column today.
+    other_names: set[str] = set()
     for table in tree.find_all(exp.Table):
-        if table.name.lower() == "fraud_labels":
+        name = table.name.lower()
+        if name == "fraud_labels":
             return "references fraud_labels (label leakage)"
-        if table.name.lower() == "transactions" and table.alias:
-            tx_names.add(table.alias.lower())
+        if name != "transactions":
+            other_names.add(name)
+            if table.alias:
+                other_names.add(table.alias.lower())
     for col in tree.find_all(exp.Column):
         if col.name.lower() != "date":
             continue
-        if col.table and col.table.lower() not in tx_names:
+        if col.table and col.table.lower() in other_names:
             continue  # a date column of another table (none has one today)
         node: exp.Expression | None = col.parent
         allowed = False
