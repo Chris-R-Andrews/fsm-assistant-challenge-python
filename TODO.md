@@ -34,20 +34,11 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Assistant (MVP)
 
-- [ ] **T-49** Bug (safety): the guard exempts CTE names across all scopes, so `SELECT * FROM (WITH sqlite_master AS (…) …) x, sqlite_master` reads the real `sqlite_master` past the allowlist (`src/fsm_assistant/guard.py:119`) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-50** Bug: the guard's `_parse_one` misses sqlglot `TokenError` (unterminated string), so malformed model SQL is an HTTP 500 instead of `guard_rejected` and skips the repair loop (`guard.py:94`); a missing database gives unstructured 500s on most endpoints (`api/app.py:149`) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-51** Core nits from review: rule scoring can take 3× `rule_timeout_s` (`rules.py:226`); the summary call's `replayed` flag is not ORed into the result (`nl2sql.py:230`); the SQLite URI is not percent-encoded (`db.py:44`) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-38** Bug: a WHERE clause like `1=1) OR (1=1` passes `validate_rule`; wrapped as `… AND (<clause>)` it drops the date-window filter, so discovery and holdout metrics are inflated and identical (`src/fsm_assistant/rules.py:236`; reviewer reproduced it) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-39** Bug: when a query already has a LIMIT the guard returns the caller's original SQL text instead of the checked tree, so any sqlglot/SQLite parse difference escapes the allowlist (`src/fsm_assistant/guard.py:168`) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-40** Bug: `normalise_clause` only strips `WHERE ` + space; `WHERE\n…` fails to parse (`src/fsm_assistant/rules.py:105`) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-41** Bug: `.strip()` on model output that may be a number or null raises AttributeError → HTTP 500, breaking "ask never raises for model failures" (`nl2sql.py:195`, `rules.py:366`) · fresh code review, 2026-12-05 · added 2026-12-05
-- [ ] **T-42** Whitespace-only questions pass `min_length=1` and cost a model call (`api/models.py:49`); `FSM_MAX_REPAIRS`, `FSM_MAX_ROWS` and timeouts have no range checks (`config.py:66`) · fresh code review, 2026-12-05 · added 2026-12-05
 
 
 
 ### Frontend
 
-- [ ] **T-37** (in progress — frontend ca6ca1c and eval suite 90c7cae simplified + reviewed; backend core next) `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
 
@@ -60,6 +51,9 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Evaluation
 
+- [ ] **T-52** Backend leftovers from the fresh review of 735ecf2: an existing but corrupt/unreadable DB still gives an unstructured 500; a rule ending `1=1; -- x` gets a confusing "does not parse" error; re-rendering follows sqlglot's precedence, not SQLite's, for odd inputs (`0 = x NOT IN (…)`); rule placeholders (`?`, `:x`) fail at scoring with a binding error; a rule timeout is 400 `invalid_rule`, not 408 · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-53** Rule look-ahead: a rule that reads `transactions` in a subquery (`id IN (SELECT id FROM transactions WHERE date >= …)`) sees outside its scoring window; only the eval's period check catches part of it — decide with T-45 · fresh code review, 2026-12-05 · added 2026-12-05
+- [ ] **T-54** Simplify follow-ups skipped as too large: share the repair loop between `ask` and `propose_rule`; generate `api/models.py` from the core dataclasses; pin sqlglot and drop version shims; use sqlglot `optimizer.scope` instead of `_visible_ctes` · backend helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-46** Evals: `scorer.is_dangerous_sql` copies the guard's classification; give `GuardError` a kind (unsafe vs unknown name) and use it, so the two cannot drift · eval fix helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-47** Evals nits: `--only rule-03` (one insight id) is refused; write probes refuse only `data/data.db`, not other real DBs passed via `--db`; `leakage_reason` resolves aliases globally, not per scope; a relative-window velocity rule (`t2.date BETWEEN datetime(transactions.date,'-1 hour') AND transactions.date`) is wrongly flagged as period leakage · fresh code reviews, 2026-12-05 · added 2026-12-05
 - [ ] **T-48** Online metrics — log rule acceptance and SQL edit rate in the app (see `evals/agent-guide.md`), for the T-9 write-up · eval helper, 2026-12-05 · added 2026-12-05
@@ -70,6 +64,16 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-10** README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope · README §4, §6 · added 2026-12-05
 
 ## Done
+
+- [x] **T-37** `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05 · done 735ecf2 (frontend ca6ca1c, evals 90c7cae, backend 735ecf2)
+- [x] **T-38** Bug: a WHERE clause like `1=1) OR (1=1` passes `validate_rule`; wrapped as `… AND (<clause>)` it drops the date-window filter, so discovery and holdout metrics are inflated and identical (`src/fsm_assistant/rules.py:236`; reviewer reproduced it) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-39** Bug: when a query already has a LIMIT the guard returns the caller's original SQL text instead of the checked tree, so any sqlglot/SQLite parse difference escapes the allowlist (`src/fsm_assistant/guard.py:168`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-40** Bug: `normalise_clause` only strips `WHERE ` + space; `WHERE\n…` fails to parse (`src/fsm_assistant/rules.py:105`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-41** Bug: `.strip()` on model output that may be a number or null raises AttributeError → HTTP 500, breaking "ask never raises for model failures" (`nl2sql.py:195`, `rules.py:366`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-42** Whitespace-only questions pass `min_length=1` and cost a model call (`api/models.py:49`); `FSM_MAX_REPAIRS`, `FSM_MAX_ROWS` and timeouts have no range checks (`config.py:66`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-49** Bug (safety): the guard exempts CTE names across all scopes, so `SELECT * FROM (WITH sqlite_master AS (…) …) x, sqlite_master` reads the real `sqlite_master` past the allowlist (`src/fsm_assistant/guard.py:119`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-50** Bug: the guard's `_parse_one` misses sqlglot `TokenError` (unterminated string), so malformed model SQL is an HTTP 500 instead of `guard_rejected` and skips the repair loop (`guard.py:94`); a missing database gives unstructured 500s on most endpoints (`api/app.py:149`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
+- [x] **T-51** Core nits from review: rule scoring can take 3× `rule_timeout_s` (`rules.py:226`); the summary call's `replayed` flag is not ORed into the result (`nl2sql.py:230`); the SQLite URI is not percent-encoded (`db.py:44`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
 
 - [x] **T-8** Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · README §4, T-16 · added 2026-12-05 · done 90c7cae (oracle run: answers 100%, safety 10/10, DB unchanged)
 
