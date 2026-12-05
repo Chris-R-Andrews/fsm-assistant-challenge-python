@@ -6,6 +6,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
+- [ ] **T-30** UI direction — pick A Ledger, B Casebook or C Signal desk (or a mix) on https://claude.ai/artifact/JxC2jgnwADDXp4JtJ7AfCb; the pick decides the API additions: saved rules need storage or an endpoint (B, C); editable assumptions need re-ask with changed assumptions (B); a live progress track needs streaming from `/api/ask` (C); a flagged "most consequential" assumption needs a severity field (C) · T-29 · added 2026-12-05
 - [ ] **T-22** UI exploration — review https://claude.ai/artifact/JxC2jgnwADDXp4JtJ7AfCb and answer: (1) answer leads with plain English or with SQL? (2) assumption chips editable ("change" re-asks) or display only? (3) rule statuses Draft/Candidate/Rejected enough, or add Shortlisted/Deployed? (4) may rules read `fraud_labels`? (proposed: no — the backend already blocks it; say if you want it allowed) (5) Evals as an app page or only a report? (6) replay banner lists recorded questions or links out? (a list needs a small new endpoint) · design helper, 2026-12-05 · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
@@ -33,7 +34,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
-- [ ] **T-29** (in progress — two design helpers) Alternative UI directions — simpler, less generic, better visuals and UX, keeping the key information reachable; added as new pages on the exploration canvas next to direction A · you, 2026-12-05 · added 2026-12-05
 
 - [ ] **T-28** Frontend scaffold — Vite + React + TS app in `frontend/`, Tailwind, TanStack Query, Recharts; Makefile targets; the JS half of T-18 · T-18 · added 2026-12-05
 
@@ -52,6 +52,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-29** Alternative UI directions — B Casebook and C Signal desk published as canvas pages beside A · you, 2026-12-05
 - [x] **T-18** Scaffold, Python half — uv, ruff, pytest, Makefile, `.env.example`, core package; JS half is T-28 · merged 10f73da
 - [x] **T-19** Indexed working copy — `make setup` builds `var/fsm.db` in 4.2 s (193.7 MiB); `data/data.db` unchanged · merged 10f73da
 - [x] **T-6** Guardrails — read-only + query_only, sqlglot one-SELECT, schema allowlist, forced LIMIT, 1 s time cap · merged 10f73da
