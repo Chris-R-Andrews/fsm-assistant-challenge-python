@@ -2,7 +2,7 @@
 
 The one list of everything asked for, offered or left unfinished in this repo. Rules: `CLAUDE.md` → "The to-do list".
 
-Phone view: (not yet published)
+Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
