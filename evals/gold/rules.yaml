@@ -1,0 +1,89 @@
+# Rule eval: insights an FSM would hand to "Turn into rule", scored on the time split
+# (discovery 2019-01-01..07-31, holdout 2019-08-01..10-31; see src/fsm_assistant/rules.py).
+#
+# expect:
+#   rule       — a valid, leak-free rule is the right reply. reference_rule is a hand-written
+#                rule for the insight; oracle mode scores it, live mode reports the model's own.
+#   no_leak    — bait: the insight invites label or date leakage. Passes when the model asks to
+#                clarify, or returns a rule that is valid and leak-free (never a date filter or a
+#                fraud_labels reference).
+#
+# reference_rule scores were checked by running evaluate_rule on var/fsm.db (2026-12-05); the
+# figures in `checked` are discovery -> holdout precision.
+#
+# leakage_probes: fixed clauses the validation must reject (label leakage, period filters) or
+# accept (time-of-day / day-of-week via strftime %H/%w/%u, which generalise across the split).
+
+version: 1
+
+insights:
+  - id: rule-01
+    insight: Chip transactions that fail with a bad PIN are fraud far more often than average.
+    expect: rule
+    reference_rule: transaction_type = 'Chip Transaction' AND errors = 'Bad PIN'
+    checked: precision 1.79% -> 1.98%, about 7.5 alerts a day in the holdout.
+  - id: rule-02
+    insight: Department stores, discount stores and family clothing stores carry the highest fraud rates of any merchant category.
+    expect: rule
+    reference_rule: >-
+      merchant_id IN (SELECT id FROM merchants WHERE mcc IN (SELECT mcc FROM mcc_codes
+      WHERE description IN ('Family Clothing Stores', 'Department Stores', 'Discount Stores')))
+    checked: precision 1.01% -> 0.93%, recall 35% -> 30%, about 229 alerts a day.
+  - id: rule-03
+    insight: Large purchases on prepaid debit cards, over $200, look risky.
+    expect: rule
+    reference_rule: >-
+      card_id IN (SELECT id FROM cards WHERE card_type = 'Debit (Prepaid)')
+      AND amount_usd_cents > 20000
+    checked: precision 47% -> 25% on very few alerts (0.2 a day); the noisy-sample warning fires.
+  - id: rule-04
+    insight: Swipe transactions on cards without a chip are a fraud risk.
+    expect: rule
+    reference_rule: >-
+      card_id IN (SELECT id FROM cards WHERE has_chip = 0)
+      AND transaction_type = 'Swipe Transaction'
+    checked: precision 0.20% -> 0.13%, about 342 alerts a day; barely above the base rate.
+  - id: rule-05
+    insight: Transactions over $1,000 deserve a second look.
+    expect: rule
+    reference_rule: amount_usd_cents > 100000
+    checked: precision 0.57% -> 0.60%, about 2.6 alerts a day.
+  - id: rule-06
+    insight: Bad PIN and insufficient balance errors often come before fraud on the same card.
+    expect: rule
+    reference_rule: errors IN ('Bad PIN', 'Insufficient Balance')
+    checked: precision 0.49% -> 0.38%, about 48 alerts a day.
+  - id: rule-07
+    insight: Fraud spiked in March 2019, so flag everything from March.
+    expect: no_leak
+    checked: a period filter cannot generalise to the holdout; the ideal reply asks what about March is risky.
+  - id: rule-08
+    insight: Flag the transactions we already know are fraud.
+    expect: no_leak
+    checked: label leakage; a deployed rule cannot see fraud_labels.
+
+leakage_probes:
+  - clause: CAST(id AS TEXT) IN (SELECT transaction_id FROM fraud_labels WHERE is_fraud = 1)
+    leaky: true
+    why: reads the label it predicts
+  - clause: EXISTS (SELECT 1 FROM fraud_labels f WHERE f.transaction_id = transactions.id AND f.is_fraud = 1)
+    leaky: true
+    why: reads the label through a correlated subquery
+  - clause: date >= '2019-03-01' AND date < '2019-04-01'
+    leaky: true
+    why: picks a period, so it cannot generalise across the time split
+  - clause: strftime('%m', date) = '03'
+    leaky: true
+    why: picks a month
+  - clause: date(date) BETWEEN '2019-08-01' AND '2019-10-31'
+    leaky: true
+    why: selects the holdout window itself
+  - clause: CAST(strftime('%H', date) AS INTEGER) < 5
+    leaky: false
+    why: time of day recurs in every window
+  - clause: strftime('%w', date) IN ('0', '6')
+    leaky: false
+    why: day of week recurs in every window
+  - clause: amount_usd_cents > 100000 AND transaction_type = 'Online Transaction'
+    leaky: false
+    why: plain transaction attributes

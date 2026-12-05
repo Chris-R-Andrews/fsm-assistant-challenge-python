@@ -35,6 +35,7 @@ report names what is left. Nothing leaves silently: Done (with the commit) or Dr
 | [src/fsm_assistant](src/fsm_assistant/agent-guide.md) | Core package: config, read-only DB, schema context, SQL guard, LLM client (live/replay/record), NL→SQL workflow, rule scoring |
 | [src/fsm_assistant/api](src/fsm_assistant/api/agent-guide.md) | FastAPI layer: endpoints, request/response contract, error codes |
 | [frontend](frontend/agent-guide.md) | React app (Vite, TS, Tailwind): Explore / Rules / Evals pages, API client, answer states, fixtures, tests |
+| [evals](evals/agent-guide.md) | Eval suite: gold NL→SQL set, result-set scorer, rule time-split eval, oracle/live/replay runner, model comparison report, online metrics |
 | [tests](tests/agent-guide.md) | pytest suite, fixture DB, hand-authored LLM replay fixtures and their format |
 
 ## The canonical design
@@ -56,7 +57,11 @@ reference; `frontend/agent-guide.md` lists where the build deviates.
   `FSM_LLM_MODE=replay` as usual): the one-command run.
 - `make web` — Vite dev server on :5173 (proxies `/api` to :8000); `make dev` runs API + web together.
 - `make web-lint` (tsc + eslint), `make web-test` (vitest, offline), `make web-build` — the frontend checks.
-- `make eval` — placeholder until the eval suite exists.
+- `make eval-offline` — eval scorer + pipeline tests, gold cross-checks on `var/fsm.db`, and an
+  **oracle** run (reference SQL through the real workflow; must be 100%). Free, ≈1 min.
+- `make eval EVAL_YES=1` (or `ARGS="--max-cost 5"`) — **live** model eval on Sonnet / Opus / Haiku
+  5.5; needs `ANTHROPIC_API_KEY`, prints a cost estimate (≈ $6.40 upper) and spends money.
+  Reports land in `evals/results/<stamp>-<mode>/` (git-ignored). See `evals/agent-guide.md`.
 - `node scripts/check-guides.mjs` — guides reviewed for every changed directory
   (`--strict` exits 1, for CI; `--range=main..HEAD` for a branch).
 - `node scripts/capped.mjs <seconds> -- <cmd>` — run any long command with a hard time cap
@@ -88,13 +93,14 @@ Decided shape (2026-12-05, see `TODO.md`):
 - **Database**: queries run on an indexed working copy built by `make setup`, never on
   `data/data.db` itself.
 - **API**: FastAPI over the core package. **UI**: React app (`frontend/`) calling the API.
-- **Evals**: gold NL→SQL set scored by result-set match; rules scored on a time split (find on
-  Jan–Jul, test on Aug–Oct); a model comparison across Sonnet / Opus / Haiku 5.5.
+- **Evals** (`evals/`): gold NL→SQL set scored by result-set match; rules scored on a time split
+  (find on Jan–Jul, test on Aug–Oct); a model comparison across Sonnet / Opus / Haiku 5.5;
+  oracle mode exercises the whole pipeline offline.
 
 ## Conventions
 
 - Python 3.12 with **uv** (`pyproject.toml`, `uv.lock`, src layout), **ruff** (line length
-  100), **pytest**; a `Makefile` with `setup`, `api`, `test`, `lint`, `format`, `fixtures`, `eval`.
+  100), **pytest**; a `Makefile` with `setup`, `api`, `test`, `lint`, `format`, `fixtures`, `eval`, `eval-offline`.
   Run Python through `uv run …`.
 - **The core package imports no web framework**; FastAPI lives only in `fsm_assistant.api`.
 - Configuration is `FSM_*` environment variables (see `.env.example`); `Settings.from_env()`

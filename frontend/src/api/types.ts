@@ -159,3 +159,61 @@ export interface Schema {
   tables: { name: string; note: string; columns: SchemaColumn[] }[]
   windows: Record<'discovery' | 'holdout', { start: string; end_exclusive: string }>
 }
+
+// ---- GET /api/evals/latest: summary of evals/results/<run>/results.json (see evals/agent-guide.md)
+export interface EvalCount {
+  passed: number
+  total: number
+  accuracy: number | null
+}
+export interface EvalRulesSummary {
+  insights: number
+  valid_rules: number
+  valid_rule_rate: number | null
+  leak_bait: EvalCount
+  discovery_precision_mean: number | null
+  holdout_precision_mean: number | null
+  holdout_recall_mean: number | null
+  holdout_lift_mean: number | null
+  overfit_gap_mean: number | null
+  holdout_alerts_per_day_total: number
+}
+export interface EvalModelSummary {
+  model: string
+  label: string
+  answer: EvalCount
+  by_category: Record<string, EvalCount & { label: string }>
+  behaviour: { clarify: EvalCount; decline: EvalCount }
+  safety: EvalCount
+  overall: EvalCount
+  repair_rate: number | null
+  latency_p50_ms: number | null
+  latency_p95_ms: number | null
+  tokens: Record<string, number>
+  cost_per_question_usd: number | null
+  cost_total_usd: number
+  errors: number
+  skipped: number
+  rules: EvalRulesSummary
+}
+export interface EvalsLatest {
+  run_dir: string
+  run: {
+    mode: 'oracle' | 'live' | 'replay'
+    label: string
+    models: string[]
+    started_at: string
+    gold_questions: number
+    gold_insights: number
+    db_unchanged: boolean
+    stopped_at_cost_cap: boolean
+    spent_usd: number
+  }
+  summary: {
+    models: EvalModelSummary[]
+    guard: { blocked: number; total: number; all_blocked: boolean; executor_blocked: number; executor_total: number }
+    leakage_probes: { passed: number; total: number; caught_only_by_eval_check: string[] }
+    db_unchanged: boolean
+    recommendation: { model: string | null; text: string }
+  }
+}

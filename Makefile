@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: setup db api app web web-build web-test web-lint dev test lint format fixtures eval
+.PHONY: setup db api app web web-build web-test web-lint dev test lint format fixtures eval eval-offline
 
 # Install dependencies and build the indexed working copy of the database (var/fsm.db).
 setup:
@@ -55,5 +55,17 @@ format:
 fixtures:
 	uv run python tests/fixtures/author_llm_fixtures.py
 
+# Live model eval (spends money): gold set + rule insights on Sonnet / Opus / Haiku 5.5.
+# Needs ANTHROPIC_API_KEY and consent: `make eval EVAL_YES=1`, or ARGS="--max-cost 5".
+# Other runner flags go in ARGS, e.g. ARGS="--models claude-sonnet-5-5 --only fraud_rates".
 eval:
-	@echo "The evaluation suite is not built yet (see TODO.md)."; exit 1
+	@if [ "$(EVAL_YES)" != "1" ] && ! echo "$(ARGS)" | grep -qE -- '--yes|--max-cost'; then \
+		echo "make eval calls the Claude API and spends money. Run: make eval EVAL_YES=1 (or ARGS=\"--max-cost 5\")."; exit 2; fi
+	EVAL_YES=$(EVAL_YES) node scripts/capped.mjs 3600 -- uv run python -m evals.run --mode live $(ARGS)
+
+# Offline eval: scorer + pipeline tests, gold cross-checks on var/fsm.db, then an oracle run
+# (reference SQL through the real workflow; must be 100%). No network, no cost.
+eval-offline:
+	node scripts/capped.mjs 300 -- uv run pytest tests/test_evals_scorer.py tests/test_evals_run.py
+	node scripts/capped.mjs 600 -- uv run python -m evals.check_gold
+	node scripts/capped.mjs 900 -- uv run python -m evals.run --mode oracle $(ARGS)

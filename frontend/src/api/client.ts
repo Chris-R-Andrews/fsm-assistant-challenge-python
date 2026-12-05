@@ -8,6 +8,7 @@ import type {
   Schema,
   RuleEvaluation,
   ReplayQuestions,
+  EvalsLatest,
 } from './types'
 
 /** An HTTP error from the API, normalised to `{error, reason}`. */
@@ -65,6 +66,7 @@ export const api = {
   schema: () => request<Schema>('/api/schema'),
   models: () => request<Models>('/api/models'),
   replayQuestions: () => request<ReplayQuestions>('/api/replay/questions'),
+  evalsLatest: () => request<EvalsLatest>('/api/evals/latest'),
   ask: (req: AskRequest) => post<AskOut>('/api/ask', req),
   query: (sql: string) => post<QueryOut>('/api/query', { sql }),
   evaluateRule: (where_clause: string) =>

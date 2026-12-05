@@ -17,6 +17,7 @@ dev = [
     "pytest>=8.2",
     "httpx>=0.27",
     "ruff>=0.6",
+    "pyyaml>=6.0",
 ]
 
 [build-system]
@@ -34,6 +35,9 @@ src = ["src", "tests", "scripts"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["evals", "fsm_assistant", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

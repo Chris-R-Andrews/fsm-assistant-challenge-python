@@ -29,6 +29,7 @@ from ..nl2sql import ContextTurn, ask, recorded_questions
 from ..rules import RuleError, evaluate_rule, propose_rule, warm_window_totals
 from ..schema import schema_as_dict
 from . import models as m
+from .evals import evals_router
 
 log = logging.getLogger(__name__)
 
@@ -186,6 +187,8 @@ def create_app(
         except LLMError as e:
             raise llm_failure(e) from e
         return asdict(res)
+
+    app.include_router(evals_router())  # before the SPA catch-all
 
     if (dist / "index.html").is_file():
         _serve_frontend(app, dist)
