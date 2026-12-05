@@ -28,15 +28,15 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Assistant (MVP)
 
-- [ ] **T-27** Warm the rule-scoring window totals at API startup (first rule after start takes ~1.4 s extra) · backend helper · added 2026-12-05
+- [ ] **T-27** (in progress — polish helper) Warm the rule-scoring window totals at API startup (first rule after start takes ~1.4 s extra) · backend helper · added 2026-12-05
 
 
 ### Frontend
 
-- [ ] **T-35** Window labels ("Jan–Jul", "Aug–Oct 2019") are hard-coded in the Rules page text; take them from the schema's `windows` · copy helper · added 2026-12-05
+- [ ] **T-35** (in progress — polish helper) Window labels ("Jan–Jul", "Aug–Oct 2019") are hard-coded in the Rules page text; take them from the schema's `windows` · copy helper · added 2026-12-05
 
-- [ ] **T-33** API additions the design wants — save-rule endpoint (rule book is browser-only), structured assumptions (key + value), base rate and key phrase in the ask response, list of recorded questions for replay mode, progress streaming for the working state, model-suggested rephrasings and follow-ups · frontend helper · added 2026-12-05
-- [ ] **T-34** Frontend polish — code-split the 775 kB bundle; serve `frontend/dist` from the API for a one-command run; phone layout check · frontend helper · added 2026-12-05
+- [ ] **T-33** (in progress — polish helper: base rate + replay question list only) API additions the design wants — save-rule endpoint (rule book is browser-only), structured assumptions (key + value), base rate and key phrase in the ask response, list of recorded questions for replay mode, progress streaming for the working state, model-suggested rephrasings and follow-ups · frontend helper · added 2026-12-05
+- [ ] **T-34** (in progress — polish helper) Frontend polish — code-split the 775 kB bundle; serve `frontend/dist` from the API for a one-command run; phone layout check · frontend helper · added 2026-12-05
 
 
 
@@ -44,8 +44,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Evaluation
 
-- [ ] **T-8** Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · README §4, T-16 · added 2026-12-05
-- [ ] **T-24** Model eval — run the gold set on Sonnet 5.5 (default), Opus 5.5 and Haiku 5.5; report accuracy, latency and cost per question to justify the default · you, 2026-12-05 · added 2026-12-05
+- [ ] **T-8** (in progress — eval helper) Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · README §4, T-16 · added 2026-12-05
+- [ ] **T-24** (in progress — eval helper) Model eval — run the gold set on Sonnet 5.5 (default), Opus 5.5 and Haiku 5.5; report accuracy, latency and cost per question to justify the default · you, 2026-12-05 · added 2026-12-05
 - [ ] **T-9** Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · README §4 · added 2026-12-05
 
 ### Docs
