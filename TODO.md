@@ -6,6 +6,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
+- [ ] **T-43** Number formats — should the rule book's precision/recall ("18.7", no %) and the scorecard's alerts/day ("3.0") use the shared formats ("18.7%", "3")? A small visible change · frontend simplify helper, 2026-12-05 · added 2026-12-05
+
 - [ ] **T-32** Rule verdict thresholds — "Holds up" now means holdout precision and recall ≥ 80% of discovery, lift ≥ 2, ≥ 1 alert and ≥ 1 fraud caught (`frontend/src/lib/verdict.ts`); it passes the weak "over $500" rule at 9× lift — make it stricter? · frontend helper · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
@@ -38,7 +40,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Frontend
 
-- [ ] **T-37** (in progress — frontend simplify helper; backend + evals next) `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05
+- [ ] **T-37** (in progress — frontend simplified and merged ca6ca1c; backend + evals next) `/simplify` and fresh-agent `/code-review` across the whole codebase · you, 2026-12-05 · added 2026-12-05
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
 
