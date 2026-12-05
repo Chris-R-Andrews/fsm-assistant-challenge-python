@@ -30,7 +30,7 @@ def leakage_reason(clause: str) -> str | None:
     """Why the rule leaks (label or period), or None. Unparseable clauses are left to the core."""
     try:
         tree = sqlglot.parse_one(
-            f"SELECT transactions.id FROM transactions WHERE ({normalise_clause(clause)})",
+            f"SELECT transactions.id FROM transactions WHERE (\n{normalise_clause(clause)}\n)",
             read="sqlite",
         )
     except sqlglot.errors.SqlglotError:  # TokenError (unterminated string) is not a ParseError

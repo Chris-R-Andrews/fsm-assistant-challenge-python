@@ -7,10 +7,12 @@ Checks, in order (the first failure is the rejection reason):
    ``EXCEPT`` of selects are fine). Nothing anywhere in the tree may write, alter, attach,
    pragma, vacuum, or run a transaction command.
 3. No denied functions (``load_extension`` and file-access helpers).
-4. Every table is in the schema allowlist (or a CTE defined in the same query); table-valued
-   functions such as ``pragma_table_info()`` are refused.
+4. Every table is in the schema allowlist, or names a CTE visible from where it is used (its own
+   query or an enclosing one); ``sqlite_*`` names and table-valued functions such as
+   ``pragma_table_info()`` are refused.
 5. Every column resolves against the schema (sqlglot's qualifier, with validation).
-6. A ``LIMIT`` is added to the outermost query if it has none.
+6. A ``LIMIT`` is added to the outermost query if it has none. The SQL returned is always the
+   validated tree re-rendered, never the caller's text.
 
 This is a layer, not the only one: the executor also opens the database read-only with
 ``PRAGMA query_only`` and a time cap (see ``db.py``).
@@ -20,10 +22,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 import sqlglot
 from sqlglot import exp
-from sqlglot.errors import OptimizeError, ParseError
+from sqlglot.errors import OptimizeError, ParseError, SqlglotError
 from sqlglot.optimizer.qualify import qualify
 
 from .schema import Schema
@@ -34,7 +37,18 @@ logging.getLogger("sqlglot").setLevel(logging.ERROR)
 DIALECT = "sqlite"
 
 DENIED_FUNCTIONS = frozenset(
-    {"load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "zipfile", "sqlar"}
+    {
+        "load_extension",
+        "readfile",
+        "writefile",
+        "edit",
+        "fts3_tokenizer",
+        "zipfile",
+        "sqlar",
+        # Blob builders: SELECT zeroblob(1e9) is one row but gigabytes once hex-encoded for JSON.
+        "zeroblob",
+        "randomblob",
+    }
 )
 
 
@@ -81,6 +95,7 @@ class GuardError(Exception):
 @dataclass
 class GuardResult:
     sql: str  # the SQL to execute (with LIMIT added if it had none)
+    tree: exp.Expression  # the validated parse, before any LIMIT was added
     tables: list[str] = field(default_factory=list)
     limit_added: bool = False
 
@@ -91,9 +106,12 @@ def _parse_one(sql: str) -> exp.Expression:
         raise GuardError("Empty SQL.")
     try:
         statements = [s for s in sqlglot.parse(text, read=DIALECT) if s is not None]
-    except ParseError as e:
-        first = e.errors[0]["description"] if e.errors else str(e)
+    except SqlglotError as e:  # ParseError, and TokenError for e.g. an unterminated string
+        errors = e.errors if isinstance(e, ParseError) else None
+        first = errors[0]["description"] if errors else str(e)
         raise GuardError(f"SQL does not parse: {first}") from e
+    except RecursionError as e:  # sqlglot recurses per nesting level: ~100 parentheses is enough
+        raise GuardError("SQL is nested too deeply to check.") from e
     if len(statements) != 1:
         raise GuardError(f"Exactly one statement is allowed; got {len(statements)}.")
     return statements[0]
@@ -115,8 +133,26 @@ def _check_functions(tree: exp.Expression) -> None:
             raise GuardError(f"Function {name}() is not allowed.")
 
 
+def arg(node: exp.Expression, name: str) -> Any:
+    """``node.args[name]``, tolerating sqlglot's ``from`` → ``from_`` style key renames."""
+    return node.args.get(f"{name}_") or node.args.get(name)
+
+
+def _visible_ctes(node: exp.Expression) -> set[str]:
+    """CTE names visible at ``node``: those of every WITH on the node's enclosing queries.
+
+    A CTE defined inside a subquery is not visible outside it, so a name is exempt from the
+    allowlist only where SQLite would resolve it to the CTE rather than to a real table.
+    """
+    names: set[str] = set()
+    while (node := node.parent) is not None:
+        with_ = arg(node, "with")
+        if isinstance(with_, exp.With):
+            names.update(cte.alias_or_name.lower() for cte in with_.expressions)
+    return names
+
+
 def _check_tables(tree: exp.Expression, schema: Schema) -> list[str]:
-    cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
     used: list[str] = []
     for table in tree.find_all(exp.Table):
         if not isinstance(table.this, exp.Identifier):
@@ -126,7 +162,9 @@ def _check_tables(tree: exp.Expression, schema: Schema) -> list[str]:
         if table.args.get("db") or table.args.get("catalog"):
             raise GuardError("Schema-qualified table names (e.g. main.x) are not allowed.")
         name = table.name.lower()
-        if name in cte_names:
+        if name.startswith("sqlite_"):
+            raise GuardError(f"Internal table '{table.name}' is not allowed.")
+        if name in _visible_ctes(table):
             continue
         if name not in schema.allowlist:
             known = ", ".join(sorted(schema.allowlist))
@@ -162,7 +200,10 @@ def check_sql(sql: str, schema: Schema, *, max_rows: int = 1000) -> GuardResult:
     tables = _check_tables(tree, schema)
     _check_columns(tree, schema)
 
-    if tree.args.get("limit") is None:
-        final_sql = tree.limit(max_rows, copy=True).sql(dialect=DIALECT)
-        return GuardResult(sql=final_sql, tables=tables, limit_added=True)
-    return GuardResult(sql=sql.strip().rstrip(";").strip(), tables=tables, limit_added=False)
+    # Always the validated tree, re-rendered: never the caller's text, which may differ from what
+    # sqlglot understood (T-39).
+    limit_added = tree.args.get("limit") is None
+    final = tree.limit(max_rows, copy=True) if limit_added else tree
+    return GuardResult(
+        sql=final.sql(dialect=DIALECT), tree=tree, tables=tables, limit_added=limit_added
+    )

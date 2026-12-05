@@ -7,12 +7,13 @@ test reads `data/data.db`'s schema read-only via `immutable=1`). Run `make test`
 | File | What |
 |---|---|
 | `conftest.py` | `fixture_db` (session-scoped hand-seeded DB), `settings` (replay mode), `ctx`; an autouse fixture makes any live Anthropic call fail the test and unsets `ANTHROPIC_API_KEY` |
-| `test_guard.py` | Accepts valid SELECTs; rejects writes, multiple statements, PRAGMA/ATTACH/VACUUM, unknown tables/columns, table-valued functions, `load_extension`, injection-shaped input; forced LIMIT |
-| `test_db.py` | Read-only enforcement (file hash unchanged), `query_only`, time cap on a runaway recursive CTE, row cap, schema prompt identical on fixture and real DB |
+| `test_guard.py` | Accepts valid SELECTs; rejects writes, multiple statements, PRAGMA/ATTACH/VACUUM, unknown tables/columns, table-valued functions, `load_extension`, injection-shaped input, `sqlite_*` tables, scope-aware CTE exemption (T-49), tokenizer errors; forced LIMIT; output is the rendered tree even with a LIMIT present |
+| `test_db.py` | Read-only enforcement (file hash unchanged), `query_only`, time cap on a runaway recursive CTE, row cap, schema prompt identical on fixture and real DB, a path with `? # %` in it |
+| `test_config.py` | `Settings` range checks and env parse errors naming the variable |
 | `test_llm.py` | Request shape (adaptive thinking, effort, structured output, cache_control, fallbacks), key stability, record→replay round trip, cost estimate, refusal |
-| `test_nl2sql.py` | Replay: happy path, repair after guard rejection, repair after SQLite error, clarification, model that keeps writing (guard holds, 3 attempts), refusal, follow-up with history, repair cap |
-| `test_rules.py` | Hand-checked precision/recall/lift on both windows for two rules, invalid/leaky/injection rules, propose happy path and label-leak repair |
-| `test_api.py` | Every endpoint through FastAPI's `TestClient` in replay mode, error codes, CORS; startup warm-up (first evaluate hits the cache, missing DB survives), ask base rates, `/api/replay/questions`, SPA serving + fallback with `/api/*` staying JSON 404 |
+| `test_nl2sql.py` | Replay: happy path, repair after guard rejection, repair after SQLite error, clarification, model that keeps writing (guard holds, 3 attempts), refusal, follow-up with history, repair cap, non-string `sql` repaired, null text fields coerced, summary `replayed` ORed in |
+| `test_rules.py` | Hand-checked precision/recall/lift on both windows for two rules, invalid/leaky/injection rules, `WHERE`/comment normalisation, clauses that try to escape the date window (T-38), one timeout budget, propose happy path, label-leak repair, non-string `where_clause` |
+| `test_api.py` | Every endpoint through FastAPI's `TestClient` in replay mode, error codes, CORS; startup warm-up (first evaluate hits the cache, missing DB survives), ask base rates, blank question/insight 422, missing DB → structured 503 on every DB route, `/api/replay/questions`, SPA serving + fallback with `/api/*` staying JSON 404 |
 | `test_api_evals.py` | `GET /api/evals/latest`: 404 without runs, newest readable run, `?mode=` filter, no items/paths in the response |
 | `test_evals_scorer.py` | Eval scorer on hand-made pairs: tolerance and rounding, ×100 scaling, column assignment, ordering, NULLs, behaviour checks |
 | `test_evals_run.py` | Eval suite on the fixture DB: gold shape, guard on every reference and attack, oracle run (100%, DB hash unchanged), `--only`, live refusals (no key, no consent), cost cap, replay without recordings, leakage probes, recommendation rule |

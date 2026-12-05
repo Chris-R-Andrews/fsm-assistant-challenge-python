@@ -79,6 +79,37 @@ def test_ask_validation(client):
     assert client.post("/api/ask", json={"question": ""}).status_code == 422
 
 
+@pytest.mark.parametrize("blank", ["   ", "\n\t "])
+def test_blank_question_or_insight_is_422(client, blank):
+    # T-42: whitespace-only text passed min_length=1; it is now stripped first.
+    assert client.post("/api/ask", json={"question": blank}).status_code == 422
+    assert client.post("/api/rules/propose", json={"insight": blank}).status_code == 422
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body"),
+    [
+        ("get", "/api/schema", None),
+        ("post", "/api/ask", {"question": "How many transactions?"}),
+        ("post", "/api/query", {"sql": "SELECT 1"}),
+        ("post", "/api/rules/evaluate", {"where_clause": "amount_usd_cents > 1"}),
+        ("post", "/api/rules/propose", {"insight": "big amounts"}),
+    ],
+)
+def test_missing_database_is_a_structured_503(settings, tmp_path, method, path, body):
+    # T-50: these used to be unstructured 500s.
+    from dataclasses import replace
+
+    c = TestClient(
+        create_app(replace(settings, db_path=tmp_path / "missing.db"), frontend_dist=tmp_path)
+    )
+    r = getattr(c, method)(path, **({"json": body} if body else {}))
+    assert r.status_code == 503
+    detail = r.json()["detail"]
+    assert detail["error"] == "database_unavailable"
+    assert "make setup" in detail["reason"] and str(tmp_path) not in detail["reason"]
+
+
 def test_query_runs_guarded_sql(client):
     r = client.post("/api/query", json={"sql": "SELECT COUNT(*) AS n FROM transactions"})
     assert r.status_code == 200
@@ -133,10 +164,14 @@ def test_startup_warms_window_totals(settings, monkeypatch):
     with TestClient(create_app(settings)) as c:  # entering the context runs the lifespan
         assert len(rules._TOTALS_CACHE) == 2
 
-        def boom(*a, **k):
-            raise AssertionError("window totals recomputed after startup")
+        real = rules._window_counts
 
-        monkeypatch.setattr(rules, "_query_window_totals", boom)
+        def counts(*a, clause=None, **k):
+            if clause is None:  # a clause-less count is a window total
+                raise AssertionError("window totals recomputed after startup")
+            return real(*a, clause=clause, **k)
+
+        monkeypatch.setattr(rules, "_window_counts", counts)
         r = c.post("/api/rules/evaluate", json={"where_clause": "amount_usd_cents > 5000"})
         assert r.status_code == 200 and len(r.json()["windows"]) == 2
 

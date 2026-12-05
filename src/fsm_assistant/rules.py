@@ -20,20 +20,20 @@ a big drop from discovery to holdout is the overfitting signal.
 
 from __future__ import annotations
 
+import re
 import time
 from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-import sqlglot
 from sqlglot import exp
 
 from . import prompts
 from .context import Context
 from .db import QueryError, QueryTimeout, execute
-from .guard import GuardError, check_sql
-from .llm import Usage
+from .guard import DIALECT, GuardError, arg, check_sql
+from .llm import Usage, as_text, as_text_list
 from .schema import DISCOVERY_WINDOW, HOLDOUT_WINDOW
 
 WINDOWS = {"discovery": DISCOVERY_WINDOW, "holdout": HOLDOUT_WINDOW}
@@ -100,34 +100,39 @@ def _ratio(num: int, den: int) -> float | None:
     return round(num / den, 6) if den else None
 
 
-def normalise_clause(clause: str) -> str:
-    text = (clause or "").strip().rstrip(";").strip()
-    if text.lower().startswith("where "):
-        text = text[6:].strip()
-    return text
+_LEADING_WHERE = re.compile(r"^\s*WHERE\b", re.IGNORECASE)
+
+
+def normalise_clause(clause: str | None) -> str:
+    """Trim the clause and drop a leading ``WHERE`` keyword and trailing semicolons."""
+    text = _LEADING_WHERE.sub("", clause or "", count=1)
+    return text.strip().rstrip(";").strip()
 
 
 def validate_rule(ctx: Context, clause: str) -> str:
-    """Return the normalised clause, or raise ``RuleError`` with the reason."""
+    """Return the clause re-rendered from its parse tree, or raise ``RuleError``.
+
+    The result is what scoring runs. It is never the caller's raw text: text such as
+    ``1=1) OR (1=1`` parses as a valid condition inside the wrapper's parentheses, but pasted
+    raw into a larger query it would close those parentheses early and escape the date window.
+    """
     text = normalise_clause(clause)
     if not text:
         raise RuleError("Rule is empty.")
-    wrapped = f"SELECT transactions.id FROM transactions WHERE ({text})"
+    # Newlines around the clause so a trailing ``--`` comment cannot swallow the ``)``.
+    wrapped = f"SELECT transactions.id FROM transactions WHERE (\n{text}\n)"
     try:
-        check_sql(wrapped, ctx.schema, max_rows=1)
+        tree = check_sql(wrapped, ctx.schema, max_rows=1).tree
     except GuardError as e:
         raise RuleError(e.reason) from e
 
-    tree = sqlglot.parse_one(wrapped, read="sqlite")
     # The wrapper must survive intact: one SELECT from transactions, nothing appended after the
     # clause (a stray ")" plus UNION/ORDER BY/LIMIT would otherwise smuggle in a new query).
     if not isinstance(tree, exp.Select):
         raise RuleError("Rule must be a single boolean condition, not a query.")
     if any(tree.args.get(k) for k in ("group", "having", "order", "limit", "offset", "joins")):
         raise RuleError("Rule must be a single boolean condition (no GROUP, ORDER, LIMIT or JOIN).")
-    from_node = tree.args.get("from_") or tree.args.get(
-        "from"
-    )  # key renamed across sqlglot versions
+    from_node = arg(tree, "from")
     from_tables = [t.name.lower() for t in from_node.find_all(exp.Table)] if from_node else []
     if from_tables != ["transactions"]:
         raise RuleError("Rule must filter the transactions table only.")
@@ -136,18 +141,29 @@ def validate_rule(ctx: Context, clause: str) -> str:
             raise RuleError(
                 "Rules cannot reference fraud_labels: the label is unavailable to a deployed rule."
             )
-    return text
+    condition = tree.args["where"].this
+    if isinstance(condition, exp.Paren):  # the wrapper's own parentheses
+        condition = condition.this
+    return condition.sql(dialect=DIALECT, comments=False)
+
+
+def _db_version(ctx: Context) -> tuple[str, int]:
+    """Cache key for values that depend only on the database file: its path and mtime."""
+    path = ctx.settings.db_path.resolve()
+    return str(path), path.stat().st_mtime_ns
 
 
 # Window totals depend only on the database file, so they are computed once per file version.
 _TOTALS_CACHE: dict[tuple[str, int, str, str], tuple[int, int, int]] = {}
 
 
-def _window_totals(ctx: Context, conn, start: str, end: str) -> tuple[int, int, int]:
-    path = ctx.settings.db_path.resolve()
-    key = (str(path), path.stat().st_mtime_ns, start, end)
+def _window_totals(
+    ctx: Context, conn, start: str, end: str, timeout_s: float | None = None
+) -> tuple[int, int, int]:
+    key = (*_db_version(ctx), start, end)
     if key not in _TOTALS_CACHE:
-        _TOTALS_CACHE[key] = _query_window_totals(conn, start, end, ctx.settings.rule_timeout_s)
+        cap = ctx.settings.rule_timeout_s if timeout_s is None else timeout_s
+        _TOTALS_CACHE[key] = _window_counts(conn, start, end, cap)
     return _TOTALS_CACHE[key]
 
 
@@ -164,8 +180,7 @@ _OVERALL_CACHE: dict[tuple[str, int], float | None] = {}
 
 def overall_base_rate(ctx: Context) -> float | None:
     """Overall labelled fraud rate (a fraction) over every row of ``fraud_labels``; cached."""
-    path = ctx.settings.db_path.resolve()
-    key = (str(path), path.stat().st_mtime_ns)
+    key = _db_version(ctx)
     if key not in _OVERALL_CACHE:
         with closing(ctx.connect()) as conn:
             qr = execute(
@@ -189,16 +204,25 @@ def base_rates(ctx: Context) -> dict[str, float | None]:
     return out
 
 
-def _query_window_totals(conn, start: str, end: str, timeout_s: float) -> tuple[int, int, int]:
+# The label join: cast the INTEGER id so SQLite uses the TEXT primary key of fraud_labels.
+_LABEL_JOIN = "LEFT JOIN fraud_labels AS f ON f.transaction_id = CAST(transactions.id AS TEXT)"
+_IN_WINDOW = "transactions.date >= ? AND transactions.date < ?"
+
+
+def _window_counts(
+    conn, start: str, end: str, timeout_s: float, clause: str | None = None
+) -> tuple[int, int, int]:
+    """``(rows, labelled rows, fraud rows)`` in the window, optionally only where ``clause``.
+
+    ``clause`` must be SQL rendered from a validated parse tree (``validate_rule``), never raw.
+    """
+    where = _IN_WINDOW if clause is None else f"{_IN_WINDOW} AND ({clause})"
     qr = execute(
         conn,
-        """
-        SELECT COUNT(*),
-               COUNT(f.transaction_id),
-               COALESCE(SUM(f.is_fraud = 1), 0)
-        FROM transactions
-        LEFT JOIN fraud_labels AS f ON f.transaction_id = CAST(transactions.id AS TEXT)
-        WHERE transactions.date >= ? AND transactions.date < ?
+        f"""
+        SELECT COUNT(*), COUNT(f.transaction_id), COALESCE(SUM(f.is_fraud = 1), 0)
+        FROM transactions {_LABEL_JOIN}
+        WHERE {where}
         """,
         (start, end),
         max_rows=1,
@@ -215,31 +239,25 @@ def _days(start: str, end: str) -> int:
 def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
     """Score a rule on the discovery and holdout windows. Raises ``RuleError``."""
     text = validate_rule(ctx, clause)
-    timeout = ctx.settings.rule_timeout_s
+    budget = ctx.settings.rule_timeout_s
     started = time.monotonic()
     windows: list[WindowScore] = []
     warnings: list[str] = []
+
+    def remaining() -> float:
+        # One budget for all three scoring queries, not a cap per query (T-51).
+        left = budget - (time.monotonic() - started)
+        if left <= 0:
+            raise QueryTimeout("budget spent")
+        return left
+
     try:
         with closing(ctx.connect()) as conn:
             for name, (start, end) in WINDOWS.items():
-                total, labelled, fraud = _window_totals(ctx, conn, start, end)
-                qr = execute(
-                    conn,
-                    f"""
-                    SELECT COUNT(*),
-                           COUNT(f.transaction_id),
-                           COALESCE(SUM(f.is_fraud = 1), 0)
-                    FROM transactions
-                    LEFT JOIN fraud_labels AS f
-                      ON f.transaction_id = CAST(transactions.id AS TEXT)
-                    WHERE transactions.date >= ? AND transactions.date < ?
-                      AND ({text})
-                    """,
-                    (start, end),
-                    max_rows=1,
-                    timeout_s=timeout,
+                total, labelled, fraud = _window_totals(ctx, conn, start, end, remaining())
+                alerts, labelled_alerts, caught = _window_counts(
+                    conn, start, end, remaining(), clause=text
                 )
-                alerts, labelled_alerts, caught = (int(v) for v in qr.rows[0])
                 precision = _ratio(caught, labelled_alerts)
                 base_rate = _ratio(fraud, labelled)
                 lift = (
@@ -272,18 +290,17 @@ def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
                        ROUND(transactions.amount_usd_cents / 100.0, 2) AS amount_usd,
                        transactions.transaction_type, transactions.merchant_id,
                        transactions.errors, f.is_fraud
-                FROM transactions
-                LEFT JOIN fraud_labels AS f ON f.transaction_id = CAST(transactions.id AS TEXT)
-                WHERE transactions.date >= ? AND transactions.date < ? AND ({text})
+                FROM transactions {_LABEL_JOIN}
+                WHERE {_IN_WINDOW} AND ({text})
                 ORDER BY transactions.date
                 LIMIT {SAMPLE_ROWS}
                 """,
                 HOLDOUT_WINDOW,
                 max_rows=SAMPLE_ROWS,
-                timeout_s=timeout,
+                timeout_s=remaining(),
             )
     except QueryTimeout as e:
-        raise RuleError(f"Rule scoring timed out: {e}") from e
+        raise RuleError(f"Rule scoring exceeded its {budget:g}s time budget.") from e
     except QueryError as e:
         raise RuleError(f"SQLite error: {e}") from e
 
@@ -356,14 +373,21 @@ def propose_rule(
             res.attempts.append({"where_clause": "", "error": "Model output is not valid JSON."})
             failures.append(("(no rule)", "Your output was not the required JSON object."))
             continue
-        res.rationale = data.get("rationale", "")
-        res.assumptions = list(data.get("assumptions") or [])
+        res.rationale = as_text(data.get("rationale"))
+        res.assumptions = as_text_list(data.get("assumptions"))
         if data.get("needs_clarification"):
             res.clarifying_question = (
-                data.get("clarifying_question") or "Clarification needed: ambiguous insight."
+                as_text(data.get("clarifying_question"))
+                or "Clarification needed: ambiguous insight."
             )
             return done("needs_clarification")
-        clause = normalise_clause(data.get("where_clause", ""))
+        raw = data.get("where_clause")
+        if raw is not None and not isinstance(raw, str):
+            error = "Model output field where_clause is not a string."
+            res.attempts.append({"where_clause": as_text(raw), "error": error})
+            failures.append((as_text(raw), "where_clause must be a string holding the condition."))
+            continue
+        clause = normalise_clause(raw)
         attempt: dict[str, Any] = {"where_clause": clause, "error": None}
         res.attempts.append(attempt)
         try:

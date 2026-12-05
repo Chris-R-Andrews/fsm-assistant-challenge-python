@@ -14,15 +14,15 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings
 from ..context import Context
-from ..db import QueryError, QueryTimeout, execute
+from ..db import DatabaseMissing, QueryError, QueryTimeout, execute
 from ..guard import GuardError, check_sql
 from ..llm import MODELS, LLMError, NoRecording
 from ..nl2sql import ContextTurn, ask, recorded_questions
@@ -39,6 +39,11 @@ FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
 def _error(status: int, error: str, reason: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"error": error, "reason": reason})
+
+
+def _error_response(status: int, error: str, reason: str) -> JSONResponse:
+    """The same body as ``_error``, for exception handlers."""
+    return JSONResponse(status_code=status, content={"detail": {"error": error, "reason": reason}})
 
 
 def create_app(
@@ -69,6 +74,21 @@ def create_app(
     )
     app.state.ctx = ctx
 
+    @app.exception_handler(DatabaseMissing)
+    def database_missing(_: Request, e: DatabaseMissing) -> JSONResponse:
+        # Any route that needs the database (schema, ask, query, rules) ends here when it is
+        # missing; the reason leaves out the path (logged instead).
+        log.error("%s", e)
+        reason = "The database is not available. Run `make setup` to build it."
+        return _error_response(503, "database_unavailable", reason)
+
+    @app.exception_handler(LLMError)
+    def llm_failure(_: Request, e: LLMError) -> JSONResponse:
+        # The model could not be reached at all (model-level outcomes are 200s with a status).
+        if isinstance(e, NoRecording):
+            return _error_response(404, "no_recording", str(e))
+        return _error_response(503, "llm_unavailable", str(e))
+
     def pick_model(requested: str | None) -> str:
         model = requested or settings.model
         if requested and (requested not in MODELS or not MODELS[requested].selectable):
@@ -77,11 +97,6 @@ def create_app(
                 400, "unknown_model", f"Unknown model {requested!r}. Available: {choices}."
             )
         return model
-
-    def llm_failure(e: LLMError) -> HTTPException:
-        if isinstance(e, NoRecording):
-            return _error(404, "no_recording", str(e))
-        return _error(503, "llm_unavailable", str(e))
 
     @app.get("/api/health", response_model=m.HealthOut)
     def health() -> dict[str, Any]:
@@ -130,17 +145,13 @@ def create_app(
 
     @app.post("/api/ask", response_model=m.AskOut)
     def ask_endpoint(body: m.AskIn) -> dict[str, Any]:
-        model = pick_model(body.model)
-        try:
-            res = ask(
-                ctx,
-                body.question,
-                model=model,
-                history=[ContextTurn(question=h.question, sql=h.sql) for h in body.history],
-                summarize=body.summarize,
-            )
-        except LLMError as e:
-            raise llm_failure(e) from e
+        res = ask(
+            ctx,
+            body.question,
+            model=pick_model(body.model),
+            history=[ContextTurn(question=h.question, sql=h.sql) for h in body.history],
+            summarize=body.summarize,
+        )
         return asdict(res)
 
     @app.post("/api/query", response_model=m.QueryOut)
@@ -182,11 +193,7 @@ def create_app(
     @app.post("/api/rules/propose", response_model=m.ProposeOut)
     def propose_endpoint(body: m.ProposeIn) -> dict[str, Any]:
         model = pick_model(body.model)
-        try:
-            res = propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql)
-        except LLMError as e:
-            raise llm_failure(e) from e
-        return asdict(res)
+        return asdict(propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql))
 
     app.include_router(evals_router())  # before the SPA catch-all
 

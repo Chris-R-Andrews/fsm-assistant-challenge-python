@@ -22,7 +22,7 @@ import hashlib
 import json
 import logging
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -131,6 +131,26 @@ class LLMResult:
     @property
     def refused(self) -> bool:
         return self.stop_reason == "refusal"
+
+
+def as_text(value: Any) -> str:
+    """A free-text field of model output as a string: null is ``""``, other values ``str()``.
+
+    Structured output should make these strings already; a stray number or null must not become
+    an ``AttributeError`` (a 500) downstream.
+    """
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else str(value)
+
+
+def as_text_list(value: Any) -> list[str]:
+    """A list-of-strings field of model output; a lone string becomes a one-item list."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [as_text(v) for v in value]
+    return [as_text(value)]
 
 
 # A backend takes the request body and returns the normalised response dict:
@@ -269,9 +289,11 @@ class LLMClient:
         if self.mode == "replay":
             assert self.fixtures_dir is not None
             path = self.fixtures_dir / f"{key}.json"
-            if not path.exists():
-                raise NoRecording(key, path)
-            raw = json.loads(path.read_text("utf-8"))["response"]
+            try:
+                text = path.read_text("utf-8")
+            except FileNotFoundError:
+                raise NoRecording(key, path) from None
+            raw = json.loads(text)["response"]
             replayed = True
         else:
             assert self.backend is not None
@@ -370,7 +392,3 @@ class ScriptedBackend:
     @property
     def remaining(self) -> int:
         return len(self._responses)
-
-
-def usage_dict(u: Usage) -> dict[str, Any]:
-    return asdict(u)

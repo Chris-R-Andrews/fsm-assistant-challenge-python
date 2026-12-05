@@ -6,11 +6,11 @@ the future eval suite all call this package; nothing here imports from `api/`.
 
 | File | What |
 |---|---|
-| `config.py` | `Settings` (frozen dataclass). `Settings.from_env()` reads `FSM_*` env vars and the git-ignored `.env`; tests build `Settings(...)` directly |
-| `db.py` | `connect_ro()` (`file:…?mode=ro` URI + `PRAGMA query_only=ON`), `execute()` with a wall-clock cap (`set_progress_handler`) and a row cap (`fetchmany(max+1)` → `truncated`) |
+| `config.py` | `Settings` (frozen dataclass). `Settings.from_env()` reads `FSM_*` env vars and the git-ignored `.env`; tests build `Settings(...)` directly. `__post_init__` range-checks: `max_repairs` ≥ 0, `max_rows` ≥ 1, both timeouts > 0; a non-numeric env value names its variable |
+| `db.py` | `connect_ro()` (`file:…?mode=ro` URI with the path percent-encoded + `PRAGMA query_only=ON`; a missing file raises `DatabaseMissing`, a `FileNotFoundError`), `execute()` with a wall-clock cap (`set_progress_handler`) and a row cap (`fetchmany(max+1)` → `truncated`) |
 | `schema.py` | Introspects the DB into `Schema` (tables, columns, CHECK-constraint value domains, allowlist) and renders the prompt text; holds `TABLE_NOTES` / `COLUMN_NOTES` and the time-split windows |
-| `guard.py` | `check_sql()` — sqlglot (SQLite): one statement, SELECT/set-op only, no write/PRAGMA/ATTACH/Command nodes anywhere, denied functions, table allowlist (+ CTE names), column resolution via `qualify(validate_qualify_columns=True)`, forced `LIMIT` |
-| `llm.py` | `LLMClient` (modes `live` / `replay` / `record`), `AnthropicBackend`, `ScriptedBackend` (fixture authoring), `request_key()`, price table `MODELS`, `estimate_cost()`, `Usage` |
+| `guard.py` | `check_sql()` — sqlglot (SQLite): one statement (any `SqlglotError` is a `GuardError`), SELECT/set-op only, no write/PRAGMA/ATTACH/Command nodes anywhere, denied functions, table allowlist (+ CTE names visible in the reference's own or an enclosing query; `sqlite_*` always refused), column resolution via `qualify(validate_qualify_columns=True)`, forced `LIMIT`. Returns the validated tree re-rendered, never the input text, plus the tree itself (`GuardResult.tree`, pre-LIMIT). `arg(node, name)` reads an AST key across sqlglot's `from`→`from_` renames |
+| `llm.py` | `LLMClient` (modes `live` / `replay` / `record`), `AnthropicBackend`, `ScriptedBackend` (fixture authoring), `request_key()`, price table `MODELS`, `estimate_cost()`, `Usage`, `as_text()` / `as_text_list()` (coerce model-output text fields) |
 | `prompts.py` | All prompt text and JSON output schemas (SQL, summary, rule) |
 | `context.py` | `Context`: settings + LLM client + cached schema; `connect()` opens a fresh read-only connection |
 | `nl2sql.py` | `recorded_questions(dir)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → guard → execute → ≤2 repairs → optional summary; returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
@@ -25,19 +25,28 @@ the future eval suite all call this package; nothing here imports from `api/`.
    `fallbacks: "default"` + beta `server-side-fallback-2026-07-01`. `stop_reason == "refusal"`
    becomes `status="refused"` with the category.
 3. The SQL goes through `guard.check_sql`, then `db.execute` on a fresh read-only connection.
-4. A guard rejection, SQLite error, timeout or non-JSON output is fed back for a repair; after
+4. A guard rejection, SQLite error, timeout, non-JSON output or a non-string `sql` field is fed
+   back for a repair (other text fields are coerced with `as_text`); after
    `1 + max_repairs` attempts the result is `status="failed"` with every attempt listed.
 5. On success a second, low-effort call summarises the first 30 rows. If it fails (or has no
-   recording in replay mode) the answer stands with `summary=None`.
+   recording in replay mode) the answer stands with `summary=None`. Its usage and `replayed` flag
+   are added to the result's.
 
 ## Rule scoring
 
-`evaluate_rule` wraps the clause as `SELECT transactions.id FROM transactions WHERE (<clause>)`,
-runs it through the guard, then checks the wrapper survived (still a single SELECT from
-`transactions`, no ORDER/LIMIT/JOIN smuggled in) and that `fraud_labels` is not referenced (label
-leakage — a deployed rule can't see labels). Scores per window use a `LEFT JOIN fraud_labels` so
+`evaluate_rule` wraps the clause as `SELECT transactions.id FROM transactions WHERE (\n<clause>\n)`
+(newlines so a trailing `--` comment cannot eat the `)`), runs it through the guard, then checks
+the wrapper survived (still a single SELECT from `transactions`, no ORDER/LIMIT/JOIN smuggled in)
+and that `fraud_labels` is not referenced (label leakage — a deployed rule can't see labels).
+**Scoring runs the condition re-rendered from the parse tree** (`validate_rule`'s return value,
+comments dropped), never the raw text; `RuleEvaluation.where_clause` is that rendered form.
+`normalise_clause` drops a leading `WHERE` (any case, any whitespace after it) and trailing `;`.
+`rule_timeout_s` is **one budget** for the three scoring queries of an evaluation (both windows +
+the sample), not a cap per query; the window totals use the remaining budget on a cache miss, and
+the startup warm-up gives them the full `rule_timeout_s`. Scores per window use a `LEFT JOIN fraud_labels` so
 unlabelled alerts are **counted but excluded** from precision; recall and base rate use labelled
-rows only. Window totals are cached per DB file version (`_TOTALS_CACHE`); the API warms them at startup
+rows only. All window counts (totals and a rule's alerts) come from one query, `_window_counts`, with the
+label join in `_LABEL_JOIN`. Window totals are cached per DB file version (`_db_version`, `_TOTALS_CACHE`); the API warms them at startup
 (`warm_window_totals`, T-27), otherwise the first rule pays ~1.4 s. `base_rates(ctx)` gives the overall
 labelled fraud rate (`_OVERALL_CACHE`, over all of `fraud_labels`) plus the two window rates, all
 fractions; `ask()` puts them on `AskResult` (`base_rate`, `discovery_base_rate`, `holdout_base_rate`)
@@ -65,7 +74,7 @@ Changing the prompt changes replay keys: run `make fixtures`.
   blocks back unchanged (preserved thinking); a fresh request with the failed SQL in the user
   message avoids that and keeps the cached prefix.
 - **sqlglot renames AST keys across versions** — `Select.args["from"]` is `"from_"` in 30.x.
-  Use `args.get("from_") or args.get("from")` (see `rules.validate_rule`).
+  Use `guard.arg(node, "from")`.
 - **The fraud_labels join.** `f.transaction_id = t.id` (TEXT vs INTEGER) works and SQLite plans
   it well for an inner join; for a `LEFT JOIN` driven from transactions use
   `f.transaction_id = CAST(t.id AS TEXT)` so the PK index on `transaction_id` is used.
@@ -87,4 +96,26 @@ Changing the prompt changes replay keys: run `make fixtures`.
 
 ## Post-mortems
 
-None yet.
+- **Rule clause escaped the date window (T-38).** `validate_rule` checked the clause inside
+  `WHERE (<clause>)`, where `1=1) OR (1=1` is a valid condition, but scoring pasted the raw text
+  into `… AND (<clause>)`, where the same text closes the parentheses early: the date filter then
+  bound only one `OR` branch and every row was flagged, so discovery and holdout came out
+  inflated and identical. Text that is safe in one wrapper is not safe in another; anything
+  validated by parsing must be used as the parsed tree (rendered), never re-pasted as text.
+  The guard had the same shape (T-39): with a LIMIT present it returned the input text, not the
+  tree it had checked.
+- **CTE names were exempt in every scope (T-49).** The allowlist skipped any table whose name
+  matched *any* CTE in the query, so `(WITH sqlite_master AS (…) …) x, sqlite_master` let the
+  outer, real `sqlite_master` through. A CTE name is exempt only where it is visible: on a WITH
+  of the reference's own query or an enclosing one (`guard._visible_ctes`).
+- **`.strip()` on model output (T-41).** Structured output makes the fields strings in practice,
+  but a number or null in `sql` / `where_clause` raised `AttributeError`, an HTTP 500. Model output
+  is untrusted input: coerce or validate each field (`llm.as_text`) before using it.
+- **`TokenError` slipped past the guard (T-50).** `_parse_one` caught `ParseError` only; an
+  unterminated string raises sqlglot's `TokenError` (a sibling class), which escaped the repair
+  loop. Catch the base `SqlglotError`.
+- **Deep nesting and blob builders (2026-12-05, fresh review).** sqlglot parses recursively, so
+  ~100 nested parentheses (200 characters, far under the request limits) raised `RecursionError`
+  past the `SqlglotError` catch: a 500 that also escaped the repair loop. `_parse_one` turns it
+  into a `GuardError`. And the row cap does not cap value size: `SELECT zeroblob(1e9)` is one
+  row but ~2 GB once `_jsonable` hex-encodes it, so `zeroblob` / `randomblob` are denied.

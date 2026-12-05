@@ -42,7 +42,15 @@ REJECT = {
     "SELECT 1; DROP TABLE cards": "Exactly one statement",
     "SELECT * FROM cards; SELECT * FROM users": "Exactly one statement",
     "": "Empty SQL",
-    "SELECT * FROM sqlite_master": "Unknown table 'sqlite_master'",
+    "SELECT * FROM sqlite_master": "Internal table 'sqlite_master'",
+    "SELECT * FROM sqlite_schema": "Internal table",
+    # T-49: a CTE in a subquery must not exempt the same name outside that subquery.
+    "SELECT * FROM (WITH sqlite_master AS (SELECT 1) SELECT * FROM sqlite_master) x, "
+    "sqlite_master": "Internal table",
+    "SELECT * FROM (WITH secrets AS (SELECT 1 AS a) SELECT a FROM secrets) x, secrets": (
+        "Unknown table 'secrets'"
+    ),
+    "SELECT 'abc": "does not parse",  # T-50: a TokenError, not only ParseError
     "SELECT * FROM secrets": "Unknown table 'secrets'",
     "SELECT * FROM main.cards": "Schema-qualified",
     "SELECT * FROM pragma_table_info('cards')": "Table-valued functions",
@@ -90,3 +98,29 @@ def test_cte_names_are_not_treated_as_unknown_tables(ctx):
         "WITH big AS (SELECT * FROM transactions) SELECT COUNT(*) FROM big", ctx.schema
     )
     assert result.tables == ["transactions"]
+
+
+def test_existing_limit_returns_the_rendered_tree_not_the_input(ctx):
+    # T-39: with a LIMIT already present the guard used to return the caller's text verbatim.
+    result = check_sql("select id from transactions /* note */ limit 3 ;", ctx.schema)
+    assert result.sql == "SELECT id FROM transactions /* note */ LIMIT 3"
+
+
+def test_cte_visible_from_enclosing_scope(ctx):
+    # A CTE is usable inside a nested subquery and inside a later CTE of the same WITH.
+    sql = (
+        "WITH a AS (SELECT id FROM transactions), b AS (SELECT id FROM a) "
+        "SELECT * FROM (SELECT id FROM b) s WHERE id IN (SELECT id FROM a)"
+    )
+    assert check_sql(sql, ctx.schema).tables == ["transactions"]
+
+
+def test_deep_nesting_is_a_guard_error_not_a_crash(ctx):
+    with pytest.raises(GuardError, match="nested too deeply"):
+        check_sql("SELECT " + "(" * 300 + "1" + ")" * 300, ctx.schema)
+
+
+def test_blob_builders_are_refused(ctx):
+    for fn in ("zeroblob(1000000000)", "randomblob(1000000000)"):
+        with pytest.raises(GuardError, match="not allowed"):
+            check_sql(f"SELECT {fn}", ctx.schema)
