@@ -101,4 +101,9 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
 
 ## Post-mortems
 
-None yet.
+- **2026-12-05 — small fraud rates rounded to look equal.** The hero bar list printed rates with
+  one decimal, so 0.33% (Discover) and 0.19% (Visa) showed as "0.3%" and "0.2%", and three of four
+  brands read "0.2%". Fraud rates in this data sit around 0.17%, so one decimal hides the signal.
+  Fix: `pctDigits` in `lib/format.ts` (two decimals below 1%), used by `fmtPct` and the bar labels;
+  covered by `lib.test.ts`. Format every percentage through `fmtPct` / `fmtPoints`, never
+  `toFixed` inline.
