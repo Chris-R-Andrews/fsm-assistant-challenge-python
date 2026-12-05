@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import sqlite3
 import time
+import urllib.parse
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -21,6 +22,10 @@ _PROGRESS_STEPS = 10_000
 
 class QueryTimeout(Exception):
     """The query ran past its wall-clock cap and was interrupted."""
+
+
+class DatabaseMissing(FileNotFoundError):
+    """The database file does not exist (``make setup`` builds it)."""
 
 
 class QueryError(Exception):
@@ -37,11 +42,13 @@ class QueryResult:
 
 
 def connect_ro(db_path: str | Path) -> sqlite3.Connection:
-    """Open ``db_path`` read-only. Raises ``FileNotFoundError`` if it does not exist."""
+    """Open ``db_path`` read-only. Raises ``DatabaseMissing`` if it does not exist."""
     path = Path(db_path).resolve()
     if not path.exists():
-        raise FileNotFoundError(f"database not found: {path} (run `make setup`)")
-    conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, check_same_thread=False)
+        raise DatabaseMissing(f"database not found: {path} (run `make setup`)")
+    # Percent-encode the path: a '?', '#' or '%' in it would otherwise end or corrupt the URI.
+    uri = f"file:{urllib.parse.quote(str(path))}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
     conn.execute("PRAGMA query_only = ON")
     return conn
 

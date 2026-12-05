@@ -14,15 +14,15 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
 from ..config import Settings
 from ..context import Context
-from ..db import QueryError, QueryTimeout, execute
+from ..db import DatabaseMissing, QueryError, QueryTimeout, execute
 from ..guard import GuardError, check_sql
 from ..llm import MODELS, LLMError, NoRecording
 from ..nl2sql import ContextTurn, ask, recorded_questions
@@ -68,6 +68,16 @@ def create_app(
         allow_headers=["*"],
     )
     app.state.ctx = ctx
+
+    @app.exception_handler(DatabaseMissing)
+    def database_missing(_: Request, e: DatabaseMissing) -> JSONResponse:
+        # Any route that needs the database (schema, ask, query, rules) ends here when it is
+        # missing; the reason leaves out the path (logged instead).
+        log.error("%s", e)
+        reason = "The database is not available. Run `make setup` to build it."
+        return JSONResponse(
+            status_code=503, content={"detail": {"error": "database_unavailable", "reason": reason}}
+        )
 
     def pick_model(requested: str | None) -> str:
         model = requested or settings.model

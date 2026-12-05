@@ -24,7 +24,13 @@ from __future__ import annotations
 
 import pytest
 
-from fsm_assistant.rules import RuleError, evaluate_rule, propose_rule, validate_rule
+from fsm_assistant.rules import (
+    RuleError,
+    evaluate_rule,
+    normalise_clause,
+    propose_rule,
+    validate_rule,
+)
 from tests.fixtures.llm_scenarios import DARK_WEB_ONLINE, PROPOSE_SCENARIOS
 
 PROPOSALS = {s.name: s for s in PROPOSE_SCENARIOS}
@@ -82,6 +88,69 @@ def test_where_prefix_and_semicolon_are_tolerated(ctx):
 
 
 @pytest.mark.parametrize(
+    "clause",
+    [
+        "WHERE\namount_usd_cents > 5",  # T-40: any whitespace after WHERE
+        "where\tamount_usd_cents > 5",
+        "  Where amount_usd_cents > 5 ;",
+        "amount_usd_cents > 5 -- a trailing comment",
+        "WHERE amount_usd_cents > 5 /* note */",
+    ],
+)
+def test_where_prefix_and_comments_are_normalised(ctx, clause):
+    assert validate_rule(ctx, clause) == "amount_usd_cents > 5"
+
+
+def test_where_inside_an_identifier_is_kept(ctx):
+    # "WHERE" is stripped only as a whole word.
+    assert normalise_clause("whereabouts = 1") == "whereabouts = 1"
+
+
+@pytest.mark.parametrize("clause", ["1=1) OR (1=1", "1) OR (1"])
+def test_clause_cannot_escape_the_date_window(ctx, clause):
+    # T-38: the raw text used to be pasted into "... AND (<clause>)", closing the parentheses
+    # early so the date filter applied to one branch only: every row of the table was flagged.
+    ev = evaluate_rule(ctx, clause)
+    d, h = _w(ev, "discovery"), _w(ev, "holdout")
+    assert (d.alerts, h.alerts) == (d.transactions, h.transactions) == (16, 10)
+    assert ev.where_clause in ("(1 = 1) OR (1 = 1)", "(1) OR (1)")
+
+
+def test_scoring_timeout_is_one_budget(ctx, monkeypatch):
+    # T-51: the three scoring queries share rule_timeout_s rather than getting it each.
+    from dataclasses import replace
+
+    from fsm_assistant import rules
+
+    caps: list[float] = []
+    real = rules.execute
+
+    def spy(conn, sql, params=(), *, max_rows, timeout_s):
+        caps.append(timeout_s)
+        return real(conn, sql, params, max_rows=max_rows, timeout_s=timeout_s)
+
+    rules.warm_window_totals(ctx)  # cached totals: only the three scoring queries remain
+    monkeypatch.setattr(rules, "execute", spy)
+    ctx.settings = replace(ctx.settings, rule_timeout_s=5.0)
+    evaluate_rule(ctx, "amount_usd_cents > 50000")
+    assert len(caps) == 3 and all(c <= 5.0 for c in caps)
+    assert caps == sorted(caps, reverse=True)
+
+
+def test_scoring_reports_a_spent_budget(ctx, monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from fsm_assistant import rules
+
+    clock = iter([0.0] + [100.0] * 20)  # the budget is spent before the first query
+    monkeypatch.setattr(rules, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+    ctx.settings = replace(ctx.settings, rule_timeout_s=5.0)
+    with pytest.raises(RuleError, match="5s time budget"):
+        evaluate_rule(ctx, "amount_usd_cents > 50000")
+
+
+@pytest.mark.parametrize(
     ("clause", "reason"),
     [
         ("", "empty"),
@@ -89,8 +158,9 @@ def test_where_prefix_and_semicolon_are_tolerated(ctx):
         ("id IN (SELECT transaction_id FROM fraud_labels WHERE is_fraud = 1)", "fraud_labels"),
         ("1=1) UNION SELECT id FROM cards WHERE (1=1", "single boolean condition"),
         ("1=1) ORDER BY (1", "single boolean condition"),
-        ("1=1); DELETE FROM transactions; --", "Exactly one statement"),
-        ("card_id IN (SELECT id FROM sqlite_master)", "Unknown table"),
+        # The trailing "--" can no longer comment out the wrapper's ")", so this fails to parse.
+        ("1=1); DELETE FROM transactions; --", "does not parse"),
+        ("card_id IN (SELECT id FROM sqlite_master)", "Internal table"),
     ],
 )
 def test_invalid_rules_are_rejected(ctx, clause, reason):
@@ -118,3 +188,21 @@ def test_propose_repairs_a_label_leak(ctx):
     assert prop.where_clause == "amount_usd_cents > 50000"
     assert _w(prop.evaluation, "discovery").fraud_caught == 4
     assert prop.usage.calls == 2
+
+
+def test_propose_non_string_where_clause_is_an_output_failure(ctx):
+    # T-41: a non-string where_clause used to raise AttributeError (an HTTP 500).
+    from fsm_assistant.llm import LLMClient, ScriptedBackend
+
+    good = {
+        "where_clause": "amount_usd_cents > 50000",
+        "rationale": None,
+        "assumptions": None,
+        "needs_clarification": False,
+        "clarifying_question": "",
+    }
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([{**good, "where_clause": 7}, good]))
+    prop = propose_rule(ctx, "large amounts")
+    assert prop.status == "ok"
+    assert "not a string" in prop.attempts[0]["error"]
+    assert prop.rationale == "" and prop.assumptions == []

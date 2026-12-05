@@ -26,6 +26,15 @@ def _load_dotenv() -> None:
     load_dotenv(REPO_ROOT / ".env", override=False)
 
 
+def _env_number(name: str, default: str, kind: type[int] | type[float]) -> int | float:
+    raw = os.environ.get(name, default)
+    try:
+        return kind(raw)
+    except ValueError:
+        what = "an integer" if kind is int else "a number"
+        raise ValueError(f"{name} must be {what}, got {raw!r}") from None
+
+
 def _resolve(path: str | os.PathLike[str]) -> Path:
     p = Path(path)
     return p if p.is_absolute() else (REPO_ROOT / p)
@@ -49,6 +58,16 @@ class Settings:
             raise ValueError(f"FSM_LLM_MODE must be one of {LLM_MODES}, got {self.llm_mode!r}")
         if self.effort not in EFFORT_LEVELS:
             raise ValueError(f"FSM_EFFORT must be one of {EFFORT_LEVELS}, got {self.effort!r}")
+        if self.max_repairs < 0:
+            raise ValueError(f"FSM_MAX_REPAIRS must be >= 0, got {self.max_repairs}")
+        if self.max_rows < 1:
+            raise ValueError(f"FSM_MAX_ROWS must be >= 1, got {self.max_rows}")
+        for var, value in (
+            ("FSM_QUERY_TIMEOUT_S", self.query_timeout_s),
+            ("FSM_RULE_TIMEOUT_S", self.rule_timeout_s),
+        ):
+            if not value > 0:  # also rejects NaN
+                raise ValueError(f"{var} must be > 0, got {value}")
 
     @classmethod
     def from_env(cls, **overrides: object) -> Settings:
@@ -60,9 +79,9 @@ class Settings:
             llm_mode=env.get("FSM_LLM_MODE", "live") or "live",
             llm_fixtures_dir=_resolve(env.get("FSM_LLM_FIXTURES", "tests/fixtures/llm")),
             effort=env.get("FSM_EFFORT", "medium") or "medium",
-            max_rows=int(env.get("FSM_MAX_ROWS", "1000")),
-            query_timeout_s=float(env.get("FSM_QUERY_TIMEOUT_S", "10")),
-            rule_timeout_s=float(env.get("FSM_RULE_TIMEOUT_S", "60")),
-            max_repairs=int(env.get("FSM_MAX_REPAIRS", "2")),
+            max_rows=_env_number("FSM_MAX_ROWS", "1000", int),
+            query_timeout_s=_env_number("FSM_QUERY_TIMEOUT_S", "10", float),
+            rule_timeout_s=_env_number("FSM_RULE_TIMEOUT_S", "60", float),
+            max_repairs=_env_number("FSM_MAX_REPAIRS", "2", int),
         )
         return replace(s, **overrides) if overrides else s  # type: ignore[arg-type]

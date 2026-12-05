@@ -107,3 +107,48 @@ def test_unknown_question_in_replay_mode_raises_no_recording(ctx):
 
     with pytest.raises(NoRecording):
         ask(ctx, "a question nobody recorded")
+
+
+GOOD_SQL = {
+    "sql": "SELECT COUNT(*) AS n FROM transactions",
+    "explanation": "Counts rows.",
+    "assumptions": [],
+    "needs_clarification": False,
+    "clarifying_question": "",
+}
+
+
+def test_non_string_sql_is_an_output_failure_then_repaired(ctx):
+    # T-41: a number (or other non-string) in "sql" used to raise AttributeError -> HTTP 500.
+    bad = {**GOOD_SQL, "sql": 42, "explanation": None, "assumptions": "one assumption"}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([bad, GOOD_SQL]))
+    res = ask(ctx, "how many?", summarize=False)
+    assert res.status == "ok"
+    assert res.attempts[0].stage == "output" and "not a string" in res.attempts[0].error
+    assert res.rows == [[26]]
+
+
+def test_null_text_fields_are_coerced(ctx):
+    out = {**GOOD_SQL, "explanation": None, "assumptions": None}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([out]))
+    res = ask(ctx, "how many?", summarize=False)
+    assert res.status == "ok" and res.explanation == "" and res.assumptions == []
+
+
+def test_summary_replayed_flag_is_ored_in(ctx):
+    # T-51: a replayed summary call marks the whole answer as replayed.
+    from dataclasses import replace
+
+    from fsm_assistant import prompts
+
+    inner = LLMClient(mode="live", backend=ScriptedBackend([GOOD_SQL, {"summary": "26 rows."}]))
+
+    class SummaryReplayed:
+        def call(self, **kw):
+            out = inner.call(**kw)
+            return replace(out, replayed=kw["schema"] is prompts.SUMMARY_OUTPUT_SCHEMA)
+
+    ctx.llm = SummaryReplayed()
+    res = ask(ctx, "how many?")
+    assert res.summary == "26 rows."
+    assert res.replayed

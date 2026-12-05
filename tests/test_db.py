@@ -45,6 +45,17 @@ def test_query_only_pragma_is_on(fixture_db):
         assert conn.execute("PRAGMA query_only").fetchone()[0] == 1
 
 
+def test_path_with_uri_special_characters(fixture_db, tmp_path):
+    # T-51: the path is percent-encoded into the URI; "?" or "#" would otherwise cut it short.
+    import shutil
+
+    odd = tmp_path / "a ?b#c%d"
+    odd.mkdir()
+    shutil.copy(fixture_db, odd / "x.db")
+    with closing(connect_ro(odd / "x.db")) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM transactions").fetchone()[0] == 26
+
+
 def test_missing_database_is_a_clear_error(tmp_path):
     with pytest.raises(FileNotFoundError, match="make setup"):
         connect_ro(tmp_path / "nope.db")

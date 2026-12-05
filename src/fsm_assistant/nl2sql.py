@@ -23,7 +23,7 @@ from . import prompts
 from .context import Context
 from .db import QueryError, QueryTimeout, execute
 from .guard import GuardError, check_sql
-from .llm import LLMError, LLMResult, Usage
+from .llm import LLMError, LLMResult, Usage, as_text, as_text_list
 from .rules import base_rates
 
 SUMMARY_ROWS = 30  # rows of the result shown to the summariser
@@ -184,15 +184,27 @@ def ask(
             failures.append(("(no SQL)", "Your output was not the required JSON object."))
             continue
 
-        res.explanation = data.get("explanation", "")
-        res.assumptions = list(data.get("assumptions") or [])
+        res.explanation = as_text(data.get("explanation"))
+        res.assumptions = as_text_list(data.get("assumptions"))
         if data.get("needs_clarification"):
             res.clarifying_question = (
-                data.get("clarifying_question") or "Clarification needed: ambiguous question."
+                as_text(data.get("clarifying_question"))
+                or "Clarification needed: ambiguous question."
             )
             return done("needs_clarification")
 
-        sql = (data.get("sql") or "").strip()
+        raw = data.get("sql")
+        if raw is not None and not isinstance(raw, str):
+            res.attempts.append(
+                Attempt(
+                    sql=as_text(raw),
+                    error="Model output field sql is not a string.",
+                    stage="output",
+                )
+            )
+            failures.append((as_text(raw), "sql must be a string holding one SELECT statement."))
+            continue
+        sql = as_text(raw).strip()
         attempt = Attempt(sql=sql)
         res.attempts.append(attempt)
         try:
@@ -228,8 +240,9 @@ def ask(
             try:
                 summary = _summarise(ctx, model, question, res)
                 res.usage = res.usage + summary.usage
+                res.replayed = res.replayed or summary.replayed
                 if summary.data and not summary.refused:
-                    res.summary = summary.data.get("summary")
+                    res.summary = as_text(summary.data.get("summary")) or None
             except LLMError:
                 res.summary = None  # the answer stands without a summary
         try:

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 Status = Literal["ok", "needs_clarification", "failed", "refused"]
 
@@ -40,13 +40,18 @@ class ModelsOut(BaseModel):
     models: list[ModelOut]
 
 
+# Free text: surrounding whitespace removed, then required non-empty (a blank question is a 422).
+Question = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
+Insight = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
 class ContextTurnIn(BaseModel):
     question: str
     sql: str | None = None
 
 
 class AskIn(BaseModel):
-    question: str = Field(min_length=1, max_length=2000)
+    question: Question
     model: str | None = None
     history: list[ContextTurnIn] = Field(default_factory=list, max_length=20)
     summarize: bool = True
@@ -131,7 +136,7 @@ class RuleEvaluationOut(BaseModel):
 
 
 class ProposeIn(BaseModel):
-    insight: str = Field(min_length=1, max_length=4000)
+    insight: Insight
     model: str | None = None
     context_sql: str | None = Field(default=None, max_length=20000)
 

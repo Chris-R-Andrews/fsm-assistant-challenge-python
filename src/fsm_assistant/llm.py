@@ -133,6 +133,26 @@ class LLMResult:
         return self.stop_reason == "refusal"
 
 
+def as_text(value: Any) -> str:
+    """A free-text field of model output as a string: null is ``""``, other values ``str()``.
+
+    Structured output should make these strings already; a stray number or null must not become
+    an ``AttributeError`` (a 500) downstream.
+    """
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else str(value)
+
+
+def as_text_list(value: Any) -> list[str]:
+    """A list-of-strings field of model output; a lone string becomes a one-item list."""
+    if value is None:
+        return []
+    if isinstance(value, list):
+        return [as_text(v) for v in value]
+    return [as_text(value)]
+
+
 # A backend takes the request body and returns the normalised response dict:
 # {"model", "stop_reason", "stop_details": {"category", "explanation"} | None, "text",
 #  "usage": {input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens}}
