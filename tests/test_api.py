@@ -164,10 +164,14 @@ def test_startup_warms_window_totals(settings, monkeypatch):
     with TestClient(create_app(settings)) as c:  # entering the context runs the lifespan
         assert len(rules._TOTALS_CACHE) == 2
 
-        def boom(*a, **k):
-            raise AssertionError("window totals recomputed after startup")
+        real = rules._window_counts
 
-        monkeypatch.setattr(rules, "_query_window_totals", boom)
+        def counts(*a, clause=None, **k):
+            if clause is None:  # a clause-less count is a window total
+                raise AssertionError("window totals recomputed after startup")
+            return real(*a, clause=clause, **k)
+
+        monkeypatch.setattr(rules, "_window_counts", counts)
         r = c.post("/api/rules/evaluate", json={"where_clause": "amount_usd_cents > 5000"})
         assert r.status_code == 200 and len(r.json()["windows"]) == 2
 

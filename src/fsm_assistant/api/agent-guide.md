@@ -30,7 +30,8 @@ the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
 Every error body is `{"detail": {"error": "<code>", "reason": "<human sentence>"}}` (FastAPI's
 own 422 validation errors keep FastAPI's shape). Any route that needs the database returns
 **503 `database_unavailable`** when the file is missing (an exception handler for
-`db.DatabaseMissing`; the reason leaves out the path, which is logged). `question` and `insight`
+`db.DatabaseMissing`; the reason leaves out the path, which is logged). `LLMError` is mapped the same way, by one
+exception handler (`NoRecording` → 404 `no_recording`, anything else → 503 `llm_unavailable`). `question` and `insight`
 are stripped before the `min_length=1` check, so whitespace-only text is a 422.
 
 `AskOut`: `status` (`ok` · `needs_clarification` · `failed` · `refused`), `sql` (what ran, with

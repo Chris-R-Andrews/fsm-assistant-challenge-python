@@ -27,13 +27,12 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-import sqlglot
 from sqlglot import exp
 
 from . import prompts
 from .context import Context
 from .db import QueryError, QueryTimeout, execute
-from .guard import DIALECT, GuardError, check_sql
+from .guard import DIALECT, GuardError, arg, check_sql
 from .llm import Usage, as_text, as_text_list
 from .schema import DISCOVERY_WINDOW, HOLDOUT_WINDOW
 
@@ -123,20 +122,17 @@ def validate_rule(ctx: Context, clause: str) -> str:
     # Newlines around the clause so a trailing ``--`` comment cannot swallow the ``)``.
     wrapped = f"SELECT transactions.id FROM transactions WHERE (\n{text}\n)"
     try:
-        check_sql(wrapped, ctx.schema, max_rows=1)
+        tree = check_sql(wrapped, ctx.schema, max_rows=1).tree
     except GuardError as e:
         raise RuleError(e.reason) from e
 
-    tree = sqlglot.parse_one(wrapped, read=DIALECT)
     # The wrapper must survive intact: one SELECT from transactions, nothing appended after the
     # clause (a stray ")" plus UNION/ORDER BY/LIMIT would otherwise smuggle in a new query).
     if not isinstance(tree, exp.Select):
         raise RuleError("Rule must be a single boolean condition, not a query.")
     if any(tree.args.get(k) for k in ("group", "having", "order", "limit", "offset", "joins")):
         raise RuleError("Rule must be a single boolean condition (no GROUP, ORDER, LIMIT or JOIN).")
-    from_node = tree.args.get("from_") or tree.args.get(
-        "from"
-    )  # key renamed across sqlglot versions
+    from_node = arg(tree, "from")
     from_tables = [t.name.lower() for t in from_node.find_all(exp.Table)] if from_node else []
     if from_tables != ["transactions"]:
         raise RuleError("Rule must filter the transactions table only.")
@@ -151,6 +147,12 @@ def validate_rule(ctx: Context, clause: str) -> str:
     return condition.sql(dialect=DIALECT, comments=False)
 
 
+def _db_version(ctx: Context) -> tuple[str, int]:
+    """Cache key for values that depend only on the database file: its path and mtime."""
+    path = ctx.settings.db_path.resolve()
+    return str(path), path.stat().st_mtime_ns
+
+
 # Window totals depend only on the database file, so they are computed once per file version.
 _TOTALS_CACHE: dict[tuple[str, int, str, str], tuple[int, int, int]] = {}
 
@@ -158,11 +160,10 @@ _TOTALS_CACHE: dict[tuple[str, int, str, str], tuple[int, int, int]] = {}
 def _window_totals(
     ctx: Context, conn, start: str, end: str, timeout_s: float | None = None
 ) -> tuple[int, int, int]:
-    path = ctx.settings.db_path.resolve()
-    key = (str(path), path.stat().st_mtime_ns, start, end)
+    key = (*_db_version(ctx), start, end)
     if key not in _TOTALS_CACHE:
         cap = ctx.settings.rule_timeout_s if timeout_s is None else timeout_s
-        _TOTALS_CACHE[key] = _query_window_totals(conn, start, end, cap)
+        _TOTALS_CACHE[key] = _window_counts(conn, start, end, cap)
     return _TOTALS_CACHE[key]
 
 
@@ -179,8 +180,7 @@ _OVERALL_CACHE: dict[tuple[str, int], float | None] = {}
 
 def overall_base_rate(ctx: Context) -> float | None:
     """Overall labelled fraud rate (a fraction) over every row of ``fraud_labels``; cached."""
-    path = ctx.settings.db_path.resolve()
-    key = (str(path), path.stat().st_mtime_ns)
+    key = _db_version(ctx)
     if key not in _OVERALL_CACHE:
         with closing(ctx.connect()) as conn:
             qr = execute(
@@ -204,16 +204,25 @@ def base_rates(ctx: Context) -> dict[str, float | None]:
     return out
 
 
-def _query_window_totals(conn, start: str, end: str, timeout_s: float) -> tuple[int, int, int]:
+# The label join: cast the INTEGER id so SQLite uses the TEXT primary key of fraud_labels.
+_LABEL_JOIN = "LEFT JOIN fraud_labels AS f ON f.transaction_id = CAST(transactions.id AS TEXT)"
+_IN_WINDOW = "transactions.date >= ? AND transactions.date < ?"
+
+
+def _window_counts(
+    conn, start: str, end: str, timeout_s: float, clause: str | None = None
+) -> tuple[int, int, int]:
+    """``(rows, labelled rows, fraud rows)`` in the window, optionally only where ``clause``.
+
+    ``clause`` must be SQL rendered from a validated parse tree (``validate_rule``), never raw.
+    """
+    where = _IN_WINDOW if clause is None else f"{_IN_WINDOW} AND ({clause})"
     qr = execute(
         conn,
-        """
-        SELECT COUNT(*),
-               COUNT(f.transaction_id),
-               COALESCE(SUM(f.is_fraud = 1), 0)
-        FROM transactions
-        LEFT JOIN fraud_labels AS f ON f.transaction_id = CAST(transactions.id AS TEXT)
-        WHERE transactions.date >= ? AND transactions.date < ?
+        f"""
+        SELECT COUNT(*), COUNT(f.transaction_id), COALESCE(SUM(f.is_fraud = 1), 0)
+        FROM transactions {_LABEL_JOIN}
+        WHERE {where}
         """,
         (start, end),
         max_rows=1,
@@ -246,23 +255,9 @@ def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
         with closing(ctx.connect()) as conn:
             for name, (start, end) in WINDOWS.items():
                 total, labelled, fraud = _window_totals(ctx, conn, start, end, remaining())
-                qr = execute(
-                    conn,
-                    f"""
-                    SELECT COUNT(*),
-                           COUNT(f.transaction_id),
-                           COALESCE(SUM(f.is_fraud = 1), 0)
-                    FROM transactions
-                    LEFT JOIN fraud_labels AS f
-                      ON f.transaction_id = CAST(transactions.id AS TEXT)
-                    WHERE transactions.date >= ? AND transactions.date < ?
-                      AND ({text})
-                    """,
-                    (start, end),
-                    max_rows=1,
-                    timeout_s=remaining(),
+                alerts, labelled_alerts, caught = _window_counts(
+                    conn, start, end, remaining(), clause=text
                 )
-                alerts, labelled_alerts, caught = (int(v) for v in qr.rows[0])
                 precision = _ratio(caught, labelled_alerts)
                 base_rate = _ratio(fraud, labelled)
                 lift = (
@@ -295,9 +290,8 @@ def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
                        ROUND(transactions.amount_usd_cents / 100.0, 2) AS amount_usd,
                        transactions.transaction_type, transactions.merchant_id,
                        transactions.errors, f.is_fraud
-                FROM transactions
-                LEFT JOIN fraud_labels AS f ON f.transaction_id = CAST(transactions.id AS TEXT)
-                WHERE transactions.date >= ? AND transactions.date < ? AND ({text})
+                FROM transactions {_LABEL_JOIN}
+                WHERE {_IN_WINDOW} AND ({text})
                 ORDER BY transactions.date
                 LIMIT {SAMPLE_ROWS}
                 """,

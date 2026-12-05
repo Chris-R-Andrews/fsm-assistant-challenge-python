@@ -9,7 +9,7 @@ the future eval suite all call this package; nothing here imports from `api/`.
 | `config.py` | `Settings` (frozen dataclass). `Settings.from_env()` reads `FSM_*` env vars and the git-ignored `.env`; tests build `Settings(...)` directly. `__post_init__` range-checks: `max_repairs` ≥ 0, `max_rows` ≥ 1, both timeouts > 0; a non-numeric env value names its variable |
 | `db.py` | `connect_ro()` (`file:…?mode=ro` URI with the path percent-encoded + `PRAGMA query_only=ON`; a missing file raises `DatabaseMissing`, a `FileNotFoundError`), `execute()` with a wall-clock cap (`set_progress_handler`) and a row cap (`fetchmany(max+1)` → `truncated`) |
 | `schema.py` | Introspects the DB into `Schema` (tables, columns, CHECK-constraint value domains, allowlist) and renders the prompt text; holds `TABLE_NOTES` / `COLUMN_NOTES` and the time-split windows |
-| `guard.py` | `check_sql()` — sqlglot (SQLite): one statement (any `SqlglotError` is a `GuardError`), SELECT/set-op only, no write/PRAGMA/ATTACH/Command nodes anywhere, denied functions, table allowlist (+ CTE names visible in the reference's own or an enclosing query; `sqlite_*` always refused), column resolution via `qualify(validate_qualify_columns=True)`, forced `LIMIT`. Returns the validated tree re-rendered, never the input text |
+| `guard.py` | `check_sql()` — sqlglot (SQLite): one statement (any `SqlglotError` is a `GuardError`), SELECT/set-op only, no write/PRAGMA/ATTACH/Command nodes anywhere, denied functions, table allowlist (+ CTE names visible in the reference's own or an enclosing query; `sqlite_*` always refused), column resolution via `qualify(validate_qualify_columns=True)`, forced `LIMIT`. Returns the validated tree re-rendered, never the input text, plus the tree itself (`GuardResult.tree`, pre-LIMIT). `arg(node, name)` reads an AST key across sqlglot's `from`→`from_` renames |
 | `llm.py` | `LLMClient` (modes `live` / `replay` / `record`), `AnthropicBackend`, `ScriptedBackend` (fixture authoring), `request_key()`, price table `MODELS`, `estimate_cost()`, `Usage`, `as_text()` / `as_text_list()` (coerce model-output text fields) |
 | `prompts.py` | All prompt text and JSON output schemas (SQL, summary, rule) |
 | `context.py` | `Context`: settings + LLM client + cached schema; `connect()` opens a fresh read-only connection |
@@ -45,7 +45,8 @@ comments dropped), never the raw text; `RuleEvaluation.where_clause` is that ren
 the sample), not a cap per query; the window totals use the remaining budget on a cache miss, and
 the startup warm-up gives them the full `rule_timeout_s`. Scores per window use a `LEFT JOIN fraud_labels` so
 unlabelled alerts are **counted but excluded** from precision; recall and base rate use labelled
-rows only. Window totals are cached per DB file version (`_TOTALS_CACHE`); the API warms them at startup
+rows only. All window counts (totals and a rule's alerts) come from one query, `_window_counts`, with the
+label join in `_LABEL_JOIN`. Window totals are cached per DB file version (`_db_version`, `_TOTALS_CACHE`); the API warms them at startup
 (`warm_window_totals`, T-27), otherwise the first rule pays ~1.4 s. `base_rates(ctx)` gives the overall
 labelled fraud rate (`_OVERALL_CACHE`, over all of `fraud_labels`) plus the two window rates, all
 fractions; `ask()` puts them on `AskResult` (`base_rate`, `discovery_base_rate`, `holdout_base_rate`)
@@ -73,7 +74,7 @@ Changing the prompt changes replay keys: run `make fixtures`.
   blocks back unchanged (preserved thinking); a fresh request with the failed SQL in the user
   message avoids that and keeps the cached prefix.
 - **sqlglot renames AST keys across versions** — `Select.args["from"]` is `"from_"` in 30.x.
-  Use `args.get("from_") or args.get("from")` (see `rules.validate_rule`).
+  Use `guard.arg(node, "from")`.
 - **The fraud_labels join.** `f.transaction_id = t.id` (TEXT vs INTEGER) works and SQLite plans
   it well for an inner join; for a `LEFT JOIN` driven from transactions use
   `f.transaction_id = CAST(t.id AS TEXT)` so the PK index on `transaction_id` is used.

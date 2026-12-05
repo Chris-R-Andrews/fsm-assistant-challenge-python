@@ -22,7 +22,7 @@ import hashlib
 import json
 import logging
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -289,9 +289,11 @@ class LLMClient:
         if self.mode == "replay":
             assert self.fixtures_dir is not None
             path = self.fixtures_dir / f"{key}.json"
-            if not path.exists():
-                raise NoRecording(key, path)
-            raw = json.loads(path.read_text("utf-8"))["response"]
+            try:
+                text = path.read_text("utf-8")
+            except FileNotFoundError:
+                raise NoRecording(key, path) from None
+            raw = json.loads(text)["response"]
             replayed = True
         else:
             assert self.backend is not None
@@ -390,7 +392,3 @@ class ScriptedBackend:
     @property
     def remaining(self) -> int:
         return len(self._responses)
-
-
-def usage_dict(u: Usage) -> dict[str, Any]:
-    return asdict(u)

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field
+from typing import Any
 
 import sqlglot
 from sqlglot import exp
@@ -83,6 +84,7 @@ class GuardError(Exception):
 @dataclass
 class GuardResult:
     sql: str  # the SQL to execute (with LIMIT added if it had none)
+    tree: exp.Expression  # the validated parse, before any LIMIT was added
     tables: list[str] = field(default_factory=list)
     limit_added: bool = False
 
@@ -118,6 +120,11 @@ def _check_functions(tree: exp.Expression) -> None:
             raise GuardError(f"Function {name}() is not allowed.")
 
 
+def arg(node: exp.Expression, name: str) -> Any:
+    """``node.args[name]``, tolerating sqlglot's ``from`` → ``from_`` style key renames."""
+    return node.args.get(f"{name}_") or node.args.get(name)
+
+
 def _visible_ctes(node: exp.Expression) -> set[str]:
     """CTE names visible at ``node``: those of every WITH on the node's enclosing queries.
 
@@ -126,7 +133,7 @@ def _visible_ctes(node: exp.Expression) -> set[str]:
     """
     names: set[str] = set()
     while (node := node.parent) is not None:
-        with_ = node.args.get("with_") or node.args.get("with")  # key renamed across versions
+        with_ = arg(node, "with")
         if isinstance(with_, exp.With):
             names.update(cte.alias_or_name.lower() for cte in with_.expressions)
     return names
@@ -183,6 +190,7 @@ def check_sql(sql: str, schema: Schema, *, max_rows: int = 1000) -> GuardResult:
     # Always the validated tree, re-rendered: never the caller's text, which may differ from what
     # sqlglot understood (T-39).
     limit_added = tree.args.get("limit") is None
-    if limit_added:
-        tree = tree.limit(max_rows, copy=True)
-    return GuardResult(sql=tree.sql(dialect=DIALECT), tables=tables, limit_added=limit_added)
+    final = tree.limit(max_rows, copy=True) if limit_added else tree
+    return GuardResult(
+        sql=final.sql(dialect=DIALECT), tree=tree, tables=tables, limit_added=limit_added
+    )
