@@ -13,6 +13,9 @@ test reads `data/data.db`'s schema read-only via `immutable=1`). Run `make test`
 | `test_nl2sql.py` | Replay: happy path, repair after guard rejection, repair after SQLite error, clarification, model that keeps writing (guard holds, 3 attempts), refusal, follow-up with history, repair cap |
 | `test_rules.py` | Hand-checked precision/recall/lift on both windows for two rules, invalid/leaky/injection rules, propose happy path and label-leak repair |
 | `test_api.py` | Every endpoint through FastAPI's `TestClient` in replay mode, error codes, CORS; startup warm-up (first evaluate hits the cache, missing DB survives), ask base rates, `/api/replay/questions`, SPA serving + fallback with `/api/*` staying JSON 404 |
+| `test_api_evals.py` | `GET /api/evals/latest`: 404 without runs, newest readable run, `?mode=` filter, no items/paths in the response |
+| `test_evals_scorer.py` | Eval scorer on hand-made pairs: tolerance and rounding, ×100 scaling, column assignment, ordering, NULLs, behaviour checks |
+| `test_evals_run.py` | Eval suite on the fixture DB: gold shape, guard on every reference and attack, oracle run (100%, DB hash unchanged), `--only`, live refusals (no key, no consent), cost cap, replay without recordings, leakage probes, recommendation rule |
 | `test_fixtures_current.py` | Re-authors the LLM fixtures into a temp dir and checks the committed set matches |
 | `fixtures/fixture_db.py` | Builds the fixture DB from `data/schema.sql` + 26 hand-written transactions (refunds, errors, labelled fraud/non-fraud, unlabelled, both sides of the split, boundary timestamps) |
 | `fixtures/llm_scenarios.py` | The hand-authored model responses, one scenario per test case |

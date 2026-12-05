@@ -15,6 +15,7 @@ export const baseRoutes: Routes = {
   'GET /api/models': { body: fx.modelsOut },
   'GET /api/schema': { body: fx.schemaOut },
   'GET /api/replay/questions': { body: fx.replayQuestions },
+  'GET /api/evals/latest': { status: 404, body: { detail: { error: 'no_eval_results', reason: 'No eval run found.' } } },
   'POST /api/query': (body) => {
     const sql = (body as { sql: string }).sql
     if (/^delete/i.test(sql.trim())) return { status: 400, body: fx.errQueryGuard }

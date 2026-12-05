@@ -26,3 +26,7 @@ var/
 # Frontend
 node_modules
 frontend/dist/
+
+# Eval runs (oracle/live/replay reports; regenerate with make eval / eval-offline)
+evals/results/*
+!evals/results/.gitkeep

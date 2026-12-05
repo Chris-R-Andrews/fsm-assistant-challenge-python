@@ -6,6 +6,7 @@ errors to HTTP. No business logic lives here. The React app is built against the
 | File | What |
 |---|---|
 | `app.py` | `create_app(settings=None, context=None, frontend_dist=None)` factory, every route, the startup warm-up (lifespan) and the SPA serving; module attribute `app` is built lazily from the environment for `uvicorn fsm_assistant.api.app:app` |
+| `evals.py` | `evals_router()`: `GET /api/evals/latest` — reads eval results JSON only (the `evals` package imports this one, never the reverse); registered before the SPA catch-all |
 | `models.py` | Pydantic request/response models — the HTTP contract |
 
 Run: `make api` (uvicorn `--reload` on :8000), or `make app` (builds the frontend, then serves it and
@@ -19,6 +20,7 @@ the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
 | `GET /api/health` | → `{status: ok\|degraded, db_path, db_ok, db_error, llm_mode, model}` | never fails; `degraded` when the DB is missing |
 | `GET /api/schema` | → `{tables: [{name, note, columns: [{name, type, note, values[]}]}], windows: {discovery, holdout: {start, end_exclusive}}}` | |
 | `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}` | |
+| `GET /api/evals/latest?mode=` | → `{run_dir, run, summary}` of the newest `evals/results/*/summary.json` (optionally of one mode: `oracle`/`live`/`replay`); `run.db_path` is left out. Directory: `FSM_EVALS_DIR` or `evals/results/` | 404 `no_eval_results` |
 | `GET /api/replay/questions` | → `{questions: [str]}` — replay mode: questions with a recorded answer (refusals, clarifications and non-SELECT recordings left out); `[]` in other modes | |
 | `POST /api/ask` | `{question, model?, history?: [{question, sql?}], summarize?=true}` → `AskOut` | 400 `unknown_model`; 404 `no_recording` (replay mode); 503 `llm_unavailable` |
 | `POST /api/query` | `{sql}` → `{sql, columns, rows, row_count, truncated, limit_added, query_ms}` — hand-edited SQL through the same guard | 400 `guard_rejected` / `sqlite_error`; 408 `timeout` |

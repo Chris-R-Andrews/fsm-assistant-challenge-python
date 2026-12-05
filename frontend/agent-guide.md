@@ -58,7 +58,15 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   discovery values and holdout lift ≥ 2 with at least one alert and one fraud caught. It is a
   UI heuristic, not a statistical test; the thresholds live at the top of `verdict.ts`.
 - **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause.
-- **Evals**: static `fixtures/evals.ts`, stamped "Illustrative · not yet run"; "Run the eval" is disabled.
+- **Evals** → `GET /api/evals/latest` (newest `evals/results/*/summary.json`). A run renders
+  as a report: stamp by mode ("Oracle run · no model called" dashed plum; "Live run · date";
+  "Replay of a live run · date"), the recommendation (or the oracle pipeline-check line) as the
+  headline, a dot plot of accuracy by category (one mark per model, first model on top), model
+  table (recommended row tinted), safety layers, rules on the time split. On 404 (no run) or an
+  unreachable API it shows the illustrative board from `fixtures/evals.ts`, stamped
+  "Illustrative · not yet run". "Run eval" stays disabled: evals run from the command line.
+  Fixtures: `raw/evals_latest_oracle.json` (captured from a real oracle run) and
+  `evalsLatestLiveForTests` (hand-written, made-up numbers, tests only).
 
 ## Copy style
 
