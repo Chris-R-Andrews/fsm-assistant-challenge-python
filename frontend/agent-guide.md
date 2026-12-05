@@ -18,7 +18,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 |---|---|
 | `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s; `errorReason(e)` is the message to show for any failed request |
 | `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building; `useModels()` (the one `GET /api/models` query) and `useModelLabel` |
-| `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table); `ChartData`, `labelOf`, `ratePoints` shared by `HeroChart` and `LineChartView` |
+| `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table); `ChartData`, `labelOf` shared by `HeroChart` and `LineChartView`; `ratePoints` (rate → percent points) is used by `HeroChart`'s bars only. The base-rate label uses `fmtPoints` like the bar labels, so it matches them (2 decimals below 1%, 1 above) |
 | `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase`, `capitalize` |
 | `src/lib/verdict.ts` | `judge`: "Holds up" / "Does not hold up" and the headline sentence; `windowOf(windows, name)` for any discovery/holdout lookup |
 | `src/lib/rulebook.ts` | Rule book in `localStorage` (`fsm.rulebook.v1`) |
@@ -139,3 +139,9 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
   Fix: `pctDigits` in `lib/format.ts` (two decimals below 1%), used by `fmtPct` and the bar labels;
   covered by `lib.test.ts`. Format every percentage through `fmtPct` / `fmtPoints`, never
   `toFixed` inline.
+- **Multi-paragraph questions lost text on re-ask (2026-12-05).** The re-ask format is "question,
+  blank line, `Assumption change: …`", and the code read the question back by splitting on the
+  first blank line (and titles on the first newline). The Composer allows Shift+Enter, so a
+  question with its own blank line lost its second paragraph when an assumption changed.
+  `originalQuestion` now strips only the `Assumption change:` suffix; `questionTitle` joins lines.
+  Read the format back by its marker, never by splitting on whitespace.

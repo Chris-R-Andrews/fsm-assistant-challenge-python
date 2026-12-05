@@ -88,7 +88,7 @@ export function reaskQuestion(question: string, oldValue: string, newValue: stri
 }
 
 /** The question as asked, without any assumption change appended by `reaskQuestion`. */
-export const originalQuestion = (q: string) => q.split('\n\n')[0]
+export const originalQuestion = (q: string) => q.replace(/\n\nAssumption change: [\s\S]*$/, '')
 
-/** The one-line form of a question, for titles and lists. */
-export const questionTitle = (q: string) => q.split('\n')[0]
+/** The one-line form of a question, for titles and lists (line breaks become spaces). */
+export const questionTitle = (q: string) => originalQuestion(q).replace(/\s*\n\s*/g, ' ').trim()

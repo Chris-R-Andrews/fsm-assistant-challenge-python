@@ -87,6 +87,14 @@ describe('small formatters', () => {
 })
 
 describe('re-asked questions', () => {
+  it('keeps a multi-paragraph question whole when an assumption changes', () => {
+    const q = 'Fraud by brand\n\nOnly online, 2019'
+    const re = reaskQuestion(q, 'All years.', 'Only 2019')
+    expect(originalQuestion(re)).toBe(q)
+    expect(questionTitle(re)).toBe('Fraud by brand Only online, 2019')
+    expect(questionTitle('Compare fraud rate\nby merchant category')).toBe('Compare fraud rate by merchant category')
+  })
+
   it('round-trips through reaskQuestion, and a second change replaces the first', () => {
     const once = reaskQuestion('Fraud rate by brand?', 'All years.', 'Only 2019')
     expect(once).toBe('Fraud rate by brand?\n\nAssumption change: instead of "All years", use "Only 2019".')
