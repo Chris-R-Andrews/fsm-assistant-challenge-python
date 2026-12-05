@@ -302,7 +302,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                 Create a rule
               </h3>
               <p className="m-0 text-[15px] text-[#E4F0EA]">
-                Draft a rule from this finding and score it on the holdout window (Aug–Oct 2019), which the finding did not use.
+                Draft a rule from this finding and score it on the discovery (Jan–Jul 2019) and holdout (Aug–Oct 2019) windows.
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
