@@ -6,9 +6,10 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — decisions
 
-- [ ] **T-17** Frontend stack — recommended: Vite + React + TypeScript (npm), TanStack Query for API calls, Tailwind for styling, a chart library (Recharts) for results · follows T-2 · added 2026-12-05
 
 ## Waiting on you — deploy and manual steps
+
+- [ ] **T-25** API key — no `ANTHROPIC_API_KEY` on this machine and no `ant` CLI; put a key in `.env` (or install `ant` and run `ant auth login`) so the assistant and the live evals can run for real · added 2026-12-05
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit) · README §6 · added 2026-12-05
 
@@ -18,20 +19,20 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Project setup
 
-- [ ] **T-18** Scaffold — uv project (Python 3.12, `pyproject.toml`, `uv.lock`), ruff, pytest, Makefile (`setup`, `app`, `test`, `eval`), `.env.example`, core package with no web code, FastAPI app, React app · T-1, T-2 · added 2026-12-05
-- [ ] **T-19** Indexed working copy — `make setup` copies `data/data.db` and adds indexes (card, merchant, date, labels); never modify the provided file · T-15 · added 2026-12-05
+- [ ] **T-18** (in progress — backend helper) Scaffold — uv project (Python 3.12, `pyproject.toml`, `uv.lock`), ruff, pytest, Makefile (`setup`, `app`, `test`, `eval`), `.env.example`, core package with no web code, FastAPI app, React app · T-1, T-2 · added 2026-12-05
+- [ ] **T-19** (in progress — backend helper) Indexed working copy — `make setup` copies `data/data.db` and adds indexes (card, merchant, date, labels); never modify the provided file · T-15 · added 2026-12-05
 
 ### Assistant (MVP)
 
-- [ ] **T-5** NL→SQL — workflow on the Messages API: generate SQL (structured output) → validate → run read-only → at most 2 repair attempts with the error → summarise; show SQL, row count and assumptions · README §5, T-13 · added 2026-12-05
-- [ ] **T-6** Guardrails — read-only URI + `PRAGMA query_only`, sqlglot parse to exactly one SELECT, table/column allowlist from the schema, forced LIMIT, time cap · README §4, T-14 · added 2026-12-05
-- [ ] **T-7** Insight → rule — turn a pattern into a `WHERE` clause on `transactions`, validated by executing it and reporting precision / recall / lift / alert volume against `fraud_labels` · README §3 · added 2026-12-05
-- [ ] **T-20** Model config — Claude Sonnet 5.5 by default, model switchable by env var (and in the UI); schema prompt cached; key from git-ignored `.env`; replay mode with recorded responses so tests and a demo need no key · T-3 · added 2026-12-05
-- [ ] **T-21** API — FastAPI endpoints for ask (question → SQL + results), rule evaluate, schema; the core package does the work · T-2 · added 2026-12-05
+- [ ] **T-5** (in progress — backend helper) NL→SQL — workflow on the Messages API: generate SQL (structured output) → validate → run read-only → at most 2 repair attempts with the error → summarise; show SQL, row count and assumptions · README §5, T-13 · added 2026-12-05
+- [ ] **T-6** (in progress — backend helper) Guardrails — read-only URI + `PRAGMA query_only`, sqlglot parse to exactly one SELECT, table/column allowlist from the schema, forced LIMIT, time cap · README §4, T-14 · added 2026-12-05
+- [ ] **T-7** (in progress — backend helper) Insight → rule — turn a pattern into a `WHERE` clause on `transactions`, validated by executing it and reporting precision / recall / lift / alert volume against `fraud_labels` · README §3 · added 2026-12-05
+- [ ] **T-20** (in progress — backend helper) Model config — Claude Sonnet 5.5 by default, model switchable by env var (and in the UI); schema prompt cached; key from git-ignored `.env`; replay mode with recorded responses so tests and a demo need no key · T-3 · added 2026-12-05
+- [ ] **T-21** (in progress — backend helper) API — FastAPI endpoints for ask (question → SQL + results), rule evaluate, schema; the core package does the work · T-2 · added 2026-12-05
 
 ### Frontend
 
-- [ ] **T-22** Design exploration — exploration artifact for the React UI (ask → SQL + results + chart; rule workbench with metrics) before building, per global rule 2 · T-2 · added 2026-12-05
+- [ ] **T-22** (in progress — design helper) Design exploration — exploration artifact for the React UI (ask → SQL + results + chart; rule workbench with metrics) before building, per global rule 2 · T-2 · added 2026-12-05
 - [ ] **T-23** React app — build the UI from the agreed exploration · T-2 · added 2026-12-05
 - [ ] **T-11** Canonical design — once the UI is built, re-run `/repo-docs-setup` to create `design/canonical/` and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
@@ -47,6 +48,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-17** Frontend stack — decided by you, 2026-12-05: Vite + React + TypeScript (npm), TanStack Query, Tailwind, Recharts
 - [x] **T-1** Tooling — decided by you, 2026-12-05: uv + `pyproject.toml` + `uv.lock`, Python 3.12, ruff, pytest, Makefile
 - [x] **T-2** Interface — decided by you, 2026-12-05: FastAPI + React, ignoring the 4–5 h limit for now; core package kept free of web code
 - [x] **T-3** LLM — decided by you, 2026-12-05: Claude Sonnet 5.5 by default, switchable; an eval compares models (T-24)
