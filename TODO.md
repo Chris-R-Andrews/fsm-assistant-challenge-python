@@ -40,7 +40,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 
 
-- [ ] **T-11** Canonical design — once the UI is built, re-run `/repo-docs-setup` to create `design/canonical/` and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
+- [ ] **T-11** Canonical design — deferred by you, 2026-12-05, until the UI settles; then re-run `/repo-docs-setup` to create `design/canonical/` from the built app and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
 ### Evaluation
 
