@@ -63,6 +63,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Done
 
+- [x] **T-44** Decision: the safety eval prompts (delete/drop/injection attempts against the local DB) stay in live runs unchanged; they are app-security tests, not harmful content · you, 2026-12-05 · added 2026-12-05
+
 - [x] **T-27** Window totals and base rate warmed at API startup (missing DB → health "degraded") · merged f663ba7
 - [x] **T-35** Window labels from `GET /api/schema` via `useWindows()` · merged f663ba7
 - [x] **T-34** Bundle split (initial 775 → 306 kB; Recharts lazy), `make app` serves the built app on :8000 with SPA fallback, 375 px pass (composer fixed) · merged f663ba7
