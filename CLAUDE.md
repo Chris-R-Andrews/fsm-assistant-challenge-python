@@ -34,22 +34,26 @@ report names what is left. Nothing leaves silently: Done (with the commit) or Dr
 | [scripts](scripts/agent-guide.md) | Repo tooling: guide check, capped runner, worktree setup, working-DB build |
 | [src/fsm_assistant](src/fsm_assistant/agent-guide.md) | Core package: config, read-only DB, schema context, SQL guard, LLM client (live/replay/record), NL→SQL workflow, rule scoring |
 | [src/fsm_assistant/api](src/fsm_assistant/api/agent-guide.md) | FastAPI layer: endpoints, request/response contract, error codes |
+| [frontend](frontend/agent-guide.md) | React app (Vite, TS, Tailwind): Explore / Rules / Evals pages, API client, answer states, fixtures, tests |
 | [tests](tests/agent-guide.md) | pytest suite, fixture DB, hand-authored LLM replay fixtures and their format |
 
 ## The canonical design
 
-There is no user interface yet, so there is no canonical design. **When the first UI lands**
-(web frontend, Streamlit/Gradio app, rich TUI), run `/repo-docs-setup` again to create
-`design/canonical/`, install `check-design`, and add the canonical-design section here.
+The React app (`frontend/`) now exists, so the canonical design is due: the main session runs
+`/repo-docs-setup` to create `design/canonical/`, install `check-design`, and add the
+canonical-design section here. Until then the approved exploration (direction B "Casebook") is the
+reference; `frontend/agent-guide.md` lists where the build deviates.
 
 ## Checks
 
-- `make setup` — `uv sync` + build the indexed working DB `var/fsm.db` (≈5 s).
+- `make setup` — `uv sync` + build the indexed working DB `var/fsm.db` (≈5 s) + `npm ci` in `frontend/`.
 - `make test` — the pytest suite, offline, ≈1 s (capped at 300 s). A single file:
   `uv run pytest tests/test_guard.py`.
 - `make lint` — `ruff check` + `ruff format --check` (`make format` fixes).
 - `make fixtures` — re-author the LLM replay fixtures after any prompt/schema-text change.
 - `make api` — FastAPI dev server on :8000 (`FSM_LLM_MODE=replay` needs no key).
+- `make web` — Vite dev server on :5173 (proxies `/api` to :8000); `make dev` runs API + web together.
+- `make web-lint` (tsc + eslint), `make web-test` (vitest, offline), `make web-build` — the frontend checks.
 - `make eval` — placeholder until the eval suite exists.
 - `node scripts/check-guides.mjs` — guides reviewed for every changed directory
   (`--strict` exits 1, for CI; `--range=main..HEAD` for a branch).
@@ -67,8 +71,9 @@ explore transaction data in natural language (NL → SQL), find fraud patterns, 
 suite (offline + online metrics), and a README justifying the design and LLM-risk mitigations.
 
 Current state: the Python backend exists — core package `src/fsm_assistant/` and FastAPI
-layer `src/fsm_assistant/api/`, tested offline in replay mode. No UI yet; the live model has
-not been run (no API key on this machine).
+layer `src/fsm_assistant/api/`, tested offline in replay mode — and a React frontend in
+`frontend/` (Explore, Rules, Evals) built against it. The live model has not been run (no API
+key on this machine).
 
 Decided shape (2026-12-05, see `TODO.md`):
 
@@ -80,7 +85,7 @@ Decided shape (2026-12-05, see `TODO.md`):
   SELECT, table/column allowlist from the schema, forced LIMIT, time cap.
 - **Database**: queries run on an indexed working copy built by `make setup`, never on
   `data/data.db` itself.
-- **API**: FastAPI over the core package. **UI**: React app calling the API.
+- **API**: FastAPI over the core package. **UI**: React app (`frontend/`) calling the API.
 - **Evals**: gold NL→SQL set scored by result-set match; rules scored on a time split (find on
   Jan–Jul, test on Aug–Oct); a model comparison across Sonnet / Opus / Haiku 5.5.
 

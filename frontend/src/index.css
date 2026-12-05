@@ -1,0 +1,74 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply m-0 bg-paper font-sans text-[15px] leading-[1.55] text-ink;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+    color: inherit;
+  }
+  button,
+  select {
+    cursor: pointer;
+  }
+  a {
+    @apply text-accent;
+  }
+  a:hover {
+    @apply text-accentDeep;
+  }
+  a:focus-visible,
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid #0a6652;
+    outline-offset: 2px;
+  }
+  mark {
+    background: #f3d35b;
+    color: #17201c;
+    padding: 0 3px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+  }
+  table {
+    border-collapse: collapse;
+  }
+}
+
+.kw {
+  color: #0a6652;
+  font-weight: 500;
+}
+.str {
+  color: #8c2b4a;
+}
+.num {
+  color: #5b3a8c;
+}
+.cm {
+  color: #5a655f;
+  font-style: italic;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}

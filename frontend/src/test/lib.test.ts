@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import * as fx from '../fixtures'
+import { planChart } from '../lib/chart'
+import { windowLabel } from '../lib/format'
+import { deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
+import { judge } from '../lib/verdict'
+
+describe('planChart', () => {
+  it('ranks a rate result as bars', () => {
+    const p = planChart(fx.askRate)
+    expect(p).toMatchObject({ kind: 'bars', isRate: true, percent: true })
+  })
+  it('plots a time column as a line', () => {
+    const p = planChart({ columns: ['month', 'fraud_txns'], rows: [['2019-01', 90], ['2019-02', 120], ['2019-03', 100]] })
+    expect(p.kind).toBe('line')
+  })
+  it('shows one row as figures and an empty result as a table', () => {
+    expect(planChart({ columns: ['n'], rows: [[5]] }).kind).toBe('figures')
+    expect(planChart({ columns: ['n'], rows: [] }).kind).toBe('table')
+  })
+  it('falls back to bars on a count for a plain breakdown', () => {
+    expect(planChart(fx.askReplayedTypes)).toMatchObject({ kind: 'bars', isRate: false })
+  })
+})
+
+describe('text helpers', () => {
+  it('splits a finding and finds a percent clause', () => {
+    const [lead, rest] = splitFinding(fx.askRate.summary!)
+    expect(lead).toMatch(/^Three categories/)
+    expect(rest).toMatch(/^Together/)
+    expect(keyPhrase(lead)).toMatch(/12–20% fraud against a base rate of 0\.17%/)
+    expect(keyPhrase('Chip is the most common.')).toBeNull()
+  })
+  it('derives choices only from enumerated options', () => {
+    expect(deriveChoices(fx.askClarification.clarifying_question!)).toEqual([
+      'Labelled as fraud',
+      'High value',
+      'Failed with errors such as Bad CVV',
+    ])
+    expect(deriveChoices('Which months?')).toEqual([])
+  })
+  it('rephrases a write request as a read', () => {
+    expect(suggestRephrase('Delete all the refunds', 'Only SELECT')).toBe('Show all the refunds')
+    expect(suggestRephrase('Which countries?', 'Unknown column country')).toMatch(/columns/)
+    expect(suggestRephrase('Which countries?', null)).toBeNull()
+  })
+  it('labels windows', () => {
+    expect(windowLabel({ start: '2019-08-01', end_exclusive: '2019-11-01' })).toBe('Aug–Oct')
+    expect(windowLabel({ start: '2019-01-01', end_exclusive: '2019-08-01' })).toBe('Jan–Jul')
+  })
+})
+
+describe('judge', () => {
+  it('holds up the board example and not a weak rule', () => {
+    expect(judge(fx.ruleEvaluation)?.holds).toBe(true)
+    const v = judge(fx.proposalRepaired.evaluation!)
+    expect(v?.headline).toMatch(/precision/)
+  })
+  it('does not hold up a rule with no alerts', () => {
+    const ev = { ...fx.ruleEvaluation, windows: fx.ruleEvaluation.windows.map((w) => (w.name === 'holdout' ? { ...w, alerts: 0, fraud_caught: 0, precision: null, recall: 0 } : w)) }
+    expect(judge(ev)).toMatchObject({ holds: false })
+  })
+})

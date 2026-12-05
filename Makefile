@@ -1,9 +1,10 @@
-.PHONY: setup db api test lint format fixtures eval
+.PHONY: setup db api web web-build web-test web-lint dev test lint format fixtures eval
 
 # Install dependencies and build the indexed working copy of the database (var/fsm.db).
 setup:
 	uv sync
 	uv run python scripts/build_working_db.py
+	npm --prefix frontend ci
 
 # Rebuild the working database even if it looks up to date.
 db:
@@ -12,6 +13,24 @@ db:
 # FastAPI dev server on http://localhost:8000 (reads .env; FSM_LLM_MODE=replay needs no key).
 api:
 	uv run uvicorn fsm_assistant.api.app:app --reload --port 8000
+
+# React app (frontend/): Vite dev server on http://localhost:5173, proxying /api to :8000.
+web:
+	npm --prefix frontend run dev
+
+web-build:
+	node scripts/capped.mjs 300 -- npm --prefix frontend run build
+
+web-test:
+	node scripts/capped.mjs 300 -- npm --prefix frontend test
+
+web-lint:
+	node scripts/capped.mjs 120 -- npm --prefix frontend run typecheck
+	node scripts/capped.mjs 120 -- npm --prefix frontend run lint
+
+# API and web app together (Ctrl-C stops both). FSM_LLM_MODE=replay for a demo without a key.
+dev:
+	$(MAKE) -j2 api web
 
 test:
 	node scripts/capped.mjs 300 -- uv run pytest

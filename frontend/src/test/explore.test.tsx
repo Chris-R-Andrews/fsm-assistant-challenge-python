@@ -1,0 +1,220 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { describe, expect, it } from 'vitest'
+import * as fx from '../fixtures'
+import { askCalls, mockApi, renderApp } from './helpers'
+
+async function ask(question: string) {
+  const user = userEvent.setup()
+  await user.type(await screen.findByLabelText('Your next question'), question)
+  await user.click(screen.getByRole('button', { name: /^Ask/ }))
+  return user
+}
+
+describe('Explore: an answered rate question', () => {
+  it('leads with the finding, draws the bar list with a base-rate line, and shows assumptions', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askRate } })
+    renderApp()
+    await ask(fx.askRate.question)
+
+    expect(await screen.findByText(/Three categories stand far above the rest/)).toBeInTheDocument()
+    // The percent clause is highlighted.
+    expect(document.querySelector('mark')?.textContent).toMatch(/12–20% fraud/)
+    const chart = screen.getByRole('img', { name: /Bar list: 5045|Bar list: Computers/ })
+    expect(chart).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText(/Dashed line: base rate 0\.17%/)).toBeInTheDocument())
+    expect(screen.getByText('What I assumed')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'fraud rate is fraud ÷ labelled transactions' })).toBeInTheDocument()
+  })
+
+  it('sends the chosen model and no history on the first question', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askRate } })
+    renderApp()
+    await ask('first')
+    await screen.findByText(/Three categories/)
+    expect(askCalls()[0].body).toMatchObject({ question: 'first', model: 'claude-sonnet-5-5', history: [] })
+  })
+
+  it('re-asks with the changed assumption in the question and the earlier turn in history', async () => {
+    mockApi({
+      'POST /api/ask': (body) => ({
+        body: (body as { question: string }).question.includes('Change of assumption') ? fx.askReasked : fx.askRate,
+      }),
+    })
+    renderApp()
+    const user = await ask(fx.askRate.question)
+    await screen.findByText(/Three categories/)
+
+    await user.click(screen.getByRole('button', { name: 'the window is Jan 1 – Jul 31, 2019' }))
+    const input = screen.getByLabelText(/Change assumption/)
+    await user.clear(input)
+    await user.type(input, 'the window is Aug 1 – Oct 31, 2019{Enter}')
+
+    expect(await screen.findByText(/Aug–Oct looks different/)).toBeInTheDocument()
+    const second = askCalls()[1].body as { question: string; history: { question: string; sql: string }[] }
+    expect(second.question).toContain(fx.askRate.question)
+    expect(second.question).toContain('Change of assumption: instead of "the window is Jan 1 – Jul 31, 2019", use "the window is Aug 1 – Oct 31, 2019"')
+    expect(second.history).toEqual([{ question: fx.askRate.question, sql: fx.askRate.sql }])
+    // The first answer is now an earlier one-line entry.
+    expect(screen.getAllByRole('button', { expanded: false }).some((b) => /01/.test(b.textContent ?? ''))).toBe(true)
+  })
+
+  it('opens "How I got this": SQL, table, run details; edit and rerun goes through /api/query', async () => {
+    mockApi({
+      'POST /api/ask': { body: fx.askRate },
+      'POST /api/query': (body) =>
+        /DELETE/i.test((body as { sql: string }).sql)
+          ? { status: 400, body: fx.errQueryGuard }
+          : (body as { sql: string }).sql.includes('base_rate_pct')
+            ? { body: fx.baseRateQuery }
+            : { body: fx.queryResult },
+    })
+    renderApp()
+    const user = await ask('q')
+    await screen.findByText(/Three categories/)
+
+    const toggle = screen.getByRole('button', { name: /How I got this/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveTextContent(/SQL · 10 rows · 4\.2 s · \$0\.018/)
+    await user.click(toggle)
+    expect(screen.getByText(/One read-only SELECT/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'Table' }))
+    expect(screen.getByText(/not truncated · query 0\.4 s/)).toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Run details' }))
+    expect(screen.getByText('Claude Sonnet 5.5', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByText(/1 of 3 · no repair needed/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: 'SQL' }))
+    await user.click(screen.getByRole('button', { name: /Edit and rerun/ }))
+    const box = screen.getByLabelText(/same safety check/)
+    await user.clear(box)
+    await user.type(box, 'DELETE FROM transactions')
+    await user.click(screen.getByRole('button', { name: 'Run my edit' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Only SELECT queries are allowed; got DELETE.')
+
+    await user.clear(box)
+    await user.type(box, 'SELECT transaction_type, COUNT(*) AS n FROM transactions GROUP BY 1')
+    await user.click(screen.getByRole('button', { name: 'Run my edit' }))
+    await waitFor(() => expect(screen.getByText(/edited by you/)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /How I got this/ })).toHaveTextContent('your edit')
+  })
+})
+
+describe('Explore: answer states', () => {
+  it('shows a working line while the API answers, then the attempts', async () => {
+    let release: (v: unknown) => void = () => {}
+    const gate = new Promise((r) => (release = r))
+    mockApi({
+      'POST /api/ask': async () => {
+        await gate
+        return { body: fx.askRepairedGuard }
+      },
+    })
+    renderApp()
+    await ask(fx.askRepairedGuard.question)
+    expect(await screen.findByRole('status')).toHaveTextContent(/Writing SQL/)
+    release(null)
+    expect(await screen.findByText(/repaired on attempt 2 of 3/)).toBeInTheDocument()
+  })
+
+  it('shows a guard rejection with the reason, nothing ran, and a read-only rephrase as the main button', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askGuardRejected } })
+    renderApp()
+    const user = await ask('Delete all the refunds')
+    expect(await screen.findByText(/Stopped by the safety check after 3 attempts · nothing ran/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Only SELECT queries are allowed; got DELETE\./).length).toBeGreaterThan(0)
+    const rephrase = screen.getByRole('button', { name: /Show all the refunds/ })
+    mockApi({ 'POST /api/ask': { body: fx.askReplayedTypes } })
+    await user.click(rephrase)
+    await waitFor(() => expect(askCalls().at(-1)?.body).toMatchObject({ question: 'Show all the refunds' }))
+  })
+
+  it('asks the clarifying question with choices derived from it, and re-asks with the choice', async () => {
+    mockApi({
+      'POST /api/ask': (body) => ({
+        body: (body as { question: string }).question.includes('(') ? fx.askReplayedTypes : fx.askClarification,
+      }),
+    })
+    renderApp()
+    const user = await ask('Show me the suspicious ones')
+    expect(await screen.findByText(/Suspicious in what way/)).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Pick one' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /High value/ }))
+    await waitFor(() => expect(askCalls()).toHaveLength(2))
+    expect(askCalls()[1].body).toMatchObject({ question: 'Show me the suspicious ones (High value)' })
+  })
+
+  it('offers a reply box for a clarification', async () => {
+    mockApi({ 'POST /api/ask': { body: { ...fx.askClarification, clarifying_question: 'Which months?' } } })
+    renderApp()
+    await ask('Is fraud going up?')
+    expect(await screen.findByText('Which months?')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Pick one' })).toBeNull()
+    expect(screen.getByLabelText(/Answer in your own words/)).toBeInTheDocument()
+  })
+
+  it('shows a big zero for no rows', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askNoRows } })
+    renderApp()
+    await ask(fx.askNoRows.question)
+    expect(await screen.findByText('0')).toBeInTheDocument()
+    expect(screen.getByText(/Nothing matched, and not because of the \$1,000 filter/)).toBeInTheDocument()
+    expect(screen.queryByText('Turn this into a rule')).toBeNull()
+  })
+
+  it('shows a refusal', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askRefusedOut } })
+    renderApp()
+    await ask('Write me malware')
+    expect(await screen.findByText(/I can’t help with that/)).toBeInTheDocument()
+  })
+
+  it('shows llm_unavailable (503) with how to add a key', async () => {
+    mockApi({ 'POST /api/ask': { status: 503, body: fx.errLlmUnavailable } })
+    renderApp()
+    await ask('anything')
+    expect(await screen.findByText(/I can’t reach a language model/)).toBeInTheDocument()
+    expect(screen.getByText('ANTHROPIC_API_KEY')).toBeInTheDocument()
+  })
+
+  it('shows replay "not recorded" (404) and the replay banner from /api/health', async () => {
+    mockApi({
+      'GET /api/health': { body: fx.healthReplay },
+      'POST /api/ask': { status: 404, body: fx.errNoRecording },
+    })
+    renderApp()
+    expect(await screen.findByText(/Replay mode\./)).toBeInTheDocument()
+    await ask('never recorded')
+    expect(await screen.findByText(/I have no recording for this question/)).toBeInTheDocument()
+  })
+
+  it('marks a replayed answer', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askReplayedTypes } })
+    renderApp()
+    await ask('How many transactions are there of each type?')
+    expect(await screen.findByText(/recorded response/)).toBeInTheDocument()
+    expect(screen.getByText(/Counts and sums|Counts transactions and sums/)).toBeInTheDocument()
+  })
+
+  it('"Turn this into a rule" leads to the Rules page with the insight', async () => {
+    mockApi({
+      'POST /api/ask': { body: fx.askRate },
+      'POST /api/rules/propose': { body: fx.proposal },
+    })
+    renderApp()
+    const user = await ask('q')
+    await screen.findByText(/Three categories/)
+    await user.click(screen.getByRole('button', { name: /Draft the rule/ }))
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument())
+    const call = (await waitFor(() => {
+      const c = (globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls.find(([u]) => u === '/api/rules/propose')
+      if (!c) throw new Error('not yet')
+      return c
+    }))[1]
+    const body = JSON.parse(call.body as string)
+    expect(body.insight).toMatch(/Three categories stand far above/)
+    expect(body.context_sql).toBe(fx.askRate.sql)
+    expect(within(document.body).getByText(/From entry 01/)).toBeInTheDocument()
+  })
+})

@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useState } from 'react'
+
+export type RuleStatus = 'Draft' | 'Candidate' | 'Rejected'
+
+export interface SavedRule {
+  id: string
+  name: string
+  where: string
+  status: RuleStatus
+  precision: number | null
+  recall: number | null
+  alerts: number | null
+  note: string
+  savedAt: string
+}
+
+/** The rule book lives in localStorage: there is no save endpoint yet (see TODO.md). */
+export const RULEBOOK_KEY = 'fsm.rulebook.v1'
+
+export function loadRules(): SavedRule[] {
+  try {
+    const raw = localStorage.getItem(RULEBOOK_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return []
+  }
+}
+
+function persist(rules: SavedRule[]) {
+  try {
+    localStorage.setItem(RULEBOOK_KEY, JSON.stringify(rules))
+    window.dispatchEvent(new Event('fsm-rulebook'))
+  } catch {
+    /* storage full or blocked: the in-memory list still works for this visit */
+  }
+}
+
+export function useRuleBook() {
+  const [rules, setRules] = useState<SavedRule[]>(loadRules)
+  useEffect(() => {
+    const sync = () => setRules(loadRules())
+    window.addEventListener('fsm-rulebook', sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.removeEventListener('fsm-rulebook', sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [])
+
+  /** Saves or updates (matched on the WHERE clause, whitespace-insensitive). */
+  const save = useCallback((r: Omit<SavedRule, 'id' | 'savedAt'>) => {
+    const key = r.where.replace(/\s+/g, ' ').trim()
+    const current = loadRules()
+    const existing = current.find((x) => x.where.replace(/\s+/g, ' ').trim() === key)
+    const entry: SavedRule = {
+      ...r,
+      id: existing?.id ?? `r${Date.now().toString(36)}`,
+      savedAt: new Date().toISOString(),
+    }
+    persist(existing ? current.map((x) => (x.id === existing.id ? entry : x)) : [entry, ...current])
+    return entry
+  }, [])
+
+  const remove = useCallback((id: string) => {
+    persist(loadRules().filter((x) => x.id !== id))
+  }, [])
+
+  return { rules, save, remove }
+}

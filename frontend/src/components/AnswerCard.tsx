@@ -1,0 +1,381 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import type { AskOut } from '../api/types'
+import { fmtSeconds } from '../lib/format'
+import { findingOf, deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
+import type { Entry } from '../lib/session'
+import { useModelLabel, useSession } from '../lib/session'
+import { Assumptions, reaskQuestion } from './Assumptions'
+import { HeroChart } from './HeroChart'
+import { attemptsSummary, HowIGotThis } from './HowIGotThis'
+import {
+  ArrowRight,
+  btnPrimary,
+  CheckIcon,
+  Chevron,
+  Code,
+  Eyebrow,
+  LockIcon,
+  QuestionHeading,
+  SpinIcon,
+  StopIcon,
+} from './ui'
+import { highlightSql, prettySql } from '../lib/sql'
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+function Finding({ text }: { text: string }) {
+  const [lead, rest] = splitFinding(text)
+  const key = keyPhrase(lead)
+  const i = key ? lead.indexOf(key) : -1
+  return (
+    <div className="flex flex-col gap-3.5">
+      <p className="m-0 font-serif text-[34px] font-normal leading-[1.28] tracking-[-0.01em] [text-wrap:pretty] max-sm:text-[26px]">
+        {i >= 0 && key ? (
+          <>
+            {lead.slice(0, i)}
+            <mark>{key}</mark>
+            {lead.slice(i + key.length)}
+          </>
+        ) : (
+          lead
+        )}
+      </p>
+      {rest && <p className="m-0 max-w-[640px] text-base text-ink2 [text-wrap:pretty]">{rest}</p>}
+    </div>
+  )
+}
+
+const Sentence = ({ children }: { children: ReactNode }) => (
+  <p className="m-0 font-serif text-[26px] leading-[1.35] [text-wrap:pretty]">{children}</p>
+)
+
+/** Elapsed seconds while a request is in flight. */
+function useElapsed(since: number, running: boolean) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    const t = setInterval(() => setNow(Date.now()), 500)
+    return () => clearInterval(t)
+  }, [running])
+  return Math.max(0, now - since)
+}
+
+function Working({ entry }: { entry: Entry }) {
+  const ms = useElapsed(entry.startedAt, true)
+  return (
+    <div role="status" className="flex flex-col gap-3">
+      <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-ink">
+        <SpinIcon />
+        Writing SQL
+        <span className="font-normal text-mute">→</span>
+        <span className="font-normal text-ink2">Safety check</span>
+        <span className="font-normal text-mute">→</span>
+        <span className="font-normal text-ink2">Running</span>
+      </p>
+      <div className="h-[3px] w-full max-w-[420px] overflow-hidden rounded bg-well" aria-hidden="true">
+        <div className="h-full w-[30%] bg-accent" style={{ animation: 'slide 1.4s ease-in-out infinite' }} />
+      </div>
+      <p className="m-0 text-[13px] text-ink3">
+        {fmtSeconds(ms)} so far · if the first SQL fails I repair it up to twice, then stop and show the last SQL and error
+      </p>
+    </div>
+  )
+}
+
+function Meta({ r }: { r: AskOut }) {
+  const label = useModelLabel(r.model)
+  const repaired = r.attempts.length > 1
+  return (
+    <p className="m-0 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-ink2">
+      <CheckIcon className="text-accent" />
+      <span>
+        Answered in {fmtSeconds(r.latency_ms)} ·{' '}
+        {repaired ? attemptsSummary(r) : 'passed the safety check first time'} · {label}
+        {r.replayed && ' · recorded response'}
+      </span>
+    </p>
+  )
+}
+
+function StoppedSql({ r }: { r: AskOut }) {
+  const last = r.attempts[r.attempts.length - 1]
+  if (!last) return null
+  return (
+    <details className="border-t border-rule pt-1">
+      <summary className="flex min-h-[44px] cursor-pointer items-center font-semibold">
+        How I got this: the stopped SQL
+      </summary>
+      <pre className="m-0 mt-2 overflow-x-auto rounded bg-well px-[18px] py-4 font-mono text-[13px] leading-[1.65]">
+        <code>{highlightSql(prettySql(last.sql))}</code>
+      </pre>
+      <ol className="m-0 mt-2 flex list-none flex-col gap-1 p-0 text-[13px] text-ink2">
+        {r.attempts.map((a, i) => (
+          <li key={i}>
+            Attempt {i + 1}: {a.error ? <span className="text-plum">{a.stage}: {a.error}</span> : 'ran'}
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
+function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
+  const { ask } = useSession()
+  const last = r.attempts[r.attempts.length - 1]
+  const byGuard = last?.stage === 'guard'
+  const rephrase = suggestRephrase(entry.question, last?.error ?? r.error)
+  return (
+    <>
+      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum">
+        {byGuard ? <LockIcon /> : <StopIcon />}
+        {byGuard
+          ? `Stopped by the safety check after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · nothing ran`
+          : `Stopped after ${r.attempts.length} attempt${r.attempts.length === 1 ? '' : 's'} · the database rejected the SQL`}
+      </p>
+      <Sentence>{last?.error ?? r.error ?? 'I could not produce a query for that.'}</Sentence>
+      {r.explanation && <p className="m-0 text-sm text-ink2">{r.explanation}</p>}
+      {rephrase && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] text-ink2">Try instead</span>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={btnPrimary} onClick={() => void ask(rephrase)}>
+              {rephrase}
+              <ArrowRight />
+            </button>
+          </div>
+        </div>
+      )}
+      <StoppedSql r={r} />
+    </>
+  )
+}
+
+function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
+  const { ask } = useSession()
+  const [reply, setReply] = useState('')
+  const q = r.clarifying_question ?? 'Can you say more about what you want to know?'
+  const choices = deriveChoices(q)
+  const send = (text: string) => ask(`${entry.question} (${text})`)
+  return (
+    <>
+      <Sentence>{q}</Sentence>
+      {choices.length > 0 && (
+        <div role="group" aria-label="Pick one" className="flex flex-col gap-2">
+          {choices.map((c) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => void send(c)}
+              className="flex min-h-[56px] w-full items-center justify-between gap-4 rounded border border-rule2 bg-white px-5 text-left"
+            >
+              <span className="font-semibold">{c}</span>
+              <Chevron className="text-accent" />
+            </button>
+          ))}
+        </div>
+      )}
+      <form
+        className="flex flex-col gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (reply.trim()) void send(reply.trim())
+        }}
+      >
+        <label htmlFor={`reply-${entry.id}`} className="text-[13px] text-ink3">
+          {choices.length > 0 ? 'Or answer in your own words.' : 'Answer in your own words.'} No SQL was written yet: asking costs less than guessing wrong.
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={`reply-${entry.id}`}
+            value={reply}
+            onChange={(e) => setReply(e.target.value)}
+            className="min-h-[44px] min-w-0 flex-1 rounded border border-rule3 bg-white px-3"
+          />
+          <button type="submit" className={btnPrimary} disabled={!reply.trim()}>
+            Reply
+          </button>
+        </div>
+      </form>
+    </>
+  )
+}
+
+function Refused({ r }: { r: AskOut }) {
+  return (
+    <>
+      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum">
+        <StopIcon />I can’t help with that{r.refusal_category ? ` · ${r.refusal_category.replace(/_/g, ' ')}` : ''}
+      </p>
+      <Sentence>{r.error ?? r.explanation ?? 'The model declined this request.'}</Sentence>
+      <p className="m-0 text-sm text-ink2">I answer questions about the card-transaction data. Ask about transactions, merchants, cards or fraud patterns.</p>
+    </>
+  )
+}
+
+function Failure({ entry }: { entry: Entry }) {
+  const e = entry.error!
+  if (e.code === 'llm_unavailable') {
+    return (
+      <>
+        <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />No model available</p>
+        <Sentence>I can’t reach a language model, so I can’t write SQL.</Sentence>
+        <p className="m-0 text-sm text-ink2">
+          Set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> and restart the API, or set{' '}
+          <Code>FSM_LLM_MODE=replay</Code> to answer from recordings. {e.reason}
+        </p>
+      </>
+    )
+  }
+  if (e.code === 'no_recording') {
+    return (
+      <>
+        <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Replay · not recorded</p>
+        <Sentence>I have no recording for this question. In replay mode I can only answer questions that were recorded.</Sentence>
+        <p className="m-0 text-sm text-ink2">
+          To ask anything, set <Code>ANTHROPIC_API_KEY</Code> in <Code>.env</Code> with{' '}
+          <Code>FSM_LLM_MODE=live</Code> and restart the API.
+        </p>
+      </>
+    )
+  }
+  return (
+    <>
+      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-plum"><StopIcon />Something went wrong</p>
+      <Sentence>{e.reason}</Sentence>
+    </>
+  )
+}
+
+function NoRows({ r }: { r: AskOut }) {
+  const text = findingOf(r)
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-2">
+        <span className="font-serif text-[72px] font-medium leading-none">0</span>
+        <p className="m-0 min-w-[260px] flex-1 font-serif text-2xl leading-[1.4] [text-wrap:pretty]">
+          {text || 'Nothing matched.'}
+        </p>
+      </div>
+      <p className="m-0 text-sm text-ink2">The query ran in {fmtSeconds(r.query_ms)} and returned no rows. Check the assumptions below, or loosen a filter.</p>
+    </>
+  )
+}
+
+export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
+  const { ask, setRerun } = useSession()
+  const navigate = useNavigate()
+  const r = entry.result
+  const headId = `q${entry.id}`
+  const busy = entry.state === 'pending'
+  const shown = entry.rerun ?? r
+
+  const body = () => {
+    if (entry.state === 'pending') return <Working entry={entry} />
+    if (entry.state === 'error') return <Failure entry={entry} />
+    if (!r) return null
+    if (r.status === 'needs_clarification') return <Clarify entry={entry} r={r} />
+    if (r.status === 'refused') return <Refused r={r} />
+    if (r.status === 'failed') return <Stopped entry={entry} r={r} />
+    // ok
+    const text = findingOf(r)
+    const empty = (shown?.row_count ?? 0) === 0
+    return (
+      <>
+        <Meta r={r} />
+        {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
+        {!empty && shown && (
+          <HeroChart data={shown} title={entry.question.split('\n')[0]} />
+        )}
+        <Assumptions
+          assumptions={r.assumptions}
+          disabled={busy}
+          onChange={(o, n) => void ask(reaskQuestion(entry.question.split('\n\n')[0], o, n))}
+        />
+        {!empty && (
+          <section
+            aria-labelledby={`next${entry.id}`}
+            className="flex flex-wrap items-center gap-x-8 gap-y-5 rounded bg-accent px-8 py-7 text-white"
+          >
+            <div className="flex min-w-0 flex-[1_1_360px] flex-col gap-1.5">
+              <h3 id={`next${entry.id}`} className="m-0 font-serif text-[26px] font-medium leading-[1.2]">
+                Turn this into a rule
+              </h3>
+              <p className="m-0 text-[15px] text-[#E4F0EA]">
+                Draft a rule from this finding, then check it on months the finding never saw.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="inline-flex min-h-[48px] items-center gap-2 rounded bg-white px-[22px] font-semibold text-accent"
+                onClick={() =>
+                  navigate('/rules', {
+                    state: {
+                      insight: text || entry.question,
+                      contextSql: r.sql,
+                      fromQuestion: entry.question.split('\n')[0],
+                      fromNumber: index + 1,
+                    },
+                  })
+                }
+              >
+                Draft the rule
+                <ArrowRight />
+              </button>
+              <button
+                type="button"
+                className="min-h-[48px] rounded border border-[#9CCBBB] bg-transparent px-[18px] font-medium text-white"
+                onClick={() => document.getElementById('composer-q')?.focus()}
+              >
+                Ask a follow-up
+              </button>
+            </div>
+          </section>
+        )}
+        <HowIGotThis result={r} rerun={entry.rerun} onRerun={(q) => setRerun(entry.id, q)} />
+      </>
+    )
+  }
+
+  return (
+    <article aria-labelledby={headId} className="flex flex-col gap-7">
+      <header className="flex flex-col gap-2.5">
+        <Eyebrow>{pad(index + 1)} · YOU ASKED</Eyebrow>
+        <QuestionHeading id={headId}>
+          <span className="whitespace-pre-line">{entry.question}</span>
+        </QuestionHeading>
+      </header>
+      <div className={`flex flex-col ${entry.state === 'done' && r?.status === 'ok' ? 'gap-7' : 'gap-4'}`}>{body()}</div>
+    </article>
+  )
+}
+
+/** One-line entry for an earlier question; expands to the full answer. */
+export function EarlierEntry({ entry, index, open, onToggle }: { entry: Entry; index: number; open: boolean; onToggle: () => void }) {
+  const r = entry.result
+  const finding = r ? splitFinding(findingOf(r))[0] : entry.state === 'pending' ? 'Working…' : (entry.error?.reason ?? '')
+  const meta = r ? (r.status === 'ok' ? `${r.row_count} row${r.row_count === 1 ? '' : 's'}` : r.status.replace('_', ' ')) : entry.state === 'pending' ? '' : 'error'
+  return (
+    <li className="border-b border-rule">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="grid min-h-[52px] w-full grid-cols-[36px_minmax(0,1fr)_auto] items-baseline gap-3 border-0 bg-transparent py-3 text-left"
+      >
+        <span className="font-mono text-xs text-ink3">{pad(index + 1)}</span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="font-semibold">{entry.question.split('\n')[0]}</span>
+          <span className="font-serif text-[17px] text-ink2">{finding}</span>
+        </span>
+        <span className="whitespace-nowrap text-[13px] text-ink3">{meta}</span>
+      </button>
+      {open && (
+        <div className="pb-8 pl-[48px] max-sm:pl-0">
+          <AnswerCard entry={entry} index={index} />
+        </div>
+      )}
+    </li>
+  )
+}

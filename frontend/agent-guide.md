@@ -1,0 +1,104 @@
+# `frontend/` — the React app
+
+Vite + React 19 + TypeScript (strict) + Tailwind 3 + TanStack Query + Recharts + React Router.
+Implements design direction **B "Casebook"** (boards in the exploration project:
+`BExplore`, `BStates`, `BRules`, `BEvals`): one centred 820 px reading column, hairline rules, no
+cards. The canonical design (as built) is kept by the main session in `design/`, not here.
+
+Run: `make dev` (API + web), or `make api` and `make web` separately; web is
+<http://localhost:5173>, `/api` is proxied to `:8000` (`vite.config.ts`). `FSM_LLM_MODE=replay`
+gives a keyless demo (only recorded questions answer; see `tests/agent-guide.md`).
+Checks: `make web-lint` (tsc + eslint), `make web-test` (vitest), `make web-build`.
+
+## Structure
+
+| Path | What |
+|---|---|
+| `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s |
+| `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building, `useModelLabel` |
+| `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table) |
+| `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase` |
+| `src/lib/verdict.ts` | `judge`: "Holds up" / "Does not hold up" and the headline sentence |
+| `src/lib/rulebook.ts` | Rule book in `localStorage` (`fsm.rulebook.v1`) |
+| `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting |
+| `src/components/` | `Shell` (header, replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart`, `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, buttons, tabs) |
+| `src/pages/` | `Explore`, `Rules`, `Evals` |
+| `src/fixtures/` | API response fixtures (`raw/*.json` captured, `index.ts` re-exports + hand-written), `evals.ts` illustrative eval report |
+| `src/test/` | Vitest + Testing Library; `helpers.tsx` has `mockApi` (a fetch router over the fixtures), `renderApp` |
+| `scripts/capture-fixtures.sh` | Re-captures `fixtures/raw/*.json` from a running API |
+
+## How it maps to the API
+
+- **Explore** → `POST /api/ask` with `{question, model, history}`; `history` is the last 5
+  answered turns (`{question, sql}`, the rerun SQL if the user edited it). `summary` (fallback
+  `explanation`) is the big finding; its first sentence is large, the rest secondary.
+- **Answer states** come from `status` plus HTTP errors: `ok` (0 rows → the "0" state),
+  `needs_clarification`, `failed` (guard/execute stage from `attempts[-1].stage`),
+  `refused`; 503 `llm_unavailable`; 404 `no_recording`; anything else a generic sentence. The API
+  answers in one response, so "working" is an indeterminate line; the attempts appear afterwards
+  ("repaired on attempt 2 of 3") from `attempts[]`.
+- **Hero chart**: one row → big figures; a time-named column with ≥ 3 rows → Recharts line; a
+  label + a rate-named column → ranked bars (top three accent) with a dashed base-rate line; other
+  label + number → ranked bars on a count column; else the table. The base rate is the overall
+  labelled fraud rate, fetched once with `POST /api/query` (`SELECT … FROM fraud_labels`) and cached.
+- **Assumptions** are the API's free-text strings; each is a button. Changing one re-asks via
+  `/api/ask` with `"<question>\n\nChange of assumption: instead of "old", use "new"."` (the earlier
+  answer is already in `history`).
+- **How I got this**: SQL tab (copy; edit → `POST /api/query`, which replaces the shown rows and is
+  marked "edited by you"), Table tab, Run details (model, attempts, time, cost, tokens).
+- **Rules** → hand-off from Explore via router state `{insight, contextSql, fromQuestion,
+  fromNumber}` → `POST /api/rules/propose` once per navigation; WHERE edit →
+  `POST /api/rules/evaluate`. Every figure shown is from the evaluation, never from the model's text.
+- **Verdict rule** (`judge`): holds up when holdout precision and recall are each ≥ 80% of the
+  discovery values and holdout lift ≥ 2 with at least one alert and one fraud caught. It is a
+  UI heuristic, not a statistical test; the thresholds live at the top of `verdict.ts`.
+- **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause.
+- **Evals**: static `fixtures/evals.ts`, stamped "Illustrative · not yet run"; "Run the eval" is disabled.
+
+## Design tokens
+
+Tailwind theme (`tailwind.config.js`): paper `#F1F2EC`, ink `#17201C`, ink2 `#46514B`, ink3
+`#5A655F`, rule `#D3D7CD`, accent `#0A6652` (deep `#074A3B`, tint `#DCEBE4`), well `#E6E9E0`, mute
+`#87918A`, highlighter `#F3D35B` (**only** the key phrase and the "Fraud" label), plum `#8C2B4A`
+(stopped states, the illustrative stamp, "Does not hold up"). Fonts: `font-serif` Newsreader
+(headings, findings, big numbers), `font-sans` Public Sans, `font-mono` JetBrains Mono — loaded
+from Google Fonts in `index.html` (offline they fall back to Georgia / system-ui / Menlo).
+SQL token classes `.kw .str .num .cm` are in `index.css`.
+
+## Fixtures
+
+`src/fixtures/raw/*.json` are **captured**: `FSM_LLM_MODE=replay` API against the real working DB
+(`var/fsm.db`), so SQL and numbers are real, but the model responses behind them are the
+hand-authored recordings in `tests/fixtures/llm` (no API key yet, T-25). Hand-written in
+`fixtures/index.ts`: `askRate` (the board's rate question, with a summary), `askNoRows`,
+`askReasked`, `errLlmUnavailable`, `proposalClarify`, `baseRateQuery`, `healthLive`. Captured
+`summary` fields are `null` (the recordings have no summary call), so captured answers show the
+explanation as the finding. Re-capture: start `FSM_LLM_MODE=replay make api`, run
+`bash frontend/scripts/capture-fixtures.sh`, then re-run `make web-test`.
+Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing stub and
+`mockApi` routes `"METHOD /path"` to fixtures.
+
+## Things to know before editing
+
+- Keep `src/api/types.ts` in step with `api/models.py`; the fixtures are typed against it.
+- A new answer state or endpoint needs a fixture and a test in the same commit (global rule 6).
+- `AnswerCard` and the session are keyed by entry id; only the newest entry is expanded, earlier
+  ones are one-line `EarlierEntry` buttons that expand in place.
+- `HeroChart` guesses rate columns by name (`rate|pct|percent|ratio|share|precision`) and treats
+  values ≤ 1 as fractions, > 1 as percent points; a rate in percent points that happens to be ≤ 1
+  is misread as a fraction. The key-phrase highlight is likewise a heuristic (first clause with a `%`).
+- Recharts' `ResponsiveContainer` is 0×0 in jsdom; tests assert on the chart's `role="img"` label, not its SVG.
+- The vite dev server proxies only `/api`; a production build needs the same proxy or the API
+  serving `dist/` (not set up).
+
+## Known issues
+
+- Replay mode answers only the 7 recorded questions; the starter suggestions use two of them.
+- `needs_clarification` choices are derived by parsing the model's question; when it does not
+  enumerate options only the reply box shows.
+- No phone design; below ~640 px columns stack and the layout holds, but it is not tuned.
+- Bundle is one 775 kB chunk (Recharts); not split.
+
+## Post-mortems
+
+None yet.
