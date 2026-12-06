@@ -1,0 +1,51 @@
+# Every check the repo runs locally, on each push and pull request. No API key: the tests and the
+# offline eval use replay fixtures and the oracle backend, and an autouse fixture fails any test
+# that tries to reach the Anthropic API.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Set up (uv sync, npm ci, working DB)
+        run: make setup
+
+      - name: Backend lint
+        run: make lint
+      - name: Backend tests
+        run: make test
+
+      - name: Frontend lint and typecheck
+        run: make web-lint
+      - name: Frontend tests
+        run: make web-test
+      - name: Frontend build
+        run: make web-build
+
+      - name: Offline eval (gold-set cross-checks + oracle pipeline run)
+        run: make eval-offline

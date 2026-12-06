@@ -218,8 +218,7 @@ Data that leaves the machine, in live mode, to the Anthropic API: the schema des
 question and recent history (earlier questions and their SQL); on a repair, the failed SQL and its
 error text; for the summary, the SQL and up to 30 result rows; for a rule draft, the insight and
 the SQL of the answer it came from; during `make eval`, the gold questions. In replay mode and in
-the tests the backend makes no network calls. The browser loads the fonts from Google Fonts in
-every mode.
+the tests nothing leaves the machine: the fonts are bundled with the app.
 
 ---
 
@@ -308,8 +307,15 @@ Offline accuracy shows the tool *can* be right; these show it *is* useful, measu
   number a Head of Fraud would care most about.
 - Clarification, refusal and repair rates and cost per session, watched for drift.
 
-None of these is logged yet; the app would record each answer, edit and saved rule with its
-session.
+The first three, and the clarification, refusal and repair rates, are logged and reported now. The API appends one JSON line per event to
+`var/events.jsonl` (git-ignored; `FSM_EVENTS_PATH`, empty turns it off): answers, SQL edits, rule
+proposals, rule evaluations and saved rules, each with the browser's session id. The fields are
+the question, SQL, status, counts, latency, cost, model and a rule's clause with its holdout metrics.
+No result rows are logged, but the free-text fields (question, SQL, clause) are logged as
+typed and may contain whatever the user entered. `uv run python -m evals.online` turns the log into a Markdown report:
+rule acceptance (proposed rules that were saved, plus hand-written saves counted apart), SQL edit rate (overall and per status), median time to first saved rule, the
+clarification / unanswerable / refusal / failure rates, repair rate, median latency and cost per
+session. Replayed demo sessions are excluded unless `--include-replay`. Post-deploy alert precision needs a deployment and is not measured in this prototype.
 
 ### Known limits of the evaluation
 
@@ -332,6 +338,7 @@ session.
 | Frontend tests | `make web-test` | 43 Vitest + Testing Library tests: every answer state, rules flow, formatting |
 | Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
 | Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
+| CI | `.github/workflows/ci.yml` | all of the above on every push and pull request (GitHub Actions; no API key needed) |
 
 The whole codebase has been through a simplify pass and code reviews by fresh agents that had none
 of the implementer's context, and every change to `main` since gets the same. The last review of
@@ -346,7 +353,7 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 - **No live run yet.** The model comparison and the default model wait on it, and the replay demo
   uses hand-written responses (authored on the real data, but not the model's own words). The first live run also confirms that the API accepts structured
   output, adaptive thinking and the refusal fallback together, and that prompt caching takes effect.
-- **Online metrics are designed, not logged** (see above).
+- **Online metrics** are logged and reported locally (see above) but have not yet seen real use; post-deploy precision is not measured.
 - **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;
   a rule that reads `transactions` in a subquery can look outside its scoring window. Whether the
   core should refuse both is an open product decision.

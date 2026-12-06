@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 Status = Literal["ok", "needs_clarification", "unanswerable", "failed", "refused"]
 
@@ -92,6 +92,8 @@ class AskOut(BaseModel):
 
 class QueryIn(BaseModel):
     sql: str = Field(min_length=1, max_length=20000)
+    # The SQL of the answer being edited, so the edit rate can be computed (logged, not run).
+    from_sql: str | None = Field(default=None, max_length=20000)
 
 
 class QueryOut(BaseModel):
@@ -157,6 +159,19 @@ class ProposeOut(BaseModel):
     usage: UsageOut = UsageOut()
     latency_ms: float = 0.0
     replayed: bool = False
+
+
+class EventIn(BaseModel):
+    """A browser-reported event (strict: unknown fields are a 422, so nothing else gets logged)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["rule_saved"]
+    where_clause: str = Field(min_length=1, max_length=5000)
+    status: Literal["Draft", "Candidate", "Rejected"]
+    precision: float | None = None
+    recall: float | None = None
+    alerts: int | None = None
 
 
 class ReplayQuestionsOut(BaseModel):

@@ -63,6 +63,8 @@ reference; `frontend/agent-guide.md` lists where the build deviates.
 - `make eval EVAL_YES=1` (or `ARGS="--max-cost 5"`) — **live** model eval on Sonnet / Opus / Haiku
   5.5; needs `ANTHROPIC_API_KEY`, prints a cost estimate (≈ $6.40 upper) and spends money.
   Reports land in `evals/results/<stamp>-<mode>/` (git-ignored). See `evals/agent-guide.md`.
+- CI: `.github/workflows/ci.yml` runs `make setup`, both lints, both test suites, the web build and
+  `make eval-offline` on every push (no key needed). Keep it in step when a check is added.
 - `node scripts/check-guides.mjs` — guides reviewed for every changed directory
   (`--strict` exits 1, for CI; `--range=main..HEAD` for a branch).
 - `node scripts/capped.mjs <seconds> -- <cmd>` — run any long command with a hard time cap

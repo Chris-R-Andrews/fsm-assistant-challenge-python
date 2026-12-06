@@ -7,13 +7,14 @@ import * as fx from '../fixtures'
 type Handler = (body: unknown, url: string) => { status?: number; body: unknown } | Promise<{ status?: number; body: unknown }>
 export type Routes = Record<string, Handler | { status?: number; body: unknown }>
 
-export const calls: { url: string; method: string; body: unknown }[] = []
+export const calls: { url: string; method: string; body: unknown; headers: Record<string, string> }[] = []
 
 /** Default responses for the endpoints every page touches. */
 export const baseRoutes: Routes = {
   'GET /api/health': { body: fx.healthLive },
   'GET /api/models': { body: fx.modelsOut },
   'GET /api/schema': { body: fx.schemaOut },
+  'POST /api/events': { body: null },
   'GET /api/replay/questions': { body: fx.replayQuestions },
   'GET /api/evals/latest': { status: 404, body: { detail: { error: 'no_eval_results', reason: 'No eval run found.' } } },
   'POST /api/query': (body) => {
@@ -32,7 +33,7 @@ export function mockApi(routes: Routes) {
     vi.fn(async (url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       const body = init?.body ? JSON.parse(init.body as string) : undefined
-      calls.push({ url, method, body })
+      calls.push({ url, method, body, headers: (init?.headers ?? {}) as Record<string, string> })
       const h = all[`${method} ${url}`]
       if (!h) throw new Error(`No mock for ${method} ${url}`)
       const r = typeof h === 'function' ? await h(body, url) : h

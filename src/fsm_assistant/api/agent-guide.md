@@ -23,7 +23,8 @@ the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
 | `GET /api/evals/latest?mode=` | → `{run_dir, run, summary}` of the newest `evals/results/*/summary.json` (optionally of one mode: `oracle`/`live`/`replay`); `run.db_path` is left out. Directory: `FSM_EVALS_DIR` or `evals/results/` | 404 `no_eval_results` |
 | `GET /api/replay/questions` | → `{questions: [str]}` — replay mode: questions with a recorded answer in any of `Settings.replay_dirs` (refusals, clarifications, unanswerable replies and non-SELECT recordings left out); `[]` in other modes | |
 | `POST /api/ask` | `{question, model?, history?: [{question, sql?}], summarize?=true}` → `AskOut` | 400 `unknown_model`; 404 `no_recording` (replay mode); 503 `llm_unavailable` |
-| `POST /api/query` | `{sql}` → `{sql, columns, rows, row_count, truncated, limit_added, query_ms}` — hand-edited SQL through the same guard | 400 `guard_rejected` / `sqlite_error`; 408 `timeout` |
+| `POST /api/query` | `{sql, from_sql?}` (`from_sql` = the answer's SQL being edited; logged as `sql_edited`, not run) → `{sql, columns, rows, row_count, truncated, limit_added, query_ms}` — hand-edited SQL through the same guard | 400 `guard_rejected` / `sqlite_error`; 408 `timeout` |
+| `POST /api/events` | `{type: "rule_saved", where_clause, status, precision?, recall?, alerts?}` → 204. Browser-reported usage event (the rule book is in localStorage); `extra=forbid` and a single allowed `type`, so nothing else can be logged | 422 on any unknown field/type |
 | `POST /api/rules/evaluate` | `{where_clause}` → `RuleEvaluationOut` | 400 `invalid_rule` |
 | `POST /api/rules/propose` | `{insight, model?, context_sql?}` → `ProposeOut` | as `/api/ask` |
 
@@ -70,6 +71,16 @@ base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined),
 - `/api/ask` and `/api/rules/propose` return **200 for model-level outcomes** (failed,
   clarification, unanswerable, refusal) — the UI renders them; HTTP errors are for bad input or an
   unreachable model.
+- **Usage events** (`fsm_assistant.events`, off when `FSM_EVENTS_PATH` is empty): `/api/ask` logs
+  `answer_returned` (question, SQL, status, repairs = attempts − 1, latency, cost, model, row
+  count; never rows), `/api/query` with `from_sql` logs `sql_edited` (with `ok`, also when the guard or the database rejects it), `/api/rules/evaluate` logs
+  `rule_evaluated`, `/api/rules/propose` logs `rule_proposed` (both with the holdout precision /
+  recall / alerts), `/api/events` logs the browser's `rule_saved`. Every route reads the optional
+  `X-FSM-Session` header (the browser's per-session UUID; absent = null). Logging runs after the
+  work and swallows its own failures. A 404/503 from `/api/ask` (`LLMError`, `DatabaseMissing`)
+  is caught in the endpoint, logged as `answer_returned` status `error` and re-raised. `/api/events`
+  rejects non-finite numbers with 422 `invalid_event` (checked in the route: FastAPI cannot encode
+  NaN into its own 422 body). To log a new field, add it to `EVENT_FIELDS` in the core.
 - `/api/query` is an addition beyond the original brief: it lets the FSM edit the generated
   SQL and rerun it, through the same guard.
 - Keep the response models in step with the core dataclasses (`AskResult`, `RuleEvaluation`,
