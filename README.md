@@ -20,7 +20,7 @@ The original brief is kept in [`INTERVIEW_BRIEF.md`](INTERVIEW_BRIEF.md).
 - [GenAI risks and how they are handled](#genai-risks-and-how-they-are-handled)
 - [Evaluation](#evaluation)
 - [Testing and quality](#testing-and-quality)
-- [Limitations and what I would build next](#limitations-and-what-i-would-build-next)
+- [Future direction](#future-direction)
 - [How it was built](#how-it-was-built)
 - [Repository layout](#repository-layout)
 
@@ -428,21 +428,90 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 
 ---
 
-## Limitations and what I would build next
+## Future direction
 
-- **One live run.** The model comparison rests on a single run of 60 questions and 8 rule
+The prototype was scoped to the 4–5 hours the brief estimates. This section is what I would
+do next: the limits of the current version, where it could improve, and how it would go to
+production.
+
+### Known limitations of this version
+
+- **One live eval run.** The model comparison rests on a single run of 60 questions and 8 rule
   insights; a few items move a category by many points. Repeated runs (and a larger gold set)
   would show the spread. The 5 "method" questions were added after that run: the oracle run
   covers them, the next live run will score them.
-- **Online metrics** are logged and reported locally (see above) but have not yet seen real use; post-deploy precision is not measured.
-- **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;
-  a rule that reads `transactions` in a subquery can look outside its scoring window. Whether the
-  core should refuse both is an open product decision.
-- **The verdict thresholds** (80% retention, 2× lift; `RETENTION` and `MIN_LIFT` in `rules.py`) are a starting point to agree with the fraud
-  team; a loose rule like "amount over $500" still passes at about 8.5× lift.
-- **Next:** stream answers as they are generated; model-generated follow-up questions and candidate
-  rules from an answer; let the FSM combine and compare saved rules (overlap, combined precision); export
-  a rule in the production rule engine's format; a shared, server-side rule book.
+- **Single user, single machine.** The rule book lives in the browser's localStorage, the usage
+  log is a local JSONL file, and there is no sign-in. Two FSMs cannot share rules, and clearing
+  the browser loses them.
+- **One investigation at a time.** Past questions stay in the page until it is reloaded; there
+  is no saved list of investigations and no "start a new one" (T-73, design not started).
+- **Answers arrive in one piece.** A live answer takes about 3–12 s (median about 6 s over the
+  answers logged so far; the eval's 2.6 s p50 leaves out the summary call), and the UI shows a
+  working line, not progress.
+- **Rules can still look outside their window.** A rule that filters on a fixed date range is
+  caught by the evals but accepted by the app; a rule that reads `transactions` in a subquery can
+  see outside its scoring window, and the evals catch only the date-filtered cases (T-45, T-53:
+  an open product decision).
+- **The verdict thresholds** (80% retention, 2× lift; `RETENTION` and `MIN_LIFT` in `rules.py`)
+  are a starting point to agree with the fraud team; a loose rule like "amount over $500" still
+  passes at about 8.5× lift.
+- **The figure check flags derived numbers.** A sum or difference the summary works out is not in
+  the rows, so it is listed as "not found" even when it is right.
+- **Online metrics** are logged and reported locally but have not seen real use; post-deploy
+  alert precision cannot be measured without deployed rules.
+- **Spend is what this machine logged (T-77).** The all-time figure adds live answers, rules and eval
+  runs; scripts run with the usage log off (the demo recording) are not in it, and the Anthropic
+  API has no endpoint for the prepaid balance (organisation cost needs an Admin API key).
+- **Explanations are prompt-bound only (T-76).** An answer about the method is not figure-checked the way
+  a result summary is; the prompt alone keeps it to what the schema and method notes say.
+
+### Where it could improve
+
+- **Product:** stream answers as they are generated; suggest follow-up questions and candidate
+  rules from an answer; combine and compare saved rules (overlap, combined precision and alert
+  volume); a shared, server-side rule book with review and approval; export a rule in the
+  production rule engine's format.
+- **Answer quality:** a larger gold set written with the fraud team, including multi-turn
+  follow-ups; repeated live runs to report variance; few-shot examples drawn from questions the
+  FSMs actually ask; a semantic layer (named metrics such as "fraud rate" and "alert rate") so
+  the model composes definitions rather than re-deriving them.
+- **Rules:** more than one holdout window (rolling backtests), confidence intervals on precision
+  for small alert counts, cost-weighted scoring (fraud dollars caught against review cost),
+  and refusing look-ahead rules in the core.
+- **Code:** share the repair loop between questions and rules; generate the API models from the
+  core dataclasses (T-54).
+
+### Taking it to production
+
+- **Data access.** Point the executor at a read replica or warehouse (Snowflake, BigQuery,
+  Postgres) through a role that can only `SELECT` on an allowlisted set of views, with row-level
+  security per client; keep the guard, parsing with the warehouse's sqlglot dialect and with the prompt and gold set
+  rewritten for that dialect (transpiling SQLite SQL is lossy for date functions), and replace
+  the SQLite authorizer with the warehouse's own permissions, statement timeouts and result
+  limits.
+- **PII.** Card and cardholder columns would be masked in the views the model can see; the
+  schema the model reads would list only those views; result rows would go to the model only as
+  the summary sample (up to 30 rows today, unmasked), and that sample masked.
+- **Service.** The FastAPI app in a container behind the company's SSO (OIDC), with per-user
+  identity on every request; the React build served from a CDN; the rule book, investigations
+  and usage events in Postgres instead of localStorage and a JSONL file.
+- **Model access.** Anthropic API with the key in a secrets manager, or Claude on Amazon Bedrock /
+  Google Vertex AI to use the existing cloud agreement and IAM roles instead of an API key;
+  per-user and per-day budgets; retries with backoff (the SDK already retries twice) and a
+  fallback model; prompt caching as today.
+- **Observability.** Structured logs and traces per question (prompt version, model, tokens, cost,
+  repairs, guard rejections), dashboards for the online metrics in the README, and alerts on
+  guard-rejection spikes or cost anomalies.
+- **Release safety.** The offline eval and oracle run on every push in CI (as today) and become a
+  required check; a live eval gates a prompt or model change; new prompts roll out behind a flag
+  to a few users first, with the online metrics compared before and after.
+- **Rule deployment.** A saved rule is a proposal, never live: it goes to the fraud team's rule
+  engine through their review, runs in shadow mode (alerts logged, not acted on) before it blocks
+  anything, and its live precision feeds back into the app.
+- **Governance.** An audit log built on the usage log, which already records each question, SQL
+  statement and rule: add the author's identity and append-only storage; data retention for
+  prompts and results agreed with compliance; Anthropic's zero-data-retention arrangement for
+  direct API use (or the cloud provider's data terms on Bedrock / Vertex).
 
 ---
 
