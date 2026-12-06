@@ -14,6 +14,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — deploy and manual steps
 
+- [ ] **T-84** Submission: push `main` to a new standalone private repository (the fork is public and GitHub cannot make a fork private), invite Bodé, submit the URL through the assignment link by Mon 7 Dec (cutoff Tue 8 Dec 15:45 GMT); decide what to do with the public fork. Demo plan and Q&A: https://claude.ai/artifact/MmgyUjh81QF6WjCS5NmYBm · external review, 2026-12-06 · added 2026-12-06
+
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
 
@@ -70,6 +72,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
+- [x] **T-83** External review fixes: cut-off results reported when the guard adds (or finds its own) LIMIT, also on reruns; an edited query keeps its result apart from the model's finding (label, no grounding line, no rule handoff); grounding badge reworded as a numeric consistency check; README reviewer path, backtest-window wording, test counts · external review, 2026-12-06 · added 2026-12-06 · done in this commit
 - [x] **T-79** Ask box — autocomplete from questions already asked (all investigations, archived included); picking one reuses the saved answer instead of a new model call (same question + model + earlier context), re-running its SQL for free. Design first: added to the T-73 exploration · you, 2026-12-06 · added 2026-12-06 · done: Composer combobox "Asked before", reuse with SQL re-run and "Ask the model again"; merged b8a4161
 - [x] **T-73** Investigations — no way to see past investigations or start a new one (only a page reload, which loses the old one). Design published (exploration, not built): https://claude.ai/artifact/6BNZzwVj3cG2SZAXEA4LYk — an Investigations page, "New investigation" that saves the current one and starts with no history, reopen shows saved answers without re-running. Decided by you, 2026-12-06: an investigation is an Explore session, so they are switched from a drop-down under the title (no separate page); archive only, never delete (keeps the saved responses for re-use); a rule points back to the investigation it came from · you, 2026-12-06 · added 2026-12-06 · done: Investigations drop-down, New investigation, archive, rule links back; merged b8a4161
 - [x] **T-78** Investigations design questions (page or drop-down, delete or archive, rules linked) · added 2026-12-06 · answered by you, 2026-12-06: drop-down, archive, rules link back (written into T-73)

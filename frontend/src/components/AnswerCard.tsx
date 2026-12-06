@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import type { AskOut } from '../api/types'
 import { fmtDay, fmtSeconds, humanize, plural } from '../lib/format'
 import { findingOf, deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
+import { isEdited } from '../lib/investigations'
 import type { Entry } from '../lib/session'
 import { useModelLabel, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
@@ -49,15 +50,16 @@ function Finding({ text }: { text: string }) {
   )
 }
 
-/** Whether every figure in the summary was found in the result (checked by the API, T-65). */
+/** Numeric consistency check (API, T-65): every figure in the summary appears in the rows, question
+ * or SQL. It cannot tell that a figure is attributed to the right group or period. */
 function Grounding({ g }: { g: AskOut['grounding'] }) {
   if (!g.checked || !g.figures) return null
   const n = g.ungrounded.length
   return (
     <p className="m-0 text-[13px] text-ink3">
       {n
-        ? `${plural(n, 'figure')} not found in the results: ${g.ungrounded.join(', ')}`
-        : 'All figures match the query results'}
+        ? `${plural(n, 'figure')} not found in the results, question or SQL: ${g.ungrounded.join(', ')}`
+        : 'Numeric consistency check: every figure in the summary appears in the results, question or SQL'}
     </p>
   )
 }
@@ -368,11 +370,21 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     // ok
     const text = findingOf(r)
     const empty = (shown?.row_count ?? 0) === 0
+    // The finding, grounding and rule handoff come from the model's query. Once the FSM edits the
+    // SQL and the result changes, they no longer describe what is shown (review, 2026-12-06).
+    const edited = isEdited(entry)
     return (
       <>
         {entry.reused ? <ReusedStrip entry={entry} reused={entry.reused} editRunning={editRunning} /> : <Meta r={r} />}
-        {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
-        <Grounding g={r.grounding} />
+        {edited && (
+          <p className="m-0 text-[13px] font-semibold text-plum">
+            Original interpretation: this finding describes the model&apos;s query, not your edited
+            SQL.{' '}
+            {empty ? 'Your edited SQL returned no rows.' : 'The chart and rows below are from your edit.'}
+          </p>
+        )}
+        {empty && !edited ? <NoRows r={r} /> : text && <Finding text={text} />}
+        {!edited && <Grounding g={r.grounding} />}
         {!empty && shown && (
           <HeroChart data={shown} title={questionTitle(entry.question)} baseRate={r.base_rate} />
         )}
@@ -391,13 +403,16 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                 Create a rule
               </h3>
               <p className="m-0 text-[15px] text-[#E4F0EA]">
-                Draft a rule from this finding and score it on the discovery ({win.discovery}) and holdout ({win.holdout}) windows.
+                {edited
+                  ? 'The finding is from the original query, not your edit. Ask a follow-up about the edited result to get a finding you can turn into a rule.'
+                  : `Draft a rule from this finding and score it on the discovery (${win.discovery}) and holdout (${win.holdout}) windows.`}
               </p>
             </div>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
-                className="inline-flex min-h-[48px] items-center gap-2 rounded bg-white px-[22px] font-semibold text-accent"
+                disabled={edited}
+                className="inline-flex min-h-[48px] items-center gap-2 rounded bg-white px-[22px] font-semibold text-accent disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() =>
                   navigate('/rules', {
                     state: {
@@ -446,7 +461,14 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
 export function EarlierEntry({ entry, index, open, onToggle }: { entry: Entry; index: number; open: boolean; onToggle: () => void }) {
   const r = entry.result
   const finding = r ? splitFinding(findingOf(r))[0] : entry.state === 'pending' ? 'In progress' : (entry.error?.reason ?? '')
-  const meta = r ? (r.status === 'ok' ? plural(r.row_count, 'row') : r.status.replace('_', ' ')) : entry.state === 'pending' ? '' : 'error'
+  const rows = entry.rerun?.row_count ?? r?.row_count ?? 0
+  const meta = r
+    ? r.status === 'ok'
+      ? `${plural(rows, 'row')}${entry.rerun && entry.rerun.sql !== r.sql ? ' · edited' : ''}`
+      : r.status.replace('_', ' ')
+    : entry.state === 'pending'
+      ? ''
+      : 'error'
   return (
     <li className="border-b border-rule">
       <button

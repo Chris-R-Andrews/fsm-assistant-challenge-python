@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from contextlib import closing
+
 import pytest
 
+from fsm_assistant.db import execute
 from fsm_assistant.guard import GuardError, check_sql
 
 VALID = [
@@ -124,3 +127,48 @@ def test_blob_builders_are_refused(ctx):
     for fn in ("zeroblob(1000000000)", "randomblob(1000000000)"):
         with pytest.raises(GuardError, match="not allowed"):
             check_sql(f"SELECT {fn}", ctx.schema)
+
+
+def _run(ctx, sql: str, max_rows: int):
+    """Guard ``sql`` and execute it as the workflow and /api/query do."""
+    guarded = check_sql(sql, ctx.schema, max_rows=max_rows)
+    with closing(ctx.connect()) as conn:
+        return guarded, execute(conn, guarded.run_sql, max_rows=max_rows)
+
+
+def test_added_limit_runs_one_row_ahead_but_shows_the_cap(ctx):
+    guarded = check_sql("SELECT id FROM transactions", ctx.schema, max_rows=50)
+    assert guarded.sql.endswith("LIMIT 50")  # what the FSM sees and follow-ups send
+    assert guarded.run_sql.endswith("LIMIT 51")  # what runs, so truncation can be seen
+
+
+def test_implicit_limit_reports_cut_off_results(ctx):
+    # The fixture has 26 transactions: more than the cap, so the result is cut off.
+    guarded, res = _run(ctx, "SELECT id FROM transactions ORDER BY id", max_rows=10)
+    assert guarded.limit_added
+    assert res.row_count == 10 and res.truncated
+
+
+def test_implicit_limit_with_exactly_the_cap_is_not_truncated(ctx):
+    guarded, res = _run(ctx, "SELECT id FROM transactions ORDER BY id", max_rows=26)
+    assert guarded.limit_added
+    assert res.row_count == 26 and not res.truncated
+
+
+def test_explicit_limit_is_not_reported_as_truncated(ctx):
+    guarded, res = _run(ctx, "SELECT id FROM transactions ORDER BY id LIMIT 5", max_rows=10)
+    assert not guarded.limit_added and guarded.run_sql == guarded.sql
+    assert res.row_count == 5 and not res.truncated
+
+
+def test_rerunning_the_shown_sql_still_detects_truncation(ctx):
+    # The shown SQL carries the guard's LIMIT; reuse, Edit and rerun and follow-ups send it back.
+    first = check_sql("SELECT id FROM transactions ORDER BY id", ctx.schema, max_rows=10)
+    again, res = _run(ctx, first.sql, max_rows=10)
+    assert again.limit_added and again.sql == first.sql
+    assert res.row_count == 10 and res.truncated
+
+
+def test_an_explicit_limit_with_offset_is_the_users(ctx):
+    guarded = check_sql("SELECT id FROM transactions LIMIT 10 OFFSET 5", ctx.schema, max_rows=10)
+    assert not guarded.limit_added and guarded.run_sql == guarded.sql

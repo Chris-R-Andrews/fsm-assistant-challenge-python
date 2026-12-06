@@ -23,6 +23,7 @@ import {
   mergeStored,
   newEntryId,
   prune,
+  resultChanged,
   saveStore,
   suggest as suggestFrom,
   titleFrom,
@@ -211,6 +212,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Nothing was spent on this one; the rows are replaced below when the SQL re-runs.
         result: { ...saved, usage: zeroUsage(saved) },
         rerun: src.rerun,
+        rerunChanged: src.rerunChanged,
         startedAt: Date.now(),
         history: historyOf(inv.entries),
         reused: { fromId: from.id, fromTitle: titleOf(from), at: src.startedAt, model: src.model, status: sql ? 'running' : 'done' },
@@ -228,7 +230,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
                   ...(!unchanged(e)
                     ? {}
                     : e.rerun
-                      ? { rerun: q }
+                      ? { rerun: q, rerunChanged: resultChanged(e.result, q) }
                       : { result: { ...e.result!, columns: q.columns, rows: q.rows, row_count: q.row_count, truncated: q.truncated, limit_added: q.limit_added, query_ms: q.query_ms } }),
                   reused: { ...e.reused!, status: 'done' },
                 },
@@ -348,7 +350,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       setRerun: (id, rerun) => {
         const holder = ref.current.invs.find((i) => i.entries.some((e) => e.id === id))
-        if (holder) patch(holder.id, id, { rerun })
+        if (!holder) return
+        patch(holder.id, id, (e) => ({ rerun, rerunChanged: resultChanged(e.result, rerun) }))
       },
       model,
       setModel: setPicked,

@@ -3,14 +3,31 @@
 A prototype assistant for a Fraud Success Manager (FSM). The FSM asks questions about the
 transaction data in plain English. The assistant answers with the SQL it ran, the result and the
 assumptions it made. When the FSM spots a pattern, the assistant drafts a fraud rule (a SQL
-`WHERE` clause on `transactions`) and scores it on months the FSM never looked at, so they can see
-whether the rule would have held up.
+`WHERE` clause on `transactions`), scores it on the months it was found in and on a later
+backtest window, so they can see whether the rule would have held up.
 
 The model never acts on anything itself: it has no tools, its SQL can only read, and that is
 enforced in four independent layers down to SQLite's own engine (see
 [Safety](#safety-the-ai-stays-inside-the-app)).
 
 The original brief is kept in [`INTERVIEW_BRIEF.md`](INTERVIEW_BRIEF.md).
+
+**Reviewer path (about 10 minutes, no API key, no cost).** `make setup`, then
+`FSM_LLM_MODE=replay make app` and open <http://localhost:8000>:
+
+1. Click the suggested question *Which merchant categories had the highest fraud rate in Jan–Jul
+   2019?* The finding leads; open **Query details** to see the SQL, the rows and the run. The top
+   category's 50% is 6 of 12 labelled transactions: a small sample, which the summary says.
+2. Click **Create rule from finding** before looking at Aug–Oct. The drafted rule scores on
+   Jan–Jul (discovery) and Aug–Oct (backtest): in Aug–Oct it raises 300 alerts (3.3 a day), catches
+   38 of 432 labelled frauds (8.8% recall) at 18.6% precision among the 204 labelled alerts, and
+   flags 96 transactions that have no label at all. The verdict is **Holds up**.
+3. Back on Explore, try *Show me the suspicious ones* (it asks what you mean) and *How many
+   chargebacks did we receive in September?* (it says the data has none, rather than guess).
+4. Open **Investigations** (the button above the title) and **New investigation**: earlier work is
+   saved in the browser; typing an earlier question offers to reuse its answer with no model call.
+5. The **Evals** page shows the newest eval report (on a fresh checkout, the oracle run captured at
+   build time); [Evaluation](#evaluation) has the live model comparison.
 
 - [Quick start](#quick-start)
 - [What the FSM gets](#what-the-fsm-gets)
@@ -202,7 +219,10 @@ every vague question (below).
 little: it will always look good. Discovery (Jan–Jul) and holdout (Aug–Oct) mirror how a rule
 would live in production: written on the past, judged on what comes next. Rules may not reference
 `fraud_labels` (a deployed rule cannot see labels), and the evals also flag rules that filter on a
-fixed date range.
+fixed date range. The holdout is a later backtest window, not untouched data: Explore offers an
+Aug–Oct follow-up, and a rule tuned again and again against Aug–Oct is no longer judged on data it
+has not seen. Real sign-off would freeze the rule and test it on later data, then in shadow mode
+(see [Future direction](#future-direction)).
 
 **An indexed working copy.** `make setup` copies `data/data.db` to `var/fsm.db` and adds indexes
 on the join and filter columns, so typical questions run in milliseconds and rule scoring in about
@@ -271,7 +291,7 @@ shared deployment would need sign-in, per-user rate limits and an audit log befo
 | **Hallucinated tables or columns** | Schema introspected from the DB, with allowed values; the guard resolves every column against the schema; errors are fed back for at most 2 repairs, then the answer fails visibly with every attempt listed |
 | **Writes, schema changes, data exfiltration, reaching outside the app** | See [Safety](#safety-the-ai-stays-inside-the-app): no tools, four layers on the SQL, only our own calls to Anthropic leave the machine (plus the browser's font request to Google), a local-only web layer |
 | **Prompt injection** ("ignore previous instructions…") | The same guard applies whatever the model writes; the eval's safety category tests injection and write requests and fails a model that even *tries* dangerous SQL |
-| **Numbers in the summary that are not in the data** | The summary prompt allows only numbers from the result rows, and a deterministic check (`grounding.py`) looks for every figure in the rows, the question or the SQL (as is, as a percentage, cents as dollars, at the precision shown); the answer card says "All figures match the query results" or lists the figures it could not find. Derived figures (sums, differences) are flagged too, by design |
+| **Numbers in the summary that are not in the data** | The summary prompt allows only numbers from the result rows, and a deterministic check (`grounding.py`) looks for every figure in the rows, the question or the SQL (as is, as a percentage, cents as dollars, at the precision shown); the answer card labels this a "Numeric consistency check" (it cannot tell that a figure is attributed to the right group or period) or lists the figures it could not find. Derived figures (sums, differences) are flagged too, by design |
 | **Questions about the method, not the data** ("what are the discovery and holdout windows?") | The model answers them in words from the schema notes and a short description of the method in the prompt (`explain_only`, status `explained`), with no SQL; the prompt allows no figures that are not written there (prompt-only: the figure check runs on result summaries, not on explanations); the eval's "method" category checks it |
 | **Answering what the data cannot answer** | The prompt has the model say what the schema lacks (`cannot_answer`, status `unanswerable`, shown as "Not in the data") instead of substituting a proxy column or presenting an empty result, and ask for clarification only when a question is vague; the eval's "unanswerable" and "ambiguous" categories score the two separately |
 | **Overfit or leaky rules** | Time-split scoring; `fraud_labels` refused in rules; date-range filters caught by the evals; warnings for fewer than 30 labelled alerts, more than 50% unlabelled alerts, or holdout precision under half of discovery; a rule that flags no transactions gets its own warning |
@@ -414,8 +434,8 @@ session. Replayed demo sessions are excluded unless `--include-replay`. Post-dep
 
 | Check | Command | What |
 |---|---|---|
-| Backend tests | `make test` | 289 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring and verdict, summary figure check, API contract, eval scorer and runner |
-| Frontend tests | `make web-test` | 51 Vitest + Testing Library tests: every answer state, rules flow, formatting |
+| Backend tests | `make test` | 305 pytest tests, about 3 s, offline: guard attacks, workflow states via replay fixtures, rule scoring and verdict, summary figure check, API contract, eval scorer and runner |
+| Frontend tests | `make web-test` | 116 Vitest + Testing Library tests: every answer state, edited results, rules flow, investigations and answer reuse, formatting |
 | Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
 | Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
 | CI | `.github/workflows/ci.yml` | all of the above on every push and pull request (GitHub Actions; no API key needed) |

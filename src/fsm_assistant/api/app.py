@@ -230,7 +230,7 @@ def create_app(
             with closing(ctx.connect()) as conn:
                 qr = execute(
                     conn,
-                    guarded.sql,
+                    guarded.run_sql,
                     max_rows=settings.max_rows,
                     timeout_s=settings.query_timeout_s,
                 )

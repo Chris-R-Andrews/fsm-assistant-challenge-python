@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest'
 import * as fx from '../fixtures'
 import { legacyInvestigation, savedInvestigation, seedInvestigations } from '../fixtures/investigations'
 import {
+  isEdited,
+  resultChanged,
   blankInvestigation,
   findReusable,
   KEEP_ARCHIVED_ROWS,
@@ -936,3 +938,20 @@ describe('Review fixes', () => {
     expect(askCalls()).toHaveLength(1)
   })
 })
+
+describe('edited results', () => {
+  it('decides "edited" when the rerun runs, so trimmed saved rows cannot undo it', () => {
+    const q = { ...fx.queryResult }
+    const changed = resultChanged(fx.askRate, q)
+    expect(changed).toBe(true)
+    expect(resultChanged(fx.askRate, { ...q, sql: fx.askRate.sql ?? '' })).toBe(false)
+    // Saved copies may lose their rows (row cap, archived trim): the stored flag still holds.
+    const trimmed = {
+      id: 'e1', question: 'q', model: 'm', state: 'done' as const, startedAt: 1, history: [],
+      result: { ...fx.askRate, rows: [] }, rerun: { ...q, rows: [] }, rerunChanged: changed,
+    }
+    expect(isEdited(trimmed)).toBe(true)
+    expect(isEdited({ ...trimmed, rerunChanged: false })).toBe(false)
+  })
+})
+

@@ -171,7 +171,7 @@ function RunDetails({ result, rerun }: { result: AskOut; rerun?: QueryOut }) {
       'Tokens',
       `${fmtInt(u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens)} in (${fmtInt(u.cache_read_input_tokens)} cached) · ${fmtInt(u.output_tokens)} out`,
     ],
-    ['Rows', `${fmtInt((rerun ?? result).row_count)} · ${result.limit_added ? 'LIMIT added' : 'no LIMIT added'}`],
+    ['Rows', `${fmtInt((rerun ?? result).row_count)} · ${(rerun ?? result).limit_added ? 'LIMIT added' : 'no LIMIT added'}`],
   ]
   return (
     <>

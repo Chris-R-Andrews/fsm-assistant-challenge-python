@@ -197,3 +197,16 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
   question with its own blank line lost its second paragraph when an assumption changed.
   `originalQuestion` now strips only the `Assumption change:` suffix; `questionTitle` joins lines.
   Read the format back by its marker, never by splitting on whitespace.
+
+### Edited results (review, 2026-12-06)
+
+After **Edit and rerun**, the chart and rows show the edit, but the finding, the grounding line and
+the rule handoff all come from the model's query. `AnswerCard` treats an entry as edited (`isEdited` in
+`lib/investigations.ts`) when the rerun's SQL differs and its result differs too. That is decided
+once, when the rerun runs (`resultChanged` → `Entry.rerunChanged`), because saved rows are capped
+or dropped and cannot be compared later (older saves without the flag count as edited); the collapsed earlier entry then shows the edit's row count and
+"· edited", and an edit with no rows says so: it labels the finding "Original interpretation", hides the
+grounding line, and disables **Create rule from finding** (ask a follow-up to get a finding for the
+edited query). The grounding line is worded as a "Numeric consistency check": it only finds each
+figure somewhere in the rows, question or SQL, not that it is attributed to the right group.
+

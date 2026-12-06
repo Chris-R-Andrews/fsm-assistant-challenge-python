@@ -34,6 +34,9 @@ export interface Entry {
   error?: ApiError
   /** Result of a hand-edited rerun through POST /api/query, replacing the shown rows. */
   rerun?: QueryOut
+  /** Whether that rerun's result differs from the model's answer, decided when it ran (stored rows
+   * are capped or dropped, so they cannot be compared later). Older saves lack it: see `isEdited`. */
+  rerunChanged?: boolean
   startedAt: number
   /** Last change to this entry (answer, rerun, replace); the newer copy wins when two tabs hold it. */
   updatedAt?: number
@@ -315,3 +318,16 @@ export function suggest(text: string, model: string, history: ContextTurn[], inv
   }
   return [...byQuestion.values()].sort((a, b) => b.entry.startedAt - a.entry.startedAt).slice(0, SUGGESTIONS_MAX)
 }
+
+/** Whether the FSM's edited SQL gave a different result from the model's (not just new SQL text). */
+export function isEdited(e: Entry): boolean {
+  if (!e.result || !e.rerun || e.rerun.sql === e.result.sql) return false
+  return e.rerunChanged ?? true
+}
+
+/** Whether a rerun's result differs from the answer it replaces, compared in full when it runs. */
+export function resultChanged(result: AskOut | undefined, q: QueryOut): boolean {
+  if (!result || q.sql === result.sql) return false
+  return JSON.stringify([q.columns, q.rows]) !== JSON.stringify([result.columns, result.rows])
+}
+

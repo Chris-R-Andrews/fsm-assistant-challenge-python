@@ -94,7 +94,10 @@ class GuardError(Exception):
 
 @dataclass
 class GuardResult:
-    sql: str  # the SQL to execute (with LIMIT added if it had none)
+    sql: str  # the SQL shown and stored (with LIMIT max_rows added if it had none)
+    # The SQL to execute: ``sql``, except that an added LIMIT asks for one row more, so the
+    # executor can tell "exactly max_rows" from "cut off at max_rows" (``QueryResult.truncated``).
+    run_sql: str
     tree: exp.Expression  # the validated parse, before any LIMIT was added
     tables: list[str] = field(default_factory=list)
     limit_added: bool = False
@@ -192,6 +195,15 @@ def _check_columns(tree: exp.Expression, schema: Schema) -> None:
         raise GuardError(f"Columns could not be resolved: {e}") from e
 
 
+def _is_own_limit(tree: exp.Expression, max_rows: int) -> bool:
+    """Whether the outermost LIMIT is exactly ``max_rows`` with no OFFSET, as the guard adds it."""
+    limit = tree.args.get("limit")
+    if limit is None or tree.args.get("offset") is not None:
+        return False
+    value = limit.args.get("expression")
+    return isinstance(value, exp.Literal) and value.is_int and int(value.this) == max_rows
+
+
 def check_sql(sql: str, schema: Schema, *, max_rows: int = 1000) -> GuardResult:
     """Validate ``sql``; return the SQL to run, or raise ``GuardError`` with the reason."""
     tree = _parse_one(sql)
@@ -202,8 +214,21 @@ def check_sql(sql: str, schema: Schema, *, max_rows: int = 1000) -> GuardResult:
 
     # Always the validated tree, re-rendered: never the caller's text, which may differ from what
     # sqlglot understood (T-39).
-    limit_added = tree.args.get("limit") is None
-    final = tree.limit(max_rows, copy=True) if limit_added else tree
+    # An outermost `LIMIT max_rows` with no OFFSET is treated as the guard's own: the shown SQL
+    # carries it, and it comes back on every rerun (answer reuse, Edit and rerun, follow-up
+    # history), so truncation must still be detected (code review, 2026-12-06). A query that asks
+    # for exactly max_rows rows is treated the same: "truncated" then means more rows matched.
+    base = tree
+    if _is_own_limit(tree, max_rows):
+        base = tree.copy()
+        base.set("limit", None)
+    limit_added = base.args.get("limit") is None
+    shown = base.limit(max_rows, copy=True) if limit_added else base
+    run = base.limit(max_rows + 1, copy=True) if limit_added else base
     return GuardResult(
-        sql=final.sql(dialect=DIALECT), tree=tree, tables=tables, limit_added=limit_added
+        sql=shown.sql(dialect=DIALECT),
+        run_sql=run.sql(dialect=DIALECT),
+        tree=tree,  # as parsed: callers such as validate_rule inspect its LIMIT
+        tables=tables,
+        limit_added=limit_added,
     )

@@ -37,14 +37,14 @@ describe('Explore: an answered rate question', () => {
     expect(screen.getByText('Assumptions')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Fraud rate is fraud ÷ labelled transactions' })).toBeInTheDocument()
     // T-65: the API's figure check, as a quiet line under the finding.
-    expect(screen.getByText('4 figures not found in the results: 0.17, 76, 928, 527')).toBeInTheDocument()
+    expect(screen.getByText('4 figures not found in the results, question or SQL: 0.17, 76, 928, 527')).toBeInTheDocument()
   })
 
   it('says when every figure in the summary matches the results', async () => {
     mockApi({ 'POST /api/ask': { body: fx.askReplayedTypes } })
     renderApp()
     await ask(fx.askReplayedTypes.question)
-    expect(await screen.findByText('All figures match the query results')).toBeInTheDocument()
+    expect(await screen.findByText(/Numeric consistency check/)).toBeInTheDocument()
   })
 
   it('sends the chosen model and no history on the first question', async () => {
@@ -116,6 +116,27 @@ describe('Explore: an answered rate question', () => {
     await user.click(screen.getByRole('button', { name: 'Run edited SQL' }))
     await waitFor(() => expect(screen.getAllByText(/ · edited/).length).toBeGreaterThan(0))
     expect(screen.getByRole('button', { name: /Query details/ })).toHaveTextContent('edited')
+  })
+
+  it('an edit that changes the result keeps the finding apart from it and holds the rule handoff', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askRate }, 'POST /api/query': { body: fx.queryResult } })
+    renderApp()
+    const user = await ask('q')
+    await screen.findByText(/Three categories/)
+    expect(screen.getByText(/figures not found in the results/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Create rule from finding/ })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: /Query details/ }))
+    await user.click(screen.getByRole('button', { name: /Edit and rerun/ }))
+    const box = screen.getByLabelText(/same safety check/)
+    await user.clear(box)
+    await user.type(box, 'SELECT transaction_type, COUNT(*) AS n FROM transactions GROUP BY 1')
+    await user.click(screen.getByRole('button', { name: 'Run edited SQL' }))
+
+    expect(await screen.findByText(/Original interpretation: this finding describes the model/)).toBeInTheDocument()
+    expect(screen.queryByText(/figures not found in the results/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Create rule from finding/ })).toBeDisabled()
+    expect(screen.getByText(/Ask a follow-up about the edited result/)).toBeInTheDocument()
   })
 })
 

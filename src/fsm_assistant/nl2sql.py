@@ -28,7 +28,7 @@ from . import prompts
 from .context import Context
 from .db import QueryError, QueryTimeout, execute
 from .grounding import Grounding, check_grounding
-from .guard import GuardError, check_sql
+from .guard import DIALECT, GuardError, check_sql
 from .llm import LLMError, LLMResult, Usage, as_text, as_text_list, iter_recordings
 from .rules import base_rates
 
@@ -255,7 +255,7 @@ def ask(
             with closing(ctx.connect()) as conn:
                 qr = execute(
                     conn,
-                    guarded.sql,
+                    guarded.run_sql,
                     max_rows=ctx.settings.max_rows,
                     timeout_s=ctx.settings.query_timeout_s,
                 )
@@ -270,6 +270,8 @@ def ask(
 
         res.sql = guarded.sql
         res.limit_added = guarded.limit_added
+        # For the figure check: the SQL as written, so the guard's own LIMIT is not a "figure".
+        written_sql = guarded.tree.sql(dialect=DIALECT)
         res.columns, res.rows = qr.columns, qr.rows
         res.row_count, res.truncated, res.query_ms = qr.row_count, qr.truncated, qr.elapsed_ms
 
@@ -284,7 +286,7 @@ def ask(
             except LLMError:
                 res.summary = None  # the answer stands without a summary
             res.grounding = check_grounding(
-                res.summary, res.rows, extra=[question, res.sql, *res.columns, res.row_count]
+                res.summary, res.rows, extra=[question, written_sql, *res.columns, res.row_count]
             )
         try:
             rates = base_rates(ctx)
