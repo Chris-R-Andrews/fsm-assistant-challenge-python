@@ -440,11 +440,22 @@ production.
   insights; a few items move a category by many points. Repeated runs (and a larger gold set)
   would show the spread. The 5 "method" questions were added after that run: the oracle run
   covers them, the next live run will score them.
-- **Single user, single machine.** The rule book lives in the browser's localStorage, the usage
-  log is a local JSONL file, and there is no sign-in. Two FSMs cannot share rules, and clearing
-  the browser loses them.
-- **One investigation at a time.** Past questions stay in the page until it is reloaded; there
-  is no saved list of investigations and no "start a new one" (T-73: designed, not built).
+- **No authentication or login.** Anyone who can reach the server can use it, and everyone sees
+  everything: every table, every column and every row, with no per-user or per-client scoping. The
+  API has no sign-in, no roles and no per-user rate limits; the session id in the usage log is a
+  random browser id, not a person.
+- **No PII protection or column-level policy.** Columns are not classified, so there are no policy
+  tags (PII, financial, restricted) and no column-level access rules or masking. The model's
+  schema and its answers can use the cardholder columns (`users.address`, `birth_date`, `gender`,
+  latitude/longitude, income, debt, credit score), and up to 30 result rows go to the model,
+  unmasked, for the summary. The only protections today are that the database is opened
+  read-only and the SQL guard blocks writes; nothing limits what can be read.
+- **Single machine.** The rule book lives in the browser's localStorage and the usage log is a
+  local JSONL file. Two FSMs cannot share rules, and clearing the browser loses them.
+- **Investigations live in one browser.** Investigations (and the answers the ask box can reuse)
+  are saved in the browser's localStorage, about 5 MB: rows are capped at 200 per answer, and
+  archived investigations beyond the newest 20 keep their SQL but not their rows. Reuse needs the
+  exact question, model and earlier context; a reworded question is a new model call.
 - **Answers arrive in one piece.** A live answer takes about 3–12 s (median about 6 s over the
   answers logged so far; the eval's 2.6 s p50 leaves out the summary call), and the UI shows a
   working line, not progress.
@@ -489,7 +500,10 @@ production.
   rewritten for that dialect (transpiling SQLite SQL is lossy for date functions), and replace
   the SQLite authorizer with the warehouse's own permissions, statement timeouts and result
   limits.
-- **PII.** Card and cardholder columns would be masked in the views the model can see; the
+- **PII and classification.** Every column gets a classification (policy tags such as PII,
+  financial, restricted, in the warehouse's catalog: BigQuery policy tags, Snowflake tags and
+  masking policies, Unity Catalog), and access is decided per column from those tags and the
+  user's role. Card and cardholder columns would be masked in the views the model can see; the
   schema the model reads would list only those views; result rows would go to the model only as
   the summary sample (up to 30 rows today, unmasked), and that sample masked.
 - **Service.** The FastAPI app in a container behind the company's SSO (OIDC), with per-user
