@@ -1,0 +1,61 @@
+{
+  "key": "f2490ab892e30afd435d",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"How many transactions are there of each type?\", \"sql\": \"SELECT transaction_type, COUNT(*) AS transaction_count FROM transactions GROUP BY transaction_type ORDER BY transaction_count DESC LIMIT 1000\", \"columns\": [\"transaction_type\", \"transaction_count\"], \"rows\": [[\"Chip Transaction\", 823180], [\"Swipe Transaction\", 196799], [\"Online Transaction\", 139987]], \"rows_shown\": 3, \"row_count\": 3, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Chip Transaction is the most common type with 823,180 transactions, followed by Swipe Transaction with 196,799 and Online Transaction with 139,987. Chip Transaction accounts for about 71% of the 1,159,966 total. The result covers all 3 transaction types and was not truncated.\"}",
+    "usage": {
+      "input_tokens": 651,
+      "output_tokens": 106,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkGEeCiJ9dDRSAE6ymbu"
+  }
+}

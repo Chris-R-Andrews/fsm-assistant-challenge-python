@@ -1,6 +1,6 @@
 {
   "key": "fca9a311fc12e91dc7b8",
-  "source": "hand-authored",
+  "source": "recorded",
   "request": {
     "model": "claude-sonnet-5-5",
     "max_tokens": 16000,
@@ -76,12 +76,13 @@
     "model": "claude-sonnet-5-5",
     "stop_reason": "end_turn",
     "stop_details": null,
-    "text": "{\"sql\": \"SELECT m.mcc, c.description, COUNT(*) AS labelled_txns, SUM(f.is_fraud) AS fraud_txns, ROUND(100.0 * SUM(f.is_fraud) / COUNT(*), 2) AS fraud_rate_pct FROM transactions t JOIN fraud_labels f ON f.transaction_id = t.id JOIN merchants m ON m.id = t.merchant_id JOIN mcc_codes c ON c.mcc = m.mcc WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01' GROUP BY m.mcc, c.description HAVING SUM(f.is_fraud) >= 10 ORDER BY fraud_rate_pct DESC LIMIT 10\", \"explanation\": \"Fraud rate per merchant category over labelled transactions, Jan–Jul 2019.\", \"assumptions\": [\"The window is 2019-01-01 to 2019-07-31.\", \"Fraud rate is fraud over labelled transactions; unlabelled transactions are excluded.\", \"Categories need at least 10 fraud cases.\"], \"needs_clarification\": false, \"clarifying_question\": \"\", \"cannot_answer\": false, \"missing\": \"\"}",
+    "text": "{\"sql\":\"SELECT m.mcc, mc.description, COUNT(*) AS labelled_count, SUM(f.is_fraud) AS fraud_count, ROUND(100.0 * SUM(f.is_fraud) / COUNT(*), 3) AS fraud_rate_pct FROM transactions t INNER JOIN fraud_labels f ON f.transaction_id = t.id INNER JOIN merchants m ON m.id = t.merchant_id LEFT JOIN mcc_codes mc ON mc.mcc = m.mcc WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01' GROUP BY m.mcc, mc.description ORDER BY fraud_rate_pct DESC, labelled_count DESC LIMIT 20\",\"explanation\":\"Computes the fraud rate (percent of labelled transactions flagged as fraud) per merchant category for 2019-01-01 to 2019-07-31, with labelled and fraud counts, sorted highest first.\",\"assumptions\":[\"Jan–Jul 2019 is interpreted as 2019-01-01 to 2019-07-31 inclusive (the discovery period).\",\"Only labelled transactions are included; unlabelled transactions are excluded, not treated as legitimate.\",\"Merchant category is the MCC description from mcc_codes.\",\"Top 20 categories are shown; categories with small labelled counts may rank high due to small samples.\"],\"needs_clarification\":false,\"clarifying_question\":\"\",\"cannot_answer\":false,\"missing\":\"\"}",
     "usage": {
-      "input_tokens": 79,
-      "output_tokens": 329,
+      "input_tokens": 37,
+      "output_tokens": 518,
       "cache_creation_input_tokens": 0,
-      "cache_read_input_tokens": 2100
-    }
+      "cache_read_input_tokens": 2677
+    },
+    "request_id": "req_011ChkGLmrka1ktTrMV7sB5E"
   }
 }

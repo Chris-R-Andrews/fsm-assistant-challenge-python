@@ -109,8 +109,9 @@ SQL token classes `.kw .str .num .cm` are in `index.css`.
 
 `src/fixtures/raw/*.json` are **captured**: `FSM_LLM_MODE=replay` API against the real working DB
 (`var/fsm.db`), so SQL and numbers are real, but the model responses behind them are the
-hand-authored recordings in `tests/fixtures/llm` and `tests/fixtures/llm_demo` (no API key yet,
-T-25). Hand-written in
+recordings in `tests/fixtures/llm` (hand-authored) and, before 2026-12-06, the then
+hand-authored demo set (the demo set is now recorded from Sonnet; re-capture to show it).
+Hand-written in
 `fixtures/index.ts`: `askRate` (the board's rate question, with a summary), `askNoRows`,
 `askReasked`, `ruleFlagsNothing`, `errLlmUnavailable`, `proposalClarify`, `replayQuestions`, `healthLive`. Captured
 2026-12-06 (T-55/T-56): `ask_happy` and `ask_repair_guard` carry the demo summaries; the other

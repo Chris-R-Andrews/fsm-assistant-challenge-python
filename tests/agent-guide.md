@@ -19,13 +19,13 @@ test reads `data/data.db`'s schema read-only via `immutable=1`). Run `make test`
 | `test_api_evals.py` | `GET /api/evals/latest`: 404 without runs, newest readable run, `?mode=` filter, no items/paths in the response |
 | `test_evals_scorer.py` | Eval scorer on hand-made pairs: tolerance and rounding, ×100 scaling, column assignment, ordering, NULLs, behaviour checks |
 | `test_evals_run.py` | Eval suite on the fixture DB: gold shape, guard on every reference and attack, oracle run (100%, DB hash unchanged), `--only`, live refusals (no key, no consent), cost cap, replay without recordings, leakage probes, recommendation rule |
-| `test_fixtures_current.py` | Re-authors the test fixtures into a temp dir and checks the committed set matches; rebuilds every demo fixture's request from the current prompts and checks its key, and checks the demo summaries were recorded for the SQL the demo replies produce (no `var/fsm.db` needed); checks the demo starters equal `Composer.tsx` `STARTERS` |
+| `test_fixtures_current.py` | Re-authors the test fixtures into a temp dir and checks the committed set matches; rebuilds every demo fixture's request from the current prompts and checks its key, and that each is `recorded` (no `var/fsm.db` or key needed); checks the recorder's starters equal `Composer.tsx` `STARTERS` |
 | `fixtures/fixture_db.py` | Builds the fixture DB from `data/schema.sql` + 26 hand-written transactions (refunds, errors, labelled fraud/non-fraud, unlabelled, both sides of the split, boundary timestamps) |
 | `fixtures/llm_scenarios.py` | The hand-authored model responses, one scenario per test case |
-| `fixtures/demo_scenarios.py` | The keyless demo's hand-authored responses (`DEMO_STARTERS`): starters, follow-up chips, rule hand-offs — see "The demo set" |
-| `fixtures/author_llm_fixtures.py` | `make fixtures`: runs every scenario through the real workflow in record mode over a `ScriptedBackend` and writes `fixtures/llm/<key>.json` (`author`), then the demo set on `var/fsm.db` into `fixtures/llm_demo/` (`author_demo`; skipped with a note when the DB is not built) |
+| `fixtures/record_demo.py` | `make record-demo`: records the keyless demo set from the real model (needs the key) — see "The demo set" |
+| `fixtures/author_llm_fixtures.py` | `make fixtures`: runs every scenario through the real workflow in record mode over a `ScriptedBackend` and writes `fixtures/llm/<key>.json` (`author`) |
 | `fixtures/llm/*.json` | Replay fixtures for the tests (generated — never edit by hand) |
-| `fixtures/llm_demo/*.json` | Replay fixtures for the keyless demo (generated; read by the API in replay mode, never by tests) |
+| `fixtures/llm_demo/*.json` | Replay fixtures for the keyless demo (recorded from Sonnet 5.5; read by the API in replay mode, first in `replay_dirs`; only the currency and grounding tests read them) |
 
 ## Replay fixture format
 
@@ -40,40 +40,39 @@ the canonical JSON of the full request body, model included):
                                 cache_read_input_tokens}, "request_id"?}}
 ```
 
-**Every fixture in this directory is hand-authored** (`"source": "hand-authored"`): there was
-no API key when they were made (TODO T-25). The responses are plausible model outputs and the
-usage numbers are placeholders — they test the workflow, not the model. Real recordings come
-from `FSM_LLM_MODE=record` with a key; they would be marked `"recorded"`. The fixture's `source`
+**The test fixtures (`fixtures/llm/`) are hand-authored** (`"source": "hand-authored"`), on
+purpose: each scenario scripts a behaviour a test needs (a guard rejection, a repair, a refusal)
+that a real model would not reliably reproduce. The usage numbers are placeholders — they test
+the workflow, not the model. **The demo set (`fixtures/llm_demo/`) is recorded** from the real
+model (`"source": "recorded"`). The fixture's `source`
 is carried through replay: `LLMResult.hand_authored` → `AskResult`/`RuleProposal.hand_authored` →
 the API's `hand_authored` field, which the UI uses to say "hand-authored demo response" and "cost is a
 placeholder; time excludes the model" instead of "recorded response".
 
-## The demo set (keyless demo, T-55)
+## The demo set (keyless demo, T-55; recorded 2026-12-06)
 
 `FSM_LLM_MODE=replay make app` on `var/fsm.db` must leave a reviewer no dead ends on the paths the
 UI offers. The test scenarios cannot do that: they are authored on the 26-row fixture DB, and a
-summary request carries the result rows, so their summaries never match on the real data. The
-demo set is authored **against `var/fsm.db`** and kept apart from the tests:
+summary request carries the result rows, so their summaries never match on the real data.
 
-- `demo_scenarios.py` — each of the three `Composer.tsx` starters with its SQL reply (starters 1
-  and 2 reuse the test scenarios' SQL replies, so shared request keys get the same response), a
-  summary, the two follow-up chips and the "Create rule from finding" reply.
-- `author_demo()` asks each starter, then each chip with the starter as history, then the other
-  chip with both as history (the app sends earlier answers' guarded SQL), then proposes a rule
-  from the starter's summary with its SQL as `context_sql` — exactly the requests the UI sends.
-  It asserts every answer is `ok` with a summary and every proposal `ok`. A file whose key is also
-  in `fixtures/llm/` must have the same response and is not duplicated.
-- All files are `"source": "hand-authored"`. SQL was hand-written and run on `var/fsm.db`; each
-  summary uses only numbers its query returns (check by running the SQL).
-- Tests never depend on `var/fsm.db`: `conftest.settings` turns the demo directory off, and the
-  currency check rebuilds the requests from the prompts instead of re-running the queries.
-- **Changing a starter, a chip label, a prompt or the data means `make fixtures` with
-  `var/fsm.db` built**, and re-checking the summaries' numbers against the new rows. So does
-  editing an SQL reply the demo reuses from `llm_scenarios.py` (`happy`, `repair_guard`): replay
-  answers that request from `fixtures/llm`, so the demo's recorded summary no longer matches.
-  `test_demo_summaries_match_the_demo_sql` catches it without the real database.
-- Not covered (they show "Replay · not recorded"): a third chip in a row, the same chip twice,
-  any typed question, changing an assumption, a rule from a follow-up answer.
+- `record_demo.py` (`make record-demo`, needs the key, about $0.25 on Sonnet) drives the app's own
+  flows on `var/fsm.db` in record mode: each `Composer.tsx` starter; each chip with the starter as
+  history; the other chip after it; *Create rule from finding* on the starter and on each first
+  follow-up (the answer's summary as the insight, its SQL as `context_sql`); the README's
+  behaviour questions; two rule insights. The requests are exactly what the UI sends.
+- It writes each recording as it arrives and (`LLMClient.reuse_recordings`) replays what is
+  already recorded, so a cut-short run resumes; hand-authored files are always removed first
+  (their keys would be reused); `--fresh` removes everything.
+- The responses are the model's own: some are not what a scripted demo would show (the rule
+  hand-off from the transaction-type counts asks what pattern to target; *Delete all the refunds*
+  is declined as unanswerable). That is the honest demo. The malware refusal is never sent to the
+  API: it stays hand-authored in `fixtures/llm/`.
+- `test_grounding` checks the recorded summaries: 11 of 14 use only result figures; the rest state
+  derived totals or ratios, which the figure check flags by design.
+- Tests never depend on `var/fsm.db` or a key: `conftest.settings` turns the demo directory off,
+  and the currency check rebuilds the requests from the prompts instead of re-running them.
+- **Changing a starter, a chip label, a prompt or the schema text means `make record-demo
+  ARGS=--fresh`** (ask the user first: it spends money), or `test_fixtures_current` fails.
 
 ## Things to know before editing
 

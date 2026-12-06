@@ -54,7 +54,8 @@ class ModelInfo:
 
 
 # USD per million tokens, first-party API list prices (claude-api skill, cached 2026-11-03).
-# Haiku 5.5 cache read/write are derived (0.1x / 1.25x input) - treat them as estimates.
+# Haiku 5.5 cache read/write are 0.1x / 1.25x input (claude-api skill, re-checked 2026-12-06;
+# the first live run's costs follow from its token counts at these prices).
 MODELS: dict[str, ModelInfo] = {
     m.id: m
     for m in (
@@ -258,6 +259,9 @@ class LLMClient:
     source_label: str = "recorded"  # written into record-mode files (HAND_AUTHORED by scripts)
     # Replay only: further directories searched after ``fixtures_dir`` (the keyless demo set).
     extra_fixtures_dirs: tuple[Path, ...] = ()
+    # Record only: replay a request already recorded in ``fixtures_dir`` instead of calling the
+    # API again, so a cut-short recording run resumes where it stopped (never for evals).
+    reuse_recordings: bool = False
 
     def __post_init__(self) -> None:
         if self.mode in ("replay", "record") and self.fixtures_dir is None:
@@ -308,7 +312,12 @@ class LLMClient:
         started = time.monotonic()
         replayed = hand_authored = False
 
-        if self.mode == "replay":
+        reuse = (
+            self.reuse_recordings
+            and self.mode == "record"
+            and (self.fixtures_dir / f"{key}.json").is_file()  # type: ignore[operator]
+        )
+        if self.mode == "replay" or reuse:
             assert self.fixtures_dir is not None
             name = f"{key}.json"
             for d in (self.fixtures_dir, *self.extra_fixtures_dirs):

@@ -121,8 +121,8 @@ writes (the read-only connection must also refuse it on its own). Never put an `
   one exists, so items are deliberately vague. Five items per behaviour category: one item moves
   the score 17–20 points.
 - Latency in oracle mode is SQLite only; in live mode it includes repairs but not the summary.
-- No live run has happened yet (no key on this machine, T-25): the numbers on the Evals page are
-  the oracle run's or the illustrative board's until then.
+- One live run so far (2026-12-06, `20261206T091617Z-live`, $0.69): single runs are noisy at
+  this gold-set size; repeat before reading small differences between models.
 
 ## Online metrics (what a Head of Fraud would watch after launch)
 

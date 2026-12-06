@@ -1,0 +1,61 @@
+{
+  "key": "d961f8f86981567b3056",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Which merchant categories had the highest fraud rate in Jan–Jul 2019?\", \"sql\": \"SELECT m.mcc, mc.description, COUNT(*) AS labelled_count, SUM(f.is_fraud) AS fraud_count, ROUND(100.0 * SUM(f.is_fraud) / COUNT(*), 3) AS fraud_rate_pct FROM transactions AS t INNER JOIN fraud_labels AS f ON f.transaction_id = t.id INNER JOIN merchants AS m ON m.id = t.merchant_id LEFT JOIN mcc_codes AS mc ON mc.mcc = m.mcc WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01' GROUP BY m.mcc, mc.description ORDER BY fraud_rate_pct DESC, labelled_count DESC LIMIT 20\", \"columns\": [\"mcc\", \"description\", \"labelled_count\", \"fraud_count\", \"fraud_rate_pct\"], \"rows\": [[5733, \"Music Stores - Musical Instruments\", 12, 6, 50.0], [5045, \"Computers, Computer Peripheral Equipment\", 130, 26, 20.0], [3006, \"Miscellaneous Fabricated Metal Products\", 10, 2, 20.0], [3005, \"Miscellaneous Metal Fabrication\", 20, 3, 15.0], [5712, \"Furniture, Home Furnishings, and Equipment Stores\", 166, 23, 13.855], [3008, \"Steel Drums and Barrels\", 16, 2, 12.5], [5094, \"Precious Stones and Metals\", 231, 27, 11.688], [3009, \"Fabricated Structural Metal Products\", 21, 2, 9.524], [5947, \"Gift, Card, Novelty Stores\", 96, 7, 7.292], [3144, \"Floor Covering Stores\", 15, 1, 6.667], [3075, \"Bolt, Nut, Screw, Rivet Manufacturing\", 17, 1, 5.882], [5932, \"Antique Shops\", 272, 13, 4.779], [3389, \"Non-Precious Metal Services\", 466, 18, 3.863], [3359, \"Non-Ferrous Metal Foundries\", 401, 15, 3.741], [3509, \"Industrial Equipment and Supplies\", 657, 19, 2.892], [3684, \"Semiconductors and Related Devices\", 628, 14, 2.229], [3722, \"Passenger Railways\", 602, 13, 2.159], [3504, \"Gardening Supplies\", 584, 12, 2.055], [7011, \"Lodging - Hotels, Motels, Resorts\", 650, 10, 1.538], [5651, \"Family Clothing Stores\", 2982, 44, 1.476]], \"rows_shown\": 20, \"row_count\": 20, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Music Stores - Musical Instruments (MCC 5733) had the highest fraud rate at 50.0% (6 of 12 labelled transactions), followed by Computers, Computer Peripheral Equipment (MCC 5045) and Miscellaneous Fabricated Metal Products (MCC 3006) at 20.0% each. Several top categories have small samples: MCC 5733 has 12, MCC 3006 has 10 and MCC 3005 has 20 labelled transactions, so their rates rest on few cases. Larger-volume categories with elevated rates include Precious Stones and Metals at 11.688% (27 of 231) and Furniture, Home Furnishings, and Equipment Stores at 13.855% (23 of 166). The result shows the top 20 categories by rate and is not truncated.\"}",
+    "usage": {
+      "input_tokens": 1456,
+      "output_tokens": 276,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkGME1cZX6NpVCSYqfaA"
+  }
+}

@@ -45,7 +45,7 @@ def test_demo_fixtures_dir_from_env(monkeypatch):
 
     monkeypatch.delenv("FSM_LLM_DEMO_FIXTURES", raising=False)
     s = Settings.from_env()
-    assert s.replay_dirs == (s.llm_fixtures_dir, REPO_ROOT / "tests" / "fixtures" / "llm_demo")
+    assert s.replay_dirs == (REPO_ROOT / "tests" / "fixtures" / "llm_demo", s.llm_fixtures_dir)
     monkeypatch.setenv("FSM_LLM_DEMO_FIXTURES", "")
     s = Settings.from_env()
     assert s.llm_demo_fixtures_dir is None and s.replay_dirs == (s.llm_fixtures_dir,)

@@ -83,9 +83,10 @@ class Settings:
 
     @property
     def replay_dirs(self) -> tuple[Path, ...]:
-        """Directories replay mode reads, in lookup order: the test recordings, then the demo's."""
+        """Directories replay mode reads, in lookup order: the demo set (recorded from the real
+        model) first, so it wins over a hand-authored test recording of the same request."""
         demo = (self.llm_demo_fixtures_dir,) if self.llm_demo_fixtures_dir else ()
-        return (self.llm_fixtures_dir, *demo)
+        return (*demo, self.llm_fixtures_dir)
 
     @classmethod
     def from_env(cls, **overrides: object) -> Settings:

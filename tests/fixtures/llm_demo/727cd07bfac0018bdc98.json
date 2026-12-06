@@ -1,0 +1,61 @@
+{
+  "key": "727cd07bfac0018bdc98",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Does it hold in Aug–Oct?\", \"sql\": \"SELECT c.card_brand, COUNT(*) AS labelled_count, SUM(f.is_fraud) AS fraud_count, ROUND(100.0 * SUM(f.is_fraud) / COUNT(*), 4) AS fraud_rate_pct FROM transactions AS t INNER JOIN fraud_labels AS f ON f.transaction_id = t.id INNER JOIN cards AS c ON c.id = t.card_id WHERE t.date >= '2019-08-01' AND t.date < '2019-11-01' GROUP BY c.card_brand ORDER BY fraud_rate_pct DESC LIMIT 100\", \"columns\": [\"card_brand\", \"labelled_count\", \"fraud_count\", \"fraud_rate_pct\"], \"rows\": [[\"Discover\", 5997, 17, 0.2835], [\"Visa\", 87862, 194, 0.2208], [\"Mastercard\", 126333, 218, 0.1726], [\"Amex\", 14677, 3, 0.0204]], \"rows_shown\": 4, \"row_count\": 4, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"In Aug–Oct 2019, Discover had the highest fraud rate at 0.2835% (17 of 5,997 labelled transactions), followed by Visa at 0.2208% (194 of 87,862) and Mastercard at 0.1726% (218 of 126,333). Amex was lowest at 0.0204% (3 of 14,677). Mastercard had the most fraud cases (218) despite ranking third by rate. The result is complete with 4 card brands; Discover and Amex counts are small (17 and 3 fraud cases).\"}",
+    "usage": {
+      "input_tokens": 863,
+      "output_tokens": 187,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkGJPaW7zdTZSfzU2KBu"
+  }
+}

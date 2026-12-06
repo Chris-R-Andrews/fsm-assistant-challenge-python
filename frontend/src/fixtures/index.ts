@@ -1,8 +1,8 @@
 // API response fixtures, shaped exactly like the backend (see src/api/types.ts).
 //
 // CAPTURED = recorded from the real backend: `FSM_LLM_MODE=replay` against the real working DB
-// (var/fsm.db), using the replay recordings in tests/fixtures/llm (themselves hand-authored; the
-// model responses were never from a live Claude: TODO T-25). The SQL and numbers are real.
+// (var/fsm.db), using the replay recordings of the time (captured before the demo set was
+// recorded from Sonnet, so their model responses are hand-authored). The SQL and numbers are real.
 // HAND-WRITTEN = built here because the backend cannot produce them in replay mode.
 // Re-capture with scripts in frontend/agent-guide.md ("Re-capturing fixtures").
 

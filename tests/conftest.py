@@ -29,7 +29,7 @@ def settings(fixture_db: Path) -> Settings:
         db_path=fixture_db,
         llm_mode="replay",
         llm_fixtures_dir=LLM_FIXTURES,
-        llm_demo_fixtures_dir=None,  # the demo set is authored on var/fsm.db; tests never read it
+        llm_demo_fixtures_dir=None,  # the demo set is recorded on var/fsm.db; tests never replay it
         allowed_hosts=("testserver",),  # TestClient's Host header
     )
 

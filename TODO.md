@@ -14,7 +14,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — deploy and manual steps
 
-- [ ] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Spend approved by you 2026-12-06: up to $8 for the smoke call, live eval and re-recording. Smoke call passed 2026-12-06 (request shape accepted, prompt cache hit, ≈2¢). Then: the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
 
@@ -26,7 +25,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-5** NL→SQL workflow (generate → guard → run → 2 repairs → summary) — tested only with hand-authored replay responses; first live run needs T-25 · merged 10f73da · added 2026-12-05
 - [ ] **T-7** Rule propose — LLM step never run live; scoring is verified on the real DB · merged 10f73da · added 2026-12-05
 - [ ] **T-20** Live Claude calls — confirm on first run: structured output + `fallbacks:"default"` + adaptive thinking accepted together; `cache_read_input_tokens` > 0 on the 2nd call; model follows the cents and inner-join rules · backend helper · added 2026-12-05
-- [ ] **T-26** Real fixtures — after T-25, re-record `tests/fixtures/llm/` with `FSM_LLM_MODE=record` (they are hand-authored now; summaries were recorded against the fixture DB so replay on the real DB returns no summary); check the price table against live pricing (Haiku 5.5 cache prices are derived) · backend helper · added 2026-12-05
 
 ## To do
 
@@ -39,6 +37,10 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 
 ### Frontend
+- [ ] **T-71** Cost — show the app's all-time spend (all sessions, from the events log + eval runs) next to the session cost; optionally organisation spend via the Usage and Cost Analytics API (needs an Admin API key). No API returns the prepaid credit balance · you, 2026-12-06 · added 2026-12-06
+- [ ] **T-72** Fonts — go back to loading Newsreader / Public Sans / JetBrains Mono from Google Fonts (you prefer how they render); README Safety/privacy lines must then say the browser fetches fonts from Google · you, 2026-12-06 · added 2026-12-06
+- [ ] **T-73** Investigations — no way to see past investigations or start a new one (only a page reload, which loses the old one). Design first (exploration artifact): saved investigation list, "New investigation" that clears the conversation context, reopen an old one · you, 2026-12-06 · added 2026-12-06
+- [ ] **T-74** Questions about the data or method ("What's the difference between the discovery and holdout windows?") are treated as unanswerable SQL; add an "explanation" answer kind (prompt + output schema + UI state + gold items), then re-record the demo (costs ≈ $0.25) · you, 2026-12-06 · added 2026-12-06
 
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
@@ -51,7 +53,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-11** Canonical design — deferred by you, 2026-12-05, until the UI settles; then re-run `/repo-docs-setup` to create `design/canonical/` from the built app and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
 ### Evaluation
-- [ ] **T-70** Check Haiku 5.5's cost per question ($0.0002 in the live run) against the Anthropic console bill; the derived Haiku cache prices in `llm.MODELS` may be wrong · live run, 2026-12-06 · added 2026-12-06
 - [ ] **T-67** Leftovers of T-61–T-65: the Evals page has no "Holds up" column (`summary.rules.holds_up` exists) and `fixtures/raw/evals_latest_oracle.json` predates it; the figure check only reports (could re-summarise, and the evals could report an ungrounded-summary rate); it cannot tell which column a figure came from; frontend raw fixtures were patched by script, not re-captured · reviews, 2026-12-06 · added 2026-12-06
 
 - [ ] **T-52** Backend leftovers from the fresh review of 735ecf2: an existing but corrupt/unreadable DB still gives an unstructured 500; a rule ending `1=1; -- x` gets a confusing "does not parse" error; re-rendering follows sqlglot's precedence, not SQLite's, for odd inputs (`0 = x NOT IN (…)`); rule placeholders (`?`, `:x`) fail at scoring with a binding error; a rule timeout is 400 `invalid_rule`, not 408 · fresh code review, 2026-12-05 · added 2026-12-05
@@ -64,11 +65,15 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-9** (in progress — written in README "Evaluation"; live results wait on T-24) Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · INTERVIEW_BRIEF.md §4 · added 2026-12-05
 
 ### Docs
-- [ ] **T-66** After the live run — remove the "never run live / hand-authored / illustrative" caveats from README, UI and guides, fill in real eval numbers · you, 2026-12-06
 
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
+
+- [x] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Spend approved by you 2026-12-06: up to $8 for the smoke call, live eval and re-recording. Smoke call passed 2026-12-06 (request shape accepted, prompt cache hit, ≈2¢). Then: the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05 · done 2026-12-06: key in `.env`; smoke call, live eval ($0.69) and demo recording ($0.22) all ran; spend so far ≈ $0.93 of the $8 approved
+- [x] **T-26** Real fixtures — after T-25, re-record `tests/fixtures/llm/` with `FSM_LLM_MODE=record` (they are hand-authored now; summaries were recorded against the fixture DB so replay on the real DB returns no summary); check the price table against live pricing (Haiku 5.5 cache prices are derived) · backend helper · added 2026-12-05 · done 2026-12-06: demo set recorded from Sonnet (`make record-demo`, 46 files); the test set stays hand-authored on purpose (scripted behaviours); prices checked against the claude-api skill
+- [x] **T-66** After the live run — remove the "never run live / hand-authored / illustrative" caveats from README, UI and guides, fill in real eval numbers · you, 2026-12-06 · done 2026-12-06: README live results table, caveats removed from README, CLAUDE.md, guides, UI fixtures
+- [x] **T-70** Check Haiku 5.5's cost per question ($0.0002 in the live run) against the Anthropic console bill; the derived Haiku cache prices in `llm.MODELS` may be wrong · live run, 2026-12-06 · added 2026-12-06 · done 2026-12-06: Haiku 5.5 is $0.10/$0.50 per MTok (20× below Sonnet); the run's token counts at list prices give exactly the $0.0174 logged. Your console bill is the final check
 
 - [x] **T-68** Eval runner saves each item as it finishes (`items.jsonl`), retries errors on `--resume`, keeps finished work on a time/cost cap or Ctrl-C · you, 2026-12-06 · done 6e340ee
 - [x] **T-69** Safety: the AI stays inside the app — SQLite authorizer sandbox, 1 MB value cap, DNS-rebinding guard, capped history, no paths in health; README Safety section · you, 2026-12-06 · done 6c7bb2b, f344bbb

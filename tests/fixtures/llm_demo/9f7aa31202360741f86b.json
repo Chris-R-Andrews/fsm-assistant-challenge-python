@@ -1,0 +1,61 @@
+{
+  "key": "9f7aa31202360741f86b",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Break down by month\", \"sql\": \"SELECT STRFTIME('%Y-%m', t.date) AS month, c.card_brand, COUNT(*) AS labelled_count, SUM(f.is_fraud) AS fraud_count, ROUND(100.0 * SUM(f.is_fraud) / COUNT(*), 4) AS fraud_rate_pct FROM transactions AS t INNER JOIN fraud_labels AS f ON f.transaction_id = t.id INNER JOIN cards AS c ON c.id = t.card_id GROUP BY month, c.card_brand ORDER BY month, c.card_brand LIMIT 100\", \"columns\": [\"month\", \"card_brand\", \"labelled_count\", \"fraud_count\", \"fraud_rate_pct\"], \"rows\": [[\"2019-01\", \"Amex\", 5019, 18, 0.3586], [\"2019-01\", \"Discover\", 2092, 9, 0.4302], [\"2019-01\", \"Mastercard\", 42504, 49, 0.1153], [\"2019-01\", \"Visa\", 29494, 53, 0.1797], [\"2019-02\", \"Amex\", 4538, 4, 0.0881], [\"2019-02\", \"Discover\", 1871, 7, 0.3741], [\"2019-02\", \"Mastercard\", 38273, 58, 0.1515], [\"2019-02\", \"Visa\", 26628, 44, 0.1652], [\"2019-03\", \"Amex\", 4958, 8, 0.1614], [\"2019-03\", \"Discover\", 2007, 9, 0.4484], [\"2019-03\", \"Mastercard\", 42926, 72, 0.1677], [\"2019-03\", \"Visa\", 29779, 53, 0.178], [\"2019-04\", \"Amex\", 4774, 14, 0.2933], [\"2019-04\", \"Discover\", 2019, 6, 0.2972], [\"2019-04\", \"Mastercard\", 41339, 60, 0.1451], [\"2019-04\", \"Visa\", 28346, 60, 0.2117], [\"2019-05\", \"Amex\", 5080, 25, 0.4921], [\"2019-05\", \"Discover\", 2008, 5, 0.249], [\"2019-05\", \"Mastercard\", 42391, 68, 0.1604], [\"2019-05\", \"Visa\", 29444, 70, 0.2377], [\"2019-06\", \"Amex\", 4802, 5, 0.1041], [\"2019-06\", \"Discover\", 2015, 6, 0.2978], [\"2019-06\", \"Mastercard\", 41842, 82, 0.196], [\"2019-06\", \"Visa\", 28430, 39, 0.1372], [\"2019-07\", \"Amex\", 4888, 0, 0.0], [\"2019-07\", \"Discover\", 2039, 7, 0.3433], [\"2019-07\", \"Mastercard\", 43396, 53, 0.1221], [\"2019-07\", \"Visa\", 29568, 44, 0.1488], [\"2019-08\", \"Amex\", 4944, 0, 0.0], [\"2019-08\", \"Discover\", 2076, 17, 0.8189]], \"rows_shown\": 30, \"row_count\": 40, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Discover in 2019-08 has the highest fraud rate shown at 0.8189% (17 of 2,076 labelled transactions), followed by Amex in 2019-05 at 0.4921% (25 of 5,080). Amex recorded zero fraud in 2019-07 (4,888 labelled) and 2019-08 (4,944 labelled). Mastercard stays between 0.1153% and 0.196% across 2019-01 to 2019-07 and carries the largest volumes. The output shows 30 of 40 rows, so months after 2019-08 are not covered, although the result is not flagged as truncated.\"}",
+    "usage": {
+      "input_tokens": 1527,
+      "output_tokens": 210,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkGJzkqi58hxDfqPm6mu"
+  }
+}

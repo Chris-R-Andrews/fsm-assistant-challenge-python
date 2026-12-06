@@ -1,0 +1,61 @@
+{
+  "key": "e81c924122bea9ba3eb6",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Does it hold in Aug–Oct?\", \"sql\": \"WITH base AS (SELECT m.mcc AS mcc, t.date AS date, f.is_fraud AS is_fraud FROM transactions AS t INNER JOIN fraud_labels AS f ON f.transaction_id = t.id INNER JOIN merchants AS m ON m.id = t.merchant_id), disc AS (SELECT mcc, COUNT(*) AS n, SUM(is_fraud) AS fr FROM base WHERE date >= '2019-01-01' AND date < '2019-08-01' GROUP BY mcc ORDER BY 1.0 * SUM(is_fraud) / COUNT(*) DESC, COUNT(*) DESC LIMIT 20), hold AS (SELECT mcc, COUNT(*) AS n, SUM(is_fraud) AS fr FROM base WHERE date >= '2019-08-01' AND date < '2019-11-01' GROUP BY mcc) SELECT d.mcc, mc.description, d.n AS jan_jul_labelled_count, d.fr AS jan_jul_fraud_count, ROUND(100.0 * d.fr / d.n, 3) AS jan_jul_fraud_rate_pct, h.n AS aug_oct_labelled_count, h.fr AS aug_oct_fraud_count, ROUND(100.0 * h.fr / h.n, 3) AS aug_oct_fraud_rate_pct FROM disc AS d LEFT JOIN hold AS h ON h.mcc = d.mcc LEFT JOIN mcc_codes AS mc ON mc.mcc = d.mcc ORDER BY jan_jul_fraud_rate_pct DESC, d.n DESC LIMIT 100\", \"columns\": [\"mcc\", \"description\", \"jan_jul_labelled_count\", \"jan_jul_fraud_count\", \"jan_jul_fraud_rate_pct\", \"aug_oct_labelled_count\", \"aug_oct_fraud_count\", \"aug_oct_fraud_rate_pct\"], \"rows\": [[5733, \"Music Stores - Musical Instruments\", 12, 6, 50.0, 6, 1, 16.667], [5045, \"Computers, Computer Peripheral Equipment\", 130, 26, 20.0, 51, 14, 27.451], [3006, \"Miscellaneous Fabricated Metal Products\", 10, 2, 20.0, 2, 1, 50.0], [3005, \"Miscellaneous Metal Fabrication\", 20, 3, 15.0, 3, 0, 0.0], [5712, \"Furniture, Home Furnishings, and Equipment Stores\", 166, 23, 13.855, 63, 7, 11.111], [3008, \"Steel Drums and Barrels\", 16, 2, 12.5, 5, 0, 0.0], [5094, \"Precious Stones and Metals\", 231, 27, 11.688, 84, 16, 19.048], [3009, \"Fabricated Structural Metal Products\", 21, 2, 9.524, 9, 3, 33.333], [5947, \"Gift, Card, Novelty Stores\", 96, 7, 7.292, 47, 4, 8.511], [3144, \"Floor Covering Stores\", 15, 1, 6.667, 5, 1, 20.0], [3075, \"Bolt, Nut, Screw, Rivet Manufacturing\", 17, 1, 5.882, 5, 1, 20.0], [5932, \"Antique Shops\", 272, 13, 4.779, 112, 7, 6.25], [3389, \"Non-Precious Metal Services\", 466, 18, 3.863, 202, 6, 2.97], [3359, \"Non-Ferrous Metal Foundries\", 401, 15, 3.741, 230, 6, 2.609], [3509, \"Industrial Equipment and Supplies\", 657, 19, 2.892, 300, 9, 3.0], [3684, \"Semiconductors and Related Devices\", 628, 14, 2.229, 284, 11, 3.873], [3722, \"Passenger Railways\", 602, 13, 2.159, 271, 6, 2.214], [3504, \"Gardening Supplies\", 584, 12, 2.055, 281, 17, 6.05], [7011, \"Lodging - Hotels, Motels, Resorts\", 650, 10, 1.538, 310, 13, 4.194], [5651, \"Family Clothing Stores\", 2982, 44, 1.476, 1272, 23, 1.808]], \"rows_shown\": 20, \"row_count\": 20, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Partly. Of the 20 MCCs with the highest Jan–Jul fraud rates, 12 stayed higher than 4.5% or rose in Aug–Oct, while 5 fell to 0% or near-baseline levels. Several rates rose: Computers (5045) went from 20.0% to 27.451% (14 of 51), Precious Stones and Metals (5094) from 11.688% to 19.048% (16 of 84), and Gardening Supplies (3504) from 2.055% to 6.05% (17 of 281). Music Stores (5733) fell from 50.0% to 16.667% (1 of 6), and Miscellaneous Metal Fabrication (3005) and Steel Drums and Barrels (3008) fell to 0.0%. Many low-volume MCCs have Aug–Oct counts of 2 to 9 labelled transactions, so their rates are unreliable; the result was not truncated.\"}",
+    "usage": {
+      "input_tokens": 2038,
+      "output_tokens": 312,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkGRUCGA367SkDJBXG2e"
+  }
+}

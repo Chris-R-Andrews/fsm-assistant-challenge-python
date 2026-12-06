@@ -17,7 +17,7 @@ const fakeModel = (model: string, label: string, answerPassed: number, safetyPas
   latency_p95_ms: 8100,
 })
 
-/** HAND-WRITTEN, tests only: a live-run shape with made-up numbers (no live run exists yet). */
+/** HAND-WRITTEN, tests only: a live-run shape with made-up numbers (the real live run is in evals/results/, git-ignored). */
 export const evalsLatestLiveForTests: EvalsLatest = {
   run_dir: '20261206T090000Z-live',
   run: { ...evalsLatestOracle.run, mode: 'live', label: 'LIVE run against the Claude API', models: ['claude-sonnet-5-5', 'claude-haiku-5-5'], spent_usd: 1.23 },

@@ -1,6 +1,6 @@
 PORT ?= 8000
 
-.PHONY: setup db api app web web-build web-test web-lint dev test lint format fixtures eval eval-offline
+.PHONY: setup db api app web web-build web-test web-lint dev test lint format fixtures record-demo eval eval-offline
 
 # Install dependencies and build the indexed working copy of the database (var/fsm.db).
 setup:
@@ -51,10 +51,14 @@ format:
 	uv run ruff format .
 	uv run ruff check --fix .
 
-# Re-author the replay fixtures after any prompt or schema-text change: tests/fixtures/llm/ and,
-# when var/fsm.db is built, the keyless-demo set in tests/fixtures/llm_demo/.
+# Re-author the test replay fixtures (tests/fixtures/llm/) after any prompt or schema-text change.
 fixtures:
 	uv run python tests/fixtures/author_llm_fixtures.py
+
+# Record the keyless demo set from the real model (needs ANTHROPIC_API_KEY; about $0.25). After a
+# prompt or schema-text change, re-run with ARGS=--fresh: old recordings no longer match.
+record-demo:
+	node scripts/capped.mjs 1800 -- uv run python tests/fixtures/record_demo.py $(ARGS)
 
 # Live model eval (spends money): gold set + rule insights on Sonnet / Opus / Haiku 5.5.
 # Needs ANTHROPIC_API_KEY and consent: `make eval EVAL_YES=1`, or ARGS="--max-cost 5".

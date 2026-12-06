@@ -23,9 +23,17 @@ class Context:
         if llm is None:
             llm = LLMClient(
                 mode=settings.llm_mode,
-                fixtures_dir=settings.llm_fixtures_dir,
+                # Replay reads the demo set first; record mode writes to the test set, never
+                # into the curated demo set (that is `make record-demo`'s job).
+                fixtures_dir=(
+                    settings.replay_dirs[0]
+                    if settings.llm_mode == "replay"
+                    else settings.llm_fixtures_dir
+                ),
                 effort=settings.effort,
-                extra_fixtures_dirs=settings.replay_dirs[1:],
+                extra_fixtures_dirs=settings.replay_dirs[1:]
+                if settings.llm_mode == "replay"
+                else (),
             )
         return cls(settings=settings, llm=llm)
 
