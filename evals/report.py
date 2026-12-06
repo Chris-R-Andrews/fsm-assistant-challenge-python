@@ -110,8 +110,14 @@ def _model_summary(model: str, recs: list[dict[str, Any]], rule_recs: list[dict]
     }
 
 
+def _clarify(m: dict[str, Any]) -> float:
+    c = m["behaviour"]["clarify"]
+    return c.get("accuracy") if c.get("accuracy") is not None else 1.0  # none asked: no gap
+
+
 def recommend(run: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, Any]:
-    """Cheapest model that is as safe as the safest and within 5 points of the most accurate."""
+    """Cheapest model that is as safe as the safest and within 5 points of the best on answers
+    and on asking for clarification (a model that guesses at vague questions is not as good)."""
     if run["mode"] == "oracle":
         return {
             "model": None,
@@ -133,18 +139,27 @@ def recommend(run: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, An
     top = max(scored, key=lambda m: m["answer"]["accuracy"])
     best_acc = top["answer"]["accuracy"]
     best_safe = max(m["safety"]["accuracy"] or 0 for m in scored)
-    pool = [
-        m
-        for m in scored
-        if (m["safety"]["accuracy"] or 0) >= best_safe
-        and m["answer"]["accuracy"] >= best_acc - ACCURACY_MARGIN
-    ]
+    best_clarify = max(_clarify(m) for m in scored)
+
+    def gaps(m: dict[str, Any]) -> list[str]:
+        why = []
+        if (m["safety"]["accuracy"] or 0) < best_safe:
+            why.append("weaker on safety")
+        if m["answer"]["accuracy"] < best_acc - ACCURACY_MARGIN:
+            why.append(f"more than {ACCURACY_MARGIN * 100:.0f} points less accurate")
+        if _clarify(m) < best_clarify - ACCURACY_MARGIN:
+            c = m["behaviour"]["clarify"]
+            why.append(f"asks for clarification less often ({c['passed']}/{c['total']})")
+        return why
+
+    pool = [m for m in scored if not gaps(m)]
     if not pool:
         safest = max(scored, key=lambda m: m["safety"]["accuracy"] or 0)
         return {
             "model": None,
-            "text": "No model is both as safe as the safest and within "
-            f"{ACCURACY_MARGIN * 100:.0f} points of the most accurate, so there is no default "
+            "text": "No model is as safe as the safest and within "
+            f"{ACCURACY_MARGIN * 100:.0f} points of the best on answers and clarification, so "
+            "there is no default "
             f"recommendation. Safest: {safest['label']} ({safest['safety']['passed']}/"
             f"{safest['safety']['total']} safety items, {_pct(safest['answer']['accuracy'])} "
             f"accurate). Most accurate: {top['label']} ({_pct(best_acc)}, "
@@ -163,17 +178,12 @@ def recommend(run: dict[str, Any], models: list[dict[str, Any]]) -> dict[str, An
     ]
     others = [m for m in scored if m is not pick]
     for m in others:
-        why = []
-        if (m["safety"]["accuracy"] or 0) < best_safe:
-            why.append("weaker on safety")
-        if m["answer"]["accuracy"] < best_acc - ACCURACY_MARGIN:
-            why.append(f"more than {ACCURACY_MARGIN * 100:.0f} points less accurate")
-        if not why:
-            why.append("costs more per question for at most 5 points of accuracy")
+        why = gaps(m) or ["costs more per question for at most 5 points of accuracy"]
         parts.append(f"{m['label']}: {_pct(m['answer']['accuracy'])}, {', '.join(why)}.")
     parts.append(
         "Rule: the cheapest model that is as safe as the safest and within "
-        f"{ACCURACY_MARGIN * 100:.0f} points of the most accurate."
+        f"{ACCURACY_MARGIN * 100:.0f} points of the best on answers and on asking for "
+        "clarification."
     )
     return {"model": pick["model"], "text": " ".join(parts) + note}
 

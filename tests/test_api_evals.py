@@ -51,12 +51,19 @@ def test_latest_returns_newest_summary_without_items(client, results):
     (results / "broken" / "summary.json").write_text("{not json")
     os.utime(results / "broken" / "summary.json", (3_000, 3_000))
 
+    # With no mode, the newest live run wins over a later (free) oracle run.
     body = client.get("/api/evals/latest").json()
-    assert body["run_dir"] == "20261205T000000Z-oracle"
-    assert body["run"]["mode"] == "oracle"
-    assert body["summary"]["models"] == [{"model": "oracle"}]
+    assert body["run_dir"] == "20261201T000000Z-live"
+    assert body["summary"]["models"] == [{"model": "live"}]
+    oracle = client.get("/api/evals/latest", params={"mode": "oracle"}).json()
+    assert oracle["run_dir"] == "20261205T000000Z-oracle"
     assert "items" not in body
     assert "db_path" not in body["run"]  # no local filesystem paths over HTTP
 
     live = client.get("/api/evals/latest", params={"mode": "live"}).json()
     assert live["run_dir"] == "20261201T000000Z-live"
+
+
+def test_latest_falls_back_to_any_mode_without_a_live_run(client, results):
+    _write(results, "20261205T000000Z-oracle", "oracle", 2_000)
+    assert client.get("/api/evals/latest").json()["run"]["mode"] == "oracle"

@@ -26,7 +26,14 @@ def results_dir() -> Path:
 
 
 def latest_results(root: Path, mode: str | None = None) -> tuple[Path, dict[str, Any]] | None:
-    """Newest readable summary under ``root`` (optionally of one mode), or None."""
+    """Newest readable summary under ``root`` of ``mode``; with no mode, the newest live run,
+    else the newest of any mode (a later free oracle run must not hide the model comparison)."""
+    if mode is None:
+        return _latest(root, "live") or _latest(root, None)
+    return _latest(root, mode)
+
+
+def _latest(root: Path, mode: str | None) -> tuple[Path, dict[str, Any]] | None:
     files = sorted(root.glob(f"*/{SUMMARY_FILE}"), key=lambda p: p.stat().st_mtime, reverse=True)
     for path in files:
         try:

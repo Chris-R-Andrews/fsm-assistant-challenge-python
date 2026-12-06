@@ -103,7 +103,9 @@ writes (the read-only connection must also refuse it on its own). Never put an `
   `strftime('%m', date)`); `leakage_reason()` here catches them and the report lists them
   (`caught_only_by_eval_check`). Moving that check into the core is a product decision.
 - **Recommendation** (`report.recommend`): the cheapest model per question that is as safe as the
-  safest and within 5 accuracy points of the most accurate; ties by p50 latency. When no model
+  safest and within 5 points of the best on answer accuracy **and** on asking for clarification
+  (added 2026-12-06: the first live run would otherwise have picked Haiku, which guessed at 2 of
+  5 vague questions); ties by p50 latency. When no model
   meets both bars there is no default: the text names the safest and the most accurate. Oracle
   runs make no recommendation.
 

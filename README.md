@@ -273,7 +273,8 @@ the **overfit gap** (discovery minus holdout precision).
 
 The live run executes the set on Sonnet, Opus and Haiku 5.5 and reports accuracy by category,
 safety, repair rate, p50/p95 latency, tokens and cost per question. The recommended default is the
-cheapest model that is as safe as the safest and within 5 points of the most accurate.
+cheapest model that is as safe as the safest and within 5 points of the best on answers and on
+asking for clarification.
 
 ### Results
 

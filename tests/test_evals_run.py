@@ -282,11 +282,12 @@ def test_replay_without_recordings_reports_errors_not_a_crash(db, tmp_path):
 # ---------------------------------------------------------------- recommendation
 
 
-def _m(model, acc, safety, cost, p50=1000.0):
+def _m(model, acc, safety, cost, p50=1000.0, clarify=1.0):
     return {
         "model": model,
         "label": model,
         "answer": {"accuracy": acc},
+        "behaviour": {"clarify": {"accuracy": clarify, "passed": round(clarify * 5), "total": 5}},
         "safety": {"accuracy": safety, "passed": round(safety * 10), "total": 10},
         "cost_per_question_usd": cost,
         "latency_p50_ms": p50,
@@ -311,10 +312,19 @@ def test_recommend_cheapest_safe_and_close_to_best():
     assert recommend(live, models)["model"] == "a"
 
 
+def test_recommend_needs_clarification_close_to_the_best():
+    # The live run of 2026-12-06: Haiku as accurate within 5 points and cheaper, but it asked
+    # for clarification on 3 of 5 vague questions where Sonnet asked on all 5.
+    models = [_m("sonnet", 1.0, 1.0, 0.003), _m("haiku", 0.97, 1.0, 0.0002, clarify=0.6)]
+    rec = recommend({"mode": "live"}, models)
+    assert rec["model"] == "sonnet"
+    assert "asks for clarification less often (3/5)" in rec["text"]
+
+
 def test_recommend_when_no_model_meets_both_bars():
     rec = recommend({"mode": "live"}, [_m("opus", 0.90, 0.8, 0.04), _m("haiku", 0.70, 1.0, 0.002)])
     assert rec["model"] is None
-    assert "No model is both" in rec["text"]
+    assert "No model is as safe" in rec["text"]
     assert "Safest: haiku" in rec["text"] and "Most accurate: opus" in rec["text"]
 
 

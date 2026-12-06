@@ -2,15 +2,32 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "api",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "uv run uvicorn fsm_assistant.api.app:app --port 8000"
+      ],
+      "port": 8000
+    },
+    {
       "name": "api-replay",
       "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "FSM_LLM_MODE=replay uv run uvicorn fsm_assistant.api.app:app --port 8000"],
+      "runtimeArgs": [
+        "-c",
+        "FSM_LLM_MODE=replay uv run uvicorn fsm_assistant.api.app:app --port 8000"
+      ],
       "port": 8000
     },
     {
       "name": "web",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "frontend", "run", "dev"],
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
       "port": 5173
     }
   ]
