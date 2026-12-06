@@ -51,7 +51,8 @@ and every summary uses only numbers its query returned.
 | Rule drafts for *Large transactions are risky* and *Large chip payments look risky* | |
 | **Rule scoring** (Rules page → write or paste a `WHERE` clause): it needs no model. Try `merchant_id IN (SELECT id FROM merchants WHERE mcc IN (5045, 5712, 5094))` | |
 
-The Evals page shows sample numbers until an eval has run (`make eval-offline`, below).
+The Evals page shows the newest eval report; with none on the server it shows the oracle run
+captured at build time, labelled as such (`make eval-offline`, below).
 
 ### Run it against Claude
 

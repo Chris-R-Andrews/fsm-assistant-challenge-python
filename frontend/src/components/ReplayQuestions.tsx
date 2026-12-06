@@ -12,7 +12,7 @@ export function ReplayQuestions({ limit, className = '' }: { limit?: number; cla
   if (questions.length === 0) return null
   return (
     <div role="group" aria-label="Recorded questions" className={`flex flex-wrap gap-x-4 gap-y-1.5 ${className}`}>
-      <span>Recorded:</span>
+      <span>Available offline:</span>
       {questions.map((q) => (
         <button
           key={q}
