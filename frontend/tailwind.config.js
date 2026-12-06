@@ -20,8 +20,8 @@ export default {
         plum: '#8C2B4A',
       },
       fontFamily: {
-        serif: ['Newsreader', 'Georgia', 'serif'],
-        sans: ['"Public Sans"', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
+        serif: ['"Newsreader Variable"', 'Newsreader', 'Georgia', 'serif'],
+        sans: ['"Public Sans Variable"', '"Public Sans"', 'system-ui', '-apple-system', '"Segoe UI"', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'Menlo', 'monospace'],
       },
       maxWidth: { col: '820px' },

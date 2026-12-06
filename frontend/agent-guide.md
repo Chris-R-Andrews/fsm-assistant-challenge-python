@@ -92,8 +92,10 @@ Tailwind theme (`tailwind.config.js`): paper `#F1F2EC`, ink `#17201C`, ink2 `#46
 `#5A655F`, rule `#D3D7CD`, accent `#0A6652` (deep `#074A3B`, tint `#DCEBE4`), well `#E6E9E0`, mute
 `#87918A`, highlighter `#F3D35B` (**only** the key phrase and the "Fraud" label), plum `#8C2B4A`
 (stopped states, the illustrative stamp, "Does not hold up"). Fonts: `font-serif` Newsreader
-(headings, findings, big numbers), `font-sans` Public Sans, `font-mono` JetBrains Mono — loaded
-from Google Fonts in `index.html` (offline they fall back to Georgia / system-ui / Menlo).
+(headings, findings, big numbers), `font-sans` Public Sans, `font-mono` JetBrains Mono — bundled
+from `@fontsource` packages, imported in `src/main.tsx` (Newsreader and Public Sans as variable
+fonts, registered as "Newsreader Variable" / "Public Sans Variable", which `tailwind.config.js`
+lists first). No font request leaves the app: never add a Google Fonts `<link>` back (T-58).
 SQL token classes `.kw .str .num .cm` are in `index.css`.
 
 ## Fixtures
