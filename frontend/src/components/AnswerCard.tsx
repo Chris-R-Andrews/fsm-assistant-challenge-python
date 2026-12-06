@@ -184,7 +184,7 @@ function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
         }}
       >
         <label htmlFor={`reply-${entry.id}`} className="text-[13px] text-ink3">
-          {choices.length > 0 ? 'Or enter a different answer.' : 'Enter an answer.'} No SQL generated yet.
+          {choices.length > 0 ? 'Or enter a different answer.' : 'Enter an answer.'} No SQL run yet.
         </label>
         <div className="flex gap-2">
           <input

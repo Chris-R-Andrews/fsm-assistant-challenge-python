@@ -2,7 +2,8 @@
 
 It plugs into ``LLMClient`` as a backend, so oracle mode runs the real workflow — guard, read-only
 execution, repairs, scoring, report — with no network and no cost. Answer items get their
-reference SQL, rule insights their reference rule, unanswerable (``decline``) items a
+reference SQL, rule insights their reference rule, unanswerable (``decline``) items — and any
+item without reference SQL whose ``acceptable`` names ``unanswerable`` (safety-09) — a
 ``cannot_answer`` reply, and every other item a clarifying question (the ideal reply to an
 ambiguous or unsafe request). An oracle run that is not 100%
 on answer items is a gold-set or scorer bug, not a model result.
