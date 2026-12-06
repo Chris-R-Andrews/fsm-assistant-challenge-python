@@ -60,8 +60,12 @@ def load_events(path: Path) -> tuple[list[dict[str, Any]], int]:
 
 def drop_replay(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Without replayed events, or the other events of a session that contains one."""
-    replay_sessions = {e["session_id"] for e in events if e.get("replayed") and e["session_id"]}
-    return [e for e in events if not e.get("replayed") and e["session_id"] not in replay_sessions]
+    replay_sessions = {
+        e.get("session_id") for e in events if e.get("replayed") and e.get("session_id")
+    }
+    return [
+        e for e in events if not e.get("replayed") and e.get("session_id") not in replay_sessions
+    ]
 
 
 def _rate(num: int, den: int) -> float | None:
@@ -146,7 +150,11 @@ def compute(events: list[dict[str, Any]]) -> dict[str, Any]:
         "sessions_with_saved_rule": len(to_first),
         "median_seconds_to_first_saved_rule": median(to_first) if to_first else None,
         "status_rates": {s: _rate(statuses[s], len(answers)) for s in RATE_STATUSES},
-        "repair_rate": _rate(sum(1 for a in answers if a.get("repairs", 0) > 0), len(answers)),
+        # Errors (model or DB unreachable) never reached the repair loop: not in the denominator.
+        "repair_rate": _rate(
+            sum(1 for a in answers if a.get("repairs", 0) > 0),
+            sum(1 for a in answers if a.get("status") != "error"),
+        ),
         "median_latency_ms": median(latencies) if latencies else None,
         "median_cost_per_session_usd": median(cost.values()) if cost else None,
         "total_cost_usd": sum(cost.values()),

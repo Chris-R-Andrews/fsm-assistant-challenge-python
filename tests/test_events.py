@@ -336,6 +336,7 @@ def test_failed_requests_are_logged(logged):
     edit, ans = read(path)
     assert edit["type"] == "sql_edited" and edit["ok"] is False
     assert ans["type"] == "answer_returned" and ans["status"] == "error"
+    assert ans["replayed"] is True  # an unrecorded replay question is left out of real metrics
 
 
 def test_events_endpoint_rejects_non_finite_numbers(logged):
@@ -350,3 +351,14 @@ def test_logger_drops_non_finite_and_escapes_non_ascii(tmp_path):
     EventLog(path).log("rule_saved", "s", where_clause="é\u2028", precision=float("inf"))
     raw = path.read_text()
     assert "\u2028" not in raw and "precision" not in raw and raw.count("\n") == 1
+
+
+def test_report_skips_replay_filter_safely_without_session_key(tmp_path):
+    path = tmp_path / "e.jsonl"
+    path.write_text(
+        '{"ts":"2026-12-06T00:00:00+00:00","type":"answer_returned","status":"ok"}\n'
+        '{"ts":"2026-12-06T00:00:01+00:00","session_id":"s","type":"answer_returned",'
+        '"status":"ok","replayed":true}\n'
+    )
+    events, _bad = load_events(path)
+    assert len(drop_replay(events)) == 1

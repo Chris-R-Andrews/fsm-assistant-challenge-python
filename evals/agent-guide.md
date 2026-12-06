@@ -149,7 +149,11 @@ What the report computes (a session is the `X-FSM-Session` id; events without on
   out unless `--include-replay`; the report header says how many were excluded.
 - Lines that parse but break the whitelist's types (or have a bad `ts`) are skipped and counted
   as unreadable; a naive `ts` is read as UTC.
-- Repair rate = answers with `repairs > 0` / answers. Median latency over answers; cost per
+- Repair rate = answers with `repairs > 0` / answers that are not `error` (an error never reached
+  the repair loop). A failed `/api/ask` or `/api/rules/propose` (404/503) is logged with status
+  `error` and `replayed` set in replay mode, so a demo's unrecorded questions stay out of real use.
+  Sessions are per browser tab (`sessionStorage`): a rule proposed in one tab and saved in another
+  counts as saved without a proposal. Median latency over answers; cost per
   session sums answers and proposals, then the median across sessions.
 - Not measured: post-deploy alert precision (needs deployed rules), and the log has no
   `question_asked` event: the question is on `answer_returned`.

@@ -77,6 +77,7 @@ def create_app(
         allow_headers=["*"],
     )
     app.state.ctx = ctx
+    replaying = ctx.settings.llm_mode == "replay"
     events = EventLog(settings.events_path)
 
     @app.exception_handler(DatabaseMissing)
@@ -161,7 +162,12 @@ def create_app(
             )
         except (LLMError, DatabaseMissing):  # becomes a 404/503: still one answer, status "error"
             events.log(
-                "answer_returned", session, question=body.question, status="error", model=model
+                "answer_returned",
+                session,
+                question=body.question,
+                status="error",
+                model=model,
+                replayed=replaying,  # an unrecorded replay question is a demo, not real use
             )
             raise
         # The question and SQL are logged as typed (no result rows).
@@ -243,7 +249,18 @@ def create_app(
     @app.post("/api/rules/propose", response_model=m.ProposeOut)
     def propose_endpoint(body: m.ProposeIn, session: Session = None) -> dict[str, Any]:
         model = pick_model(body.model)
-        res = propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql)
+        try:
+            res = propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql)
+        except (LLMError, DatabaseMissing):  # becomes a 404/503: logged as a failed proposal
+            events.log(
+                "rule_proposed",
+                session,
+                insight=body.insight,
+                status="error",
+                model=model,
+                replayed=replaying,
+            )
+            raise
         events.log(
             "rule_proposed",
             session,
