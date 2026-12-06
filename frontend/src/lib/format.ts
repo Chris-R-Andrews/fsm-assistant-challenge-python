@@ -74,3 +74,10 @@ export const fmtLift = (n: number | null, digits = 0) => (n == null ? 'n/a' : `$
 
 /** Alerts per day: whole numbers from 10 up, else one decimal without a trailing ".0" (2.5, 3). */
 export const fmtPerDay = (n: number) => (n >= 10 ? String(Math.round(n)) : n.toFixed(1).replace(/\.0$/, ''))
+
+/** "6 Dec" */
+export const fmtDay = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+
+/** "6 Dec, 14:02" */
+export const fmtStamp = (ms: number) =>
+  `${fmtDay(ms)}, ${new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}`

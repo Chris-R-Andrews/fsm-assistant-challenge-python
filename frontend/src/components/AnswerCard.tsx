@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { AskOut } from '../api/types'
-import { fmtSeconds, humanize, plural } from '../lib/format'
+import { fmtDay, fmtSeconds, humanize, plural } from '../lib/format'
 import { findingOf, deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
 import type { Entry } from '../lib/session'
 import { useModelLabel, useSession } from '../lib/session'
@@ -13,6 +13,7 @@ import { attemptsSummary, HowIGotThis } from './HowIGotThis'
 import {
   ArrowRight,
   btnPrimary,
+  btnSmall,
   CheckIcon,
   Chevron,
   Code,
@@ -109,6 +110,35 @@ function Meta({ r }: { r: AskOut }) {
         {r.replayed && (r.hand_authored ? ' · hand-authored demo response' : ' · recorded response')}
       </span>
     </p>
+  )
+}
+
+/** An answer made from an earlier one without calling the model (T-79). */
+function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entry['reused']> }) {
+  const { ask, entries } = useSession()
+  const label = useModelLabel(reused.model)
+  const sql = !!entry.result?.sql
+  const rerun = !sql
+    ? ''
+    : reused.status === 'running'
+      ? ' SQL re-running on the same data.'
+      : reused.status === 'failed'
+        ? ` SQL re-run failed (${reused.note ?? 'unknown error'}); the saved rows are shown.`
+        : ' SQL re-run now on the same data.'
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded border border-rule2 bg-well px-4 py-3 text-[13px] text-ink2">
+      <p className="m-0 min-w-0 flex-1 basis-[320px]">
+        {`Reused answer from "${reused.fromTitle}", ${fmtDay(reused.at)} · ${label} · no model call, $0.000.${rerun}`}
+      </p>
+      <button
+        type="button"
+        className={btnSmall}
+        disabled={entries.some((e) => e.state === 'pending')}
+        onClick={() => void ask(entry.question, { history: entry.history })}
+      >
+        Ask the model again
+      </button>
+    </div>
   )
 }
 
@@ -307,7 +337,7 @@ function NoRows({ r }: { r: AskOut }) {
 }
 
 export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
-  const { ask, setRerun } = useSession()
+  const { ask, setRerun, investigation } = useSession()
   const navigate = useNavigate()
   const win = useWindows()
   const r = entry.result
@@ -321,7 +351,14 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     if (!r) return null
     if (r.status === 'needs_clarification') return <Clarify entry={entry} r={r} />
     if (r.status === 'unanswerable') return <Unanswerable r={r} />
-    if (r.status === 'explained') return <Explained r={r} />
+    if (r.status === 'explained') {
+      return (
+        <>
+          {entry.reused && <ReusedStrip entry={entry} reused={entry.reused} />}
+          <Explained r={r} />
+        </>
+      )
+    }
     if (r.status === 'refused') return <Refused r={r} />
     if (r.status === 'failed') return <Stopped entry={entry} r={r} />
     // ok
@@ -329,7 +366,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     const empty = (shown?.row_count ?? 0) === 0
     return (
       <>
-        <Meta r={r} />
+        {entry.reused ? <ReusedStrip entry={entry} reused={entry.reused} /> : <Meta r={r} />}
         {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
         <Grounding g={r.grounding} />
         {!empty && shown && (
@@ -364,6 +401,8 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
                       contextSql: r.sql,
                       fromQuestion: questionTitle(entry.question),
                       fromNumber: index + 1,
+                      investigationId: investigation.id,
+                      investigationTitle: investigation.title,
                     },
                   })
                 }

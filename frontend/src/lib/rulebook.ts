@@ -13,6 +13,9 @@ export interface SavedRule {
   alerts: number | null
   note: string
   savedAt: string
+  /** The investigation open when the rule was saved (T-73); older rules have none. */
+  investigationId?: string
+  investigationTitle?: string
 }
 
 /** The rule book is stored in localStorage: there is no save endpoint; a save is also reported as a usage event. */
@@ -57,6 +60,9 @@ export function useRuleBook() {
     const entry: SavedRule = {
       ...r,
       id: existing?.id ?? `r${Date.now().toString(36)}`,
+      // Re-saving a rule opened from the book keeps the link it already had.
+      investigationId: r.investigationId ?? existing?.investigationId,
+      investigationTitle: r.investigationTitle ?? existing?.investigationTitle,
       savedAt: new Date().toISOString(),
     }
     // Every non-Rejected save is reported; the report counts distinct (session, clause).

@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import { fmtDay } from '../lib/format'
+import { titleOf } from '../lib/investigations'
 import { useModels, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
 import { ArrowUp, linkBtn } from './ui'
@@ -12,19 +14,55 @@ const STARTERS = [
   'Which merchant categories had the highest fraud rate in Jan–Jul 2019?',
 ]
 
+const escapeRe = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** The question with the typed words wrapped in <mark>. */
+function Marked({ text, words }: { text: string; words: string[] }) {
+  if (!words.length) return <>{text}</>
+  const parts = text.split(new RegExp(`(${words.map(escapeRe).join('|')})`, 'i'))
+  return (
+    <>
+      {parts.map((p, i) => (i % 2 ? <mark key={i}>{p}</mark> : p))}
+    </>
+  )
+}
+
 /** Pinned question box: follow-up suggestions, the question, the model picker, Ask. */
 export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
-  const { ask, model, setModel, entries } = useSession()
+  const { ask, reuse, suggest, model, setModel, entries } = useSession()
   const [text, setText] = useState('')
   const models = useModels()
   const win = useWindows()
   const busy = entries.some((e) => e.state === 'pending')
 
+  // "Asked before" combobox (T-79): suggestions from every saved investigation.
+  const [active, setActive] = useState(-1)
+  const [closed, setClosed] = useState(false)
+  const found = useMemo(() => suggest(text), [suggest, text])
+  const open = !closed && found.length > 0
+  const words = useMemo(() => text.trim().split(/\s+/).filter(Boolean), [text])
+
+  const edit = (v: string) => {
+    setText(v)
+    setActive(-1)
+    setClosed(false)
+  }
   const submit = () => {
     const q = text.trim()
     if (!q || busy) return
-    setText('')
-    void ask(q)
+    edit('')
+    void ask(q, { allowReuse: true })
+  }
+  const pick = (i: number) => {
+    const s = found[i]
+    if (!s || busy) return
+    if (s.reusable) {
+      edit('')
+      reuse(s)
+    } else {
+      edit(s.entry.question)
+    }
+    setClosed(true)
   }
   const suggestions = hasAnswers ? [`Does it hold in ${win.holdoutShort}?`, 'Break down by month'] : STARTERS
 
@@ -46,17 +84,66 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
             </button>
           ))}
         </div>
-        <div className="flex items-end gap-3 rounded-md border border-[#9AA39D] bg-white py-2.5 pl-[18px] pr-2.5 max-sm:flex-wrap">
+        <div className="relative flex items-end gap-3 rounded-md border border-[#9AA39D] bg-white py-2.5 pl-[18px] pr-2.5 max-sm:flex-wrap">
+          {open && (
+            <ul
+              id="composer-asked"
+              role="listbox"
+              aria-label="Asked before"
+              className="absolute inset-x-0 bottom-full z-10 m-0 mb-2 flex list-none flex-col rounded-md border border-rule2 bg-white p-0 shadow-lg"
+            >
+              <li role="presentation" className="px-4 pb-1 pt-2.5 text-xs font-semibold uppercase tracking-[0.04em] text-ink3">
+                Asked before
+              </li>
+              {found.map((s, i) => (
+                <li
+                  key={s.entry.id + s.inv.id}
+                  id={`composer-asked-${i}`}
+                  role="option"
+                  aria-selected={i === active}
+                  // mouse down, not click: the textarea blur would close the list first
+                  onMouseDown={(e) => {
+                    e.preventDefault()
+                    pick(i)
+                  }}
+                  className={`flex cursor-pointer items-baseline justify-between gap-4 px-4 py-2.5 ${i === active ? 'bg-well' : ''}`}
+                >
+                  <span className="flex min-w-0 flex-col">
+                    <span className="font-serif text-[17px]"><Marked text={s.entry.question} words={words} /></span>
+                    <span className="text-xs text-ink3">
+                      {titleOf(s.inv)} · {fmtDay(s.entry.startedAt)}{s.inv.archived ? ' · archived' : ''}
+                    </span>
+                  </span>
+                  {s.reusable && <span className="whitespace-nowrap text-xs font-semibold text-accent">Reuse · no model call</span>}
+                </li>
+              ))}
+            </ul>
+          )}
           <label htmlFor="composer-q" className="sr-only">Question</label>
           <textarea
             id="composer-q"
             rows={2}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            role="combobox"
+            aria-multiline="true"
+            aria-autocomplete="list"
+            aria-expanded={open}
+            aria-controls="composer-asked"
+            aria-activedescendant={open && active >= 0 ? `composer-asked-${active}` : undefined}
+            onChange={(e) => edit(e.target.value)}
+            onBlur={() => setClosed(true)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
                 e.preventDefault()
-                submit()
+                const n = found.length
+                setActive((a) => (e.key === 'ArrowDown' ? (a + 1) % n : (a - 1 + n) % n))
+              } else if (e.key === 'Escape' && open) {
+                e.preventDefault()
+                setClosed(true)
+              } else if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault()
+                if (open && active >= 0) pick(active)
+                else submit()
               }
             }}
             placeholder="Enter a question in plain English"

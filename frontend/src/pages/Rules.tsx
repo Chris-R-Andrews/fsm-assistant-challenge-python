@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api, errorReason } from '../api/client'
 import type { Cell, ProposeOut, RuleEvaluation, WindowScore } from '../api/types'
 import { DataTable } from '../components/DataTable'
@@ -15,6 +15,7 @@ import {
   Dot,
   EditIcon,
   Eyebrow,
+  linkBtn,
   SpinIcon,
   Tabs,
 } from '../components/ui'
@@ -34,6 +35,8 @@ interface RuleState {
   evaluation: RuleEvaluation | null
   fromQuestion?: string
   fromNumber?: number
+  investigationId?: string
+  investigationTitle?: string
 }
 
 interface Handoff {
@@ -41,12 +44,15 @@ interface Handoff {
   contextSql?: string | null
   fromQuestion?: string
   fromNumber?: number
+  investigationId?: string
+  investigationTitle?: string
 }
 
 export default function Rules() {
   const location = useLocation()
   const handoff = (location.state ?? {}) as Handoff
-  const { model } = useSession()
+  const { model, openInvestigation, investigations } = useSession()
+  const navigate = useNavigate()
   const book = useRuleBook()
 
   const [rule, setRule] = useState<RuleState | null>(null)
@@ -84,6 +90,8 @@ export default function Rules() {
           evaluation: p.evaluation,
           fromQuestion: handoff.fromQuestion,
           fromNumber: handoff.fromNumber,
+          investigationId: handoff.investigationId,
+          investigationTitle: handoff.investigationTitle,
         })
         setEditing(false)
       }
@@ -117,6 +125,8 @@ export default function Rules() {
       recall: h?.recall ?? null,
       alerts: h?.alerts ?? null,
       note: status === 'Rejected' ? 'rejected' : h ? `${fmtInt(h.alerts)} alerts` : '',
+      investigationId: rule.investigationId,
+      investigationTitle: rule.investigationTitle,
     })
   }
 
@@ -359,7 +369,16 @@ export default function Rules() {
         </>
       )}
 
-      <RuleBook rules={book.rules} onOpen={open} onRemove={book.remove} />
+      <RuleBook
+        rules={book.rules}
+        onOpen={open}
+        onRemove={book.remove}
+        titleOf={(r) => investigations.find((i) => i.id === r.investigationId)?.title || r.investigationTitle || ''}
+        onOpenInvestigation={(id) => {
+          openInvestigation(id)
+          navigate('/')
+        }}
+      />
     </main>
   )
 }
@@ -479,7 +498,19 @@ const STATUS_STYLE: Record<RuleStatus, { text: string; dot: ReactNode }> = {
   Rejected: { text: 'text-ink3', dot: <Dot fill="#87918A" /> },
 }
 
-function RuleBook({ rules, onOpen, onRemove }: { rules: SavedRule[]; onOpen: (r: SavedRule) => void; onRemove: (id: string) => void }) {
+function RuleBook({
+  rules,
+  onOpen,
+  onRemove,
+  titleOf,
+  onOpenInvestigation,
+}: {
+  rules: SavedRule[]
+  onOpen: (r: SavedRule) => void
+  onRemove: (id: string) => void
+  titleOf: (r: SavedRule) => string
+  onOpenInvestigation: (id: string) => void
+}) {
   return (
     <section id="rulebook" aria-labelledby="book" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -496,7 +527,7 @@ function RuleBook({ rules, onOpen, onRemove }: { rules: SavedRule[]; onOpen: (r:
           {rules.map((r) => {
             const st = STATUS_STYLE[r.status]
             return (
-              <li key={r.id} className="flex items-center gap-2 border-b border-rule">
+              <li key={r.id} className="flex flex-wrap items-center gap-x-2 border-b border-rule">
                 <button
                   type="button"
                   onClick={() => onOpen(r)}
@@ -520,6 +551,15 @@ function RuleBook({ rules, onOpen, onRemove }: { rules: SavedRule[]; onOpen: (r:
                 <button type="button" aria-label={`Remove ${r.name}`} onClick={() => onRemove(r.id)} className="min-h-[36px] border-0 bg-transparent px-2 text-ink3 hover:text-plum">
                   <CrossIcon size={14} />
                 </button>
+                {r.investigationId && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenInvestigation(r.investigationId!)}
+                    className={`${linkBtn} basis-full pb-2.5 text-[13px]`}
+                  >
+                    {`From "${titleOf(r)}" →`}
+                  </button>
+                )}
               </li>
             )
           })}

@@ -42,6 +42,12 @@ export const CopyIcon = ({ size = 14 }: IconProps) => (
 export const EditIcon = ({ size = 14 }: IconProps) => (
   <svg {...svg(size, 1.75)}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
 )
+export const PlusIcon = ({ size = 16, className }: IconProps) => (
+  <svg {...svg(size, 2, className)}><path d="M12 5v14M5 12h14" /></svg>
+)
+export const ArchiveIcon = ({ size = 16, className }: IconProps) => (
+  <svg {...svg(size, 1.75, className)}><path d="M4 4h16v4H4zM5 8v11h14V8M10 12h4" /></svg>
+)
 export const LockIcon = ({ size = 16 }: IconProps) => (
   <svg {...svg(size, 2)}>
     <rect x="5" y="11" width="14" height="9" rx="1" />

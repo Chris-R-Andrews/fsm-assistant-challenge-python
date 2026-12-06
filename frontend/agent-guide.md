@@ -17,7 +17,8 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 | Path | What |
 |---|---|
 | `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; every request carries `X-FSM-Session` (a UUID in `sessionStorage`, `fsm.session.v1`; omitted if storage is blocked); `api.query(sql, fromSql)` sends the answer's SQL so the server logs an edit; `api.logRuleSaved` posts the `rule_saved` usage event (fire-and-forget, errors swallowed); `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s; `errorReason(e)` is the message to show for any failed request |
-| `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building; `useModels()` (the one `GET /api/models` query) and `useModelLabel` |
+| `src/lib/investigations.ts` | Investigation store (T-73) in `localStorage` `fsm.investigations.v1` (`{investigations, currentId}`): types (`Entry`, `Investigation`, `Reused`), `saveStore`/`loadStore` (done answers only, rows capped at 200, empty ones never saved, write errors swallowed), `titleFrom`, `historyOf`, and the T-79 reuse rule (`findReusable`, `suggest`) |
+| `src/lib/session.tsx` | `SessionProvider`: all investigations + the current one (saved after every change), `ask()` (`allowReuse`, `history` override), `reuse`, `suggest`, new/open/archive/rename, notice strip, model choice, session cost of the current one; `useModels()` (the one `GET /api/models` query) and `useModelLabel` |
 | `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table); `ChartData`, `labelOf` shared by `HeroChart` and `LineChartView`; `ratePoints` (rate → percent points) is used by `HeroChart`'s bars only. The base-rate label uses `fmtPoints` like the bar labels, so it matches them (2 decimals below 1%, 1 above) |
 | `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase`, `capitalize` |
 | `src/lib/verdict.ts` | `judge`: the API's verdict (`evaluation.verdict`) plus the headline sentence; never re-judges. `windowOf(windows, name)` for any discovery/holdout lookup |
@@ -25,7 +26,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 | `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting (`fmtPct`/`fmtPoints`, `fmtLift` "4×", `fmtPerDay`, `plural(n, 'row')`, `humanize` for column names, `windowLabel` "Jan–Jul", `windowLabelYear` "Jan–Jul 2019"). Format here, not inline in components |
 | `src/lib/windows.ts` | `useWindows()`: scoring-window labels from `GET /api/schema` `windows`, with the standard split as loading/error fallback. Use it for any window text; never hard-code months |
 | `src/lib/replay.ts`, `components/ReplayQuestions.tsx` | Questions with a saved replay response, from `GET /api/replay/questions` as clickable suggestions (replay banner, "Replay · not recorded" state) |
-| `src/components/` | `Shell` (header: mode, session cost, all-time spend from `GET /api/spend`, invalidated after each answer and rule proposal, with its breakdown in the tooltip; replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart` (+ `LineChartView`, the only Recharts importer, lazy-loaded), `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, button class strings, tabs) |
+| `src/components/` | `Shell` (header: mode, session cost, all-time spend from `GET /api/spend`, invalidated after each answer and rule proposal, with its breakdown in the tooltip; replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart` (+ `LineChartView`, the only Recharts importer, lazy-loaded), `HowIGotThis`, `Assumptions`, `Composer` (combobox with "Asked before" suggestions), `InvestigationSwitcher` (the "Investigations · N" drop-down), `SlopeChart`, `DataTable`, `ui.tsx` (icons, button class strings, tabs) |
 | `src/pages/` | `Explore`, `Rules`, `Evals` |
 | `src/fixtures/` | API response fixtures (`raw/*.json` captured, `index.ts` re-exports + hand-written), `evals.ts` the captured oracle run (shown on the Evals page when the server has no report) and a test-only live report |
 | `src/test/` | Vitest + Testing Library; `helpers.tsx` has `mockApi` (a fetch router over the fixtures), `renderApp` |
@@ -127,6 +128,15 @@ returns; a re-capture reproduces them. `askRate`'s board summary quotes figures 
 (`FSM_API_URL=http://localhost:8020` for an API on another port), then re-run `make web-test`.
 Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing stub and
 `mockApi` routes `"METHOD /path"` to fixtures.
+
+## Investigations (T-73) and reuse (T-79)
+
+- An investigation is an Explore session, switched from the drop-down under the title (no page, no nav item); **archive only, never delete**. Saved in this browser only; a reload reopens the current one with its saved answers (no re-run). Storage keys: `fsm.investigations.v1` (investigations + current id), `fsm.rulebook.v1` (rules now carry optional `investigationId`/`investigationTitle`; the rule book row shows `From "<title>" →`; re-saving a rule keeps an existing link).
+- Saved answers keep at most 200 rows (`SAVED_ROW_CAP`); `row_count` stays true. The UI does not yet say when rows shown come from a capped saved copy.
+- Each entry stores the `history` it was asked with. **Reuse rule:** same normalised question (`normQuestion`), model and identical history list, status `ok` or `explained`. Reuse is offered only from the Composer (suggestion pick, or Ask on exactly matching text); chips and clarification replies always call the model. A reused entry copies the saved result with zero usage and re-runs the SQL through `api.query` (not `rerun`, which means "edited by you"); "Ask the model again" repeats the question with the original entry's history.
+- A follow-up's history includes every later answered turn, so a follow-up is practically reusable only as a first question in a fresh investigation, or where later turns have no SQL.
+- Entry ids are one global counter (`nextId` in the session), so keys stay unique across investigations. An answer that finishes after switching away lands in the investigation it was asked in.
+- Tests: `test/investigations.test.tsx`; seed saved data with `fixtures/investigations.ts` (`seedInvestigations`). The model `<select>` is also a `combobox` with `option`s: query the composer by label "Question" and scope options to the listbox.
 
 ## Things to know before editing
 
