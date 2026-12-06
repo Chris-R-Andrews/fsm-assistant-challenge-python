@@ -184,7 +184,7 @@ function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
         }}
       >
         <label htmlFor={`reply-${entry.id}`} className="text-[13px] text-ink3">
-          {choices.length > 0 ? 'Or enter a different answer.' : 'Enter an answer.'} No SQL generated yet.
+          {choices.length > 0 ? 'Or enter a different answer.' : 'Enter an answer.'} No SQL run yet.
         </label>
         <div className="flex gap-2">
           <input
@@ -210,6 +210,18 @@ function Refused({ r }: { r: AskOut }) {
       </p>
       <Sentence>{r.error ?? r.explanation ?? 'Request declined by the model.'}</Sentence>
       <p className="m-0 text-sm text-ink2">Scope: card-transaction data. Ask about transactions, merchants, cards or fraud patterns.</p>
+    </>
+  )
+}
+
+function Unanswerable({ r }: { r: AskOut }) {
+  return (
+    <>
+      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-ink2">
+        <StopIcon />Not in the data · no SQL run
+      </p>
+      <Sentence>{r.missing ?? 'The data does not hold what this question needs.'}</Sentence>
+      {r.explanation && <p className="m-0 text-sm text-ink2">{r.explanation}</p>}
     </>
   )
 }
@@ -278,6 +290,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     if (entry.state === 'error') return <Failure entry={entry} />
     if (!r) return null
     if (r.status === 'needs_clarification') return <Clarify entry={entry} r={r} />
+    if (r.status === 'unanswerable') return <Unanswerable r={r} />
     if (r.status === 'refused') return <Refused r={r} />
     if (r.status === 'failed') return <Stopped entry={entry} r={r} />
     // ok

@@ -25,6 +25,7 @@ class Context:
                 mode=settings.llm_mode,
                 fixtures_dir=settings.llm_fixtures_dir,
                 effort=settings.effort,
+                extra_fixtures_dirs=settings.replay_dirs[1:],
             )
         return cls(settings=settings, llm=llm)
 

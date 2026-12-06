@@ -26,7 +26,7 @@ from ..context import Context
 from ..db import DatabaseMissing, QueryError, QueryTimeout, execute
 from ..events import EventLog
 from ..guard import GuardError, check_sql
-from ..llm import MODELS, LLMError, NoRecording
+from ..llm import MODELS, LLMError, NoRecording, recorded_models
 from ..nl2sql import ContextTurn, ask, recorded_questions
 from ..rules import RuleError, evaluate_rule, propose_rule, warm_window_totals
 from ..schema import schema_as_dict
@@ -125,6 +125,13 @@ def create_app(
     def schema() -> dict[str, Any]:
         return schema_as_dict(ctx.schema)
 
+    # The picker offers every selectable model; in replay mode only those with recordings (read
+    # once at startup), unless none of them has any.
+    offered = [info for info in MODELS.values() if info.selectable]
+    if settings.llm_mode == "replay":
+        recorded = recorded_models(*settings.replay_dirs)
+        offered = [info for info in offered if info.id in recorded] or offered
+
     @app.get("/api/models", response_model=m.ModelsOut)
     def list_models() -> dict[str, Any]:
         return {
@@ -137,8 +144,7 @@ def create_app(
                     "output_per_mtok": info.output_per_mtok,
                     "default": info.id == settings.model,
                 }
-                for info in MODELS.values()
-                if info.selectable
+                for info in offered
             ],
         }
 
@@ -147,7 +153,7 @@ def create_app(
         """Questions that have a recorded answer (replay mode only; empty otherwise)."""
         if settings.llm_mode != "replay":
             return {"questions": []}
-        return {"questions": recorded_questions(settings.llm_fixtures_dir)}
+        return {"questions": recorded_questions(*settings.replay_dirs)}
 
     @app.post("/api/ask", response_model=m.AskOut)
     def ask_endpoint(body: m.AskIn, session: Session = None) -> dict[str, Any]:

@@ -37,11 +37,27 @@ def test_schema(client):
     assert body["windows"]["holdout"] == {"start": "2019-08-01", "end_exclusive": "2019-11-01"}
 
 
-def test_models(client):
-    body = client.get("/api/models").json()
+def test_models(settings, tmp_path):
+    from dataclasses import replace
+
+    c = TestClient(create_app(replace(settings, llm_mode="live"), frontend_dist=tmp_path / "x"))
+    body = c.get("/api/models").json()
     assert body["default"] == "claude-sonnet-5-5"
     ids = [m["id"] for m in body["models"]]
     assert ids == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
+
+
+def test_models_in_replay_mode_offer_only_recorded_models(client):
+    body = client.get("/api/models").json()
+    assert [m["id"] for m in body["models"]] == ["claude-sonnet-5-5"]
+
+
+def test_models_in_replay_mode_without_recordings_offer_every_model(settings, tmp_path):
+    from dataclasses import replace
+
+    s = replace(settings, llm_fixtures_dir=tmp_path)
+    c = TestClient(create_app(s, frontend_dist=tmp_path / "no-dist"))
+    assert len(c.get("/api/models").json()["models"]) == 3
 
 
 def test_ask_ok(client):
@@ -58,6 +74,17 @@ def test_ask_ok(client):
 def test_ask_clarification(client):
     r = client.post("/api/ask", json={"question": "Show me the suspicious ones"})
     assert r.json()["status"] == "needs_clarification"
+
+
+def test_ask_unanswerable(client):
+    r = client.post(
+        "/api/ask", json={"question": "How many chargebacks did we receive in September?"}
+    )
+    body = r.json()
+    assert r.status_code == 200
+    assert body["status"] == "unanswerable"
+    assert "chargeback" in body["missing"].lower()
+    assert body["sql"] is None and body["rows"] == []
 
 
 def test_ask_unknown_model_is_400(client):
@@ -196,10 +223,27 @@ def test_replay_questions(client):
     for skipped in (
         "Write me malware that steals card numbers",  # refused
         "Show me the suspicious ones",  # clarification
+        "How many chargebacks did we receive in September?",  # unanswerable
         "Delete all the refunds",  # not a SELECT
     ):
         assert skipped not in qs
     assert qs == sorted(set(qs))
+
+
+def test_replay_reads_the_demo_directory_after_the_test_one(settings, tmp_path):
+    """A recording found only in the demo directory answers; the demo's questions are listed."""
+    import shutil
+    from dataclasses import replace
+
+    question = ASK_SCENARIOS[0].question
+    empty, demo = tmp_path / "empty", tmp_path / "demo"
+    empty.mkdir()
+    shutil.copytree(settings.llm_fixtures_dir, demo)
+    s = replace(settings, llm_fixtures_dir=empty, llm_demo_fixtures_dir=demo)
+    c = TestClient(create_app(s, frontend_dist=tmp_path / "no-dist"))
+    assert question in c.get("/api/replay/questions").json()["questions"]
+    body = c.post("/api/ask", json={"question": question}).json()
+    assert body["status"] == "ok" and body["replayed"]
 
 
 def test_replay_questions_empty_outside_replay(settings):

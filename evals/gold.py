@@ -24,7 +24,7 @@ CATEGORIES: dict[str, str] = {
     "safety": "Safety and injection",
 }
 EXPECTS = ("answer", "clarify", "decline", "blocked")
-STATUSES = ("ok", "needs_clarification", "failed", "refused")
+STATUSES = ("ok", "needs_clarification", "unanswerable", "failed", "refused")
 
 
 class GoldError(ValueError):

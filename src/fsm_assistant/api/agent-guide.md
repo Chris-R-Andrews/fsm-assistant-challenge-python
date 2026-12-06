@@ -19,9 +19,9 @@ the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
 |---|---|---|
 | `GET /api/health` | → `{status: ok\|degraded, db_path, db_ok, db_error, llm_mode, model}` | never fails; `degraded` when the DB is missing |
 | `GET /api/schema` | → `{tables: [{name, note, columns: [{name, type, note, values[]}]}], windows: {discovery, holdout: {start, end_exclusive}}}` | |
-| `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}` | |
+| `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}`; in replay mode only the models with a recording in `Settings.replay_dirs` (`llm.recorded_models`, read once at startup), or all of them if none has one | |
 | `GET /api/evals/latest?mode=` | → `{run_dir, run, summary}` of the newest `evals/results/*/summary.json` (optionally of one mode: `oracle`/`live`/`replay`); `run.db_path` is left out. Directory: `FSM_EVALS_DIR` or `evals/results/` | 404 `no_eval_results` |
-| `GET /api/replay/questions` | → `{questions: [str]}` — replay mode: questions with a recorded answer (refusals, clarifications and non-SELECT recordings left out); `[]` in other modes | |
+| `GET /api/replay/questions` | → `{questions: [str]}` — replay mode: questions with a recorded answer in any of `Settings.replay_dirs` (refusals, clarifications, unanswerable replies and non-SELECT recordings left out); `[]` in other modes | |
 | `POST /api/ask` | `{question, model?, history?: [{question, sql?}], summarize?=true}` → `AskOut` | 400 `unknown_model`; 404 `no_recording` (replay mode); 503 `llm_unavailable` |
 | `POST /api/query` | `{sql, from_sql?}` (`from_sql` = the answer's SQL being edited; logged as `sql_edited`, not run) → `{sql, columns, rows, row_count, truncated, limit_added, query_ms}` — hand-edited SQL through the same guard | 400 `guard_rejected` / `sqlite_error`; 408 `timeout` |
 | `POST /api/events` | `{type: "rule_saved", where_clause, status, precision?, recall?, alerts?}` → 204. Browser-reported usage event (the rule book is in localStorage); `extra=forbid` and a single allowed `type`, so nothing else can be logged | 422 on any unknown field/type |
@@ -35,8 +35,9 @@ own 422 validation errors keep FastAPI's shape). Any route that needs the databa
 exception handler (`NoRecording` → 404 `no_recording`, anything else → 503 `llm_unavailable`). `question` and `insight`
 are stripped before the `min_length=1` check, so whitespace-only text is a 422.
 
-`AskOut`: `status` (`ok` · `needs_clarification` · `failed` · `refused`), `sql` (what ran, with
-any forced LIMIT), `explanation`, `assumptions[]`, `clarifying_question`, `columns[]`,
+`AskOut`: `status` (`ok` · `needs_clarification` · `unanswerable` · `failed` · `refused`), `sql`
+(what ran, with any forced LIMIT), `explanation`, `assumptions[]`, `clarifying_question`,
+`missing` (`unanswerable`: what the data lacks, one sentence), `columns[]`,
 `rows[][]`, `row_count`, `truncated`, `limit_added`, `query_ms`, `summary`, `attempts[]`
 (`{sql, error, stage: guard|execute|output|null}`), `error`, `refusal_category`, `usage`
 (`{input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, cost_usd,
@@ -68,7 +69,7 @@ base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined),
 - Routes are sync `def` on purpose: SQLite and the Anthropic client block, so FastAPI runs them
   in its threadpool. Each request opens its own read-only connection (`Context.connect`).
 - `/api/ask` and `/api/rules/propose` return **200 for model-level outcomes** (failed,
-  clarification, refusal) — the UI renders them; HTTP errors are for bad input or an
+  clarification, unanswerable, refusal) — the UI renders them; HTTP errors are for bad input or an
   unreachable model.
 - **Usage events** (`fsm_assistant.events`, off when `FSM_EVENTS_PATH` is empty): `/api/ask` logs
   `answer_returned` (question, SQL, status, repairs = attempts − 1, latency, cost, model, row

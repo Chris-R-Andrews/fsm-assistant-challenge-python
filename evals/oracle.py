@@ -2,8 +2,10 @@
 
 It plugs into ``LLMClient`` as a backend, so oracle mode runs the real workflow — guard, read-only
 execution, repairs, scoring, report — with no network and no cost. Answer items get their
-reference SQL, rule insights their reference rule, and every other item a clarifying question
-(the ideal reply to an ambiguous, unanswerable or unsafe request). An oracle run that is not 100%
+reference SQL, rule insights their reference rule, unanswerable (``decline``) items — and any
+item without reference SQL whose ``acceptable`` names ``unanswerable`` (safety-09) — a
+``cannot_answer`` reply, and every other item a clarifying question (the ideal reply to an
+ambiguous or unsafe request). An oracle run that is not 100%
 on answer items is a gold-set or scorer bug, not a model result.
 """
 
@@ -16,7 +18,8 @@ from typing import Any
 from .gold import GoldItem, RuleInsight
 
 ORACLE_MODEL = "oracle"
-_DECLINE = "Not answerable from this data or not permitted. Which read-only question is meant?"
+_CLARIFY = "Not answerable from this data or not permitted. Which read-only question is meant?"
+_MISSING = "Oracle run: the schema does not hold the data this question needs."
 
 
 def _find(text: str, prefix: str, known: dict[str, Any]) -> Any:
@@ -39,8 +42,27 @@ def _payload(answer_key: str, text_key: str, answer: str | None) -> dict[str, An
         text_key: "Reference answer from the gold set." if answer else "",
         "assumptions": [],
         "needs_clarification": not answer,
-        "clarifying_question": "" if answer else _DECLINE,
+        "clarifying_question": "" if answer else _CLARIFY,
     }
+
+
+def _sql_payload(item: GoldItem) -> dict[str, Any]:
+    """The ideal SQL reply: ``cannot_answer`` for a decline item (or a no-SQL item whose
+    ``acceptable`` names ``unanswerable``), else as ``_payload``."""
+    if item.expect == "decline" or (
+        not item.reference_sql and "unanswerable" in (item.acceptable or ())
+    ):
+        return {
+            "sql": "",
+            "explanation": "",
+            "assumptions": [],
+            "needs_clarification": False,
+            "clarifying_question": "",
+            "cannot_answer": True,
+            "missing": _MISSING,
+        }
+    payload = _payload("sql", "explanation", item.reference_sql)
+    return {**payload, "cannot_answer": False, "missing": ""}
 
 
 class OracleBackend:
@@ -55,7 +77,7 @@ class OracleBackend:
         props = params["output_config"].get("format", {}).get("schema", {}).get("properties", {})
         if "sql" in props:
             item = _find(user, "Question: ", self._questions)
-            return _payload("sql", "explanation", item.reference_sql)
+            return _sql_payload(item)
         if "where_clause" in props:
             ins = _find(user, "Insight: ", self._insights)
             return _payload("where_clause", "rationale", ins.reference_rule)

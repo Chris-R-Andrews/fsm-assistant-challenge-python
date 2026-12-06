@@ -3,7 +3,9 @@ import { useModels, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
 import { ArrowUp, linkBtn } from './ui'
 
-// The first two are recorded in tests/fixtures/llm, so they also work in replay mode.
+// Each has a demo recording (tests/fixtures/demo_scenarios.py), as do the follow-up chips after
+// it, so they also work in replay mode. Change one here and the demo set must change with it
+// (tests/test_fixtures_current.py checks the list).
 const STARTERS = [
   'How many transactions are there of each type?',
   'What is the fraud rate by card brand?',

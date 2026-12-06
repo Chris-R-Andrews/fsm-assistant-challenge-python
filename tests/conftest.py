@@ -25,7 +25,12 @@ def fixture_db(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 def settings(fixture_db: Path) -> Settings:
-    return Settings(db_path=fixture_db, llm_mode="replay", llm_fixtures_dir=LLM_FIXTURES)
+    return Settings(
+        db_path=fixture_db,
+        llm_mode="replay",
+        llm_fixtures_dir=LLM_FIXTURES,
+        llm_demo_fixtures_dir=None,  # the demo set is authored on var/fsm.db; tests never read it
+    )
 
 
 @pytest.fixture

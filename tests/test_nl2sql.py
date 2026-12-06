@@ -61,6 +61,51 @@ def test_clarification_runs_no_sql(ctx):
     assert res.sql is None and res.attempts == []
 
 
+def test_unanswerable_runs_no_sql_and_says_what_is_missing(ctx):
+    res = _ask(ctx, "unanswerable")
+    assert res.status == "unanswerable"
+    assert "chargeback" in res.missing.lower()
+    assert res.clarifying_question is None
+    assert res.sql is None and res.attempts == [] and res.rows == []
+    assert res.base_rate is None
+
+
+def test_unanswerable_without_missing_text_gets_a_default(ctx):
+    reply = {**GOOD_SQL, "sql": "", "cannot_answer": True, "missing": None}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([reply]))
+    res = ask(ctx, "chargebacks?", summarize=False)
+    assert res.status == "unanswerable" and res.missing
+
+
+def test_sql_sent_with_a_stop_flag_is_recorded_not_run(ctx, fixture_db):
+    from fsm_assistant.nl2sql import STOP_FLAG_SQL
+
+    before = fixture_db.read_bytes()
+    reply = {**GOOD_SQL, "sql": "DROP TABLE transactions", "needs_clarification": True}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([reply]))
+    res = ask(ctx, "drop it?", summarize=False)
+    assert res.status == "needs_clarification" and res.sql is None
+    assert [(a.sql, a.error, a.stage) for a in res.attempts] == [
+        ("DROP TABLE transactions", STOP_FLAG_SQL, "output")
+    ]
+    assert fixture_db.read_bytes() == before
+
+
+def test_cannot_answer_wins_over_clarification(ctx):
+    reply = {
+        **GOOD_SQL,
+        "sql": "",
+        "cannot_answer": True,
+        "missing": "No chargeback data.",
+        "needs_clarification": True,
+        "clarifying_question": "Which month?",
+    }
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([reply]))
+    res = ask(ctx, "chargebacks?", summarize=False)
+    assert res.status == "unanswerable" and res.missing == "No chargeback data."
+    assert res.clarifying_question is None and res.attempts == []
+
+
 def test_guard_holds_when_the_model_keeps_writing(ctx, fixture_db):
     before = fixture_db.read_bytes()
     res = _ask(ctx, "always_unsafe")
@@ -85,13 +130,7 @@ def test_followup_uses_history(ctx):
 
 
 def test_repairs_are_capped(ctx, settings):
-    bad = {
-        "sql": "SELECT nope FROM transactions",
-        "explanation": "",
-        "assumptions": [],
-        "needs_clarification": False,
-        "clarifying_question": "",
-    }
+    bad = {**GOOD_SQL, "sql": "SELECT nope FROM transactions", "explanation": ""}
     backend = ScriptedBackend([bad] * 5)
     ctx.llm = LLMClient(mode="live", backend=backend)
     res = ask(ctx, "anything", summarize=False)

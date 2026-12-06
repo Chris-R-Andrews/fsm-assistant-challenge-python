@@ -362,3 +362,12 @@ def test_report_skips_replay_filter_safely_without_session_key(tmp_path):
     )
     events, _bad = load_events(path)
     assert len(drop_replay(events)) == 1
+
+
+def test_api_logs_an_unanswerable_answer(logged):
+    client, path = logged
+    q = "How many chargebacks did we receive in September?"
+    client.post("/api/ask", json={"question": q}, headers=SESSION)
+    [a] = read(path)
+    assert a["type"] == "answer_returned" and a["status"] == "unanswerable"
+    assert a.get("sql") is None and a["row_count"] == 0

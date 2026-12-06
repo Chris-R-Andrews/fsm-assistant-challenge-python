@@ -22,6 +22,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -222,6 +223,23 @@ class AnthropicBackend:
         }
 
 
+def iter_recordings(*fixtures_dirs: Path) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
+    """(request, response) of each readable recording in the directories; bad files skipped."""
+    for path in (p for d in fixtures_dirs for p in d.glob("*.json")):
+        try:
+            doc = json.loads(path.read_text("utf-8"))
+            request, response = doc["request"], doc["response"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(request, dict) and isinstance(response, dict):
+            yield request, response
+
+
+def recorded_models(*fixtures_dirs: Path) -> set[str]:
+    """Models that have at least one replay recording in ``fixtures_dirs`` (the request's model)."""
+    return {str(req.get("model")) for req, _ in iter_recordings(*fixtures_dirs)}
+
+
 def request_key(params: dict[str, Any]) -> str:
     """Stable hash of the full request body (model included)."""
     canonical = json.dumps(params, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
@@ -236,6 +254,8 @@ class LLMClient:
     effort: str = "medium"
     max_tokens: int = 16000
     source_label: str = "recorded"  # written into record-mode files ("hand-authored" by scripts)
+    # Replay only: further directories searched after ``fixtures_dir`` (the keyless demo set).
+    extra_fixtures_dirs: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         if self.mode in ("replay", "record") and self.fixtures_dir is None:
@@ -288,11 +308,15 @@ class LLMClient:
 
         if self.mode == "replay":
             assert self.fixtures_dir is not None
-            path = self.fixtures_dir / f"{key}.json"
-            try:
-                text = path.read_text("utf-8")
-            except FileNotFoundError:
-                raise NoRecording(key, path) from None
+            name = f"{key}.json"
+            for d in (self.fixtures_dir, *self.extra_fixtures_dirs):
+                try:
+                    text = (d / name).read_text("utf-8")
+                    break
+                except FileNotFoundError:
+                    continue
+            else:
+                raise NoRecording(key, self.fixtures_dir / name)
             raw = json.loads(text)["response"]
             replayed = True
         else:

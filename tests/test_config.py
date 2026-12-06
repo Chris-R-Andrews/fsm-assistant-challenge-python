@@ -38,3 +38,14 @@ def test_from_env_reports_the_variable(monkeypatch, var, value, message):
     monkeypatch.setenv(var, value)
     with pytest.raises(ValueError, match=message):
         Settings.from_env()
+
+
+def test_demo_fixtures_dir_from_env(monkeypatch):
+    from fsm_assistant.config import REPO_ROOT
+
+    monkeypatch.delenv("FSM_LLM_DEMO_FIXTURES", raising=False)
+    s = Settings.from_env()
+    assert s.replay_dirs == (s.llm_fixtures_dir, REPO_ROOT / "tests" / "fixtures" / "llm_demo")
+    monkeypatch.setenv("FSM_LLM_DEMO_FIXTURES", "")
+    s = Settings.from_env()
+    assert s.llm_demo_fixtures_dir is None and s.replay_dirs == (s.llm_fixtures_dir,)

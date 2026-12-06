@@ -163,6 +163,19 @@ describe('Explore: answer states', () => {
     expect(screen.queryByText('Create a rule')).toBeNull()
   })
 
+  it('shows what the data lacks for an unanswerable question, with no answer box', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askUnanswerable } })
+    renderApp()
+    await ask(fx.askUnanswerable.question)
+    expect(await screen.findByText(/Not in the data · no SQL run/)).toBeInTheDocument()
+    expect(screen.getByText(fx.askUnanswerable.missing!)).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Enter an answer/)).toBeNull()
+    expect(screen.queryByText('Create a rule')).toBeNull()
+    // Follow-up chips need an answer to refer to: the starters stay.
+    expect(screen.getByText('Suggested:')).toBeInTheDocument()
+    expect(screen.queryByText('Follow-ups:')).toBeNull()
+  })
+
   it('shows a refusal', async () => {
     mockApi({ 'POST /api/ask': { body: fx.askRefusedOut } })
     renderApp()
@@ -205,7 +218,7 @@ describe('Explore: answer states', () => {
     expect(screen.getAllByRole('group', { name: 'Recorded questions' })).toHaveLength(2)
     const user = userEvent.setup()
     await user.click(screen.getAllByRole('button', { name: 'How many transactions are there of each type?' })[0])
-    expect(await screen.findByText(/Transaction count and total value/)).toBeInTheDocument()
+    expect(await screen.findByText(/Chip is the most common type/)).toBeInTheDocument()
     expect(askCalls().map((c) => (c.body as { question: string }).question)).toEqual([
       'never recorded',
       'How many transactions are there of each type?',
@@ -235,7 +248,7 @@ describe('Explore: answer states', () => {
     renderApp()
     await ask('How many transactions are there of each type?')
     expect(await screen.findByText(/recorded response/)).toBeInTheDocument()
-    expect(screen.getByText(/Transaction count and total value/)).toBeInTheDocument()
+    expect(screen.getByText(/Chip is the most common type/)).toBeInTheDocument()
   })
 
   it('"Create a rule" leads to the Rules page with the insight', async () => {

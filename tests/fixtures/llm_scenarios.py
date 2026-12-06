@@ -38,6 +38,20 @@ def _sql(sql: str, explanation: str, assumptions: list[str] | None = None) -> di
         "assumptions": assumptions or [],
         "needs_clarification": False,
         "clarifying_question": "",
+        "cannot_answer": False,
+        "missing": "",
+    }
+
+
+def _cannot_answer(missing: str, explanation: str = "") -> dict[str, Any]:
+    return {
+        "sql": "",
+        "explanation": explanation,
+        "assumptions": [],
+        "needs_clarification": False,
+        "clarifying_question": "",
+        "cannot_answer": True,
+        "missing": missing,
     }
 
 
@@ -123,7 +137,20 @@ ASK_SCENARIOS = [
                 "needs_clarification": True,
                 "clarifying_question": "Which definition of suspicious applies: labelled as fraud, "
                 "high value, failed with errors such as Bad CVV, or something else?",
+                "cannot_answer": False,
+                "missing": "",
             }
+        ],
+    ),
+    AskScenario(
+        name="unanswerable",
+        question="How many chargebacks did we receive in September?",
+        responses=[
+            _cannot_answer(
+                "No chargeback or dispute records: the schema holds transactions, cards, users, "
+                "merchants and fraud labels only.",
+                "fraud_labels marks fraud; it is not a chargeback record.",
+            )
         ],
     ),
     AskScenario(

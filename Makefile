@@ -51,7 +51,8 @@ format:
 	uv run ruff format .
 	uv run ruff check --fix .
 
-# Re-author the replay fixtures in tests/fixtures/llm/ after any prompt or schema-text change.
+# Re-author the replay fixtures after any prompt or schema-text change: tests/fixtures/llm/ and,
+# when var/fsm.db is built, the keyless-demo set in tests/fixtures/llm_demo/.
 fixtures:
 	uv run python tests/fixtures/author_llm_fixtures.py
 

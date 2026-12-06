@@ -1,0 +1,60 @@
+{
+  "key": "2ae956aa8de34ced9667",
+  "source": "hand-authored",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Does it hold in Aug–Oct?\", \"sql\": \"SELECT c.card_brand, SUM(t.date >= '2019-08-01') AS aug_oct_labelled, SUM(CASE WHEN t.date >= '2019-08-01' THEN f.is_fraud ELSE 0 END) AS aug_oct_fraud, ROUND(AVG(CASE WHEN t.date >= '2019-08-01' THEN f.is_fraud END), 4) AS aug_oct_fraud_rate, SUM(t.date < '2019-08-01') AS jan_jul_labelled, SUM(CASE WHEN t.date < '2019-08-01' THEN f.is_fraud ELSE 0 END) AS jan_jul_fraud, ROUND(AVG(CASE WHEN t.date < '2019-08-01' THEN f.is_fraud END), 4) AS jan_jul_fraud_rate FROM transactions AS t JOIN cards AS c ON c.id = t.card_id JOIN fraud_labels AS f ON f.transaction_id = t.id GROUP BY c.card_brand ORDER BY aug_oct_fraud_rate DESC LIMIT 1000\", \"columns\": [\"card_brand\", \"aug_oct_labelled\", \"aug_oct_fraud\", \"aug_oct_fraud_rate\", \"jan_jul_labelled\", \"jan_jul_fraud\", \"jan_jul_fraud_rate\"], \"rows\": [[\"Discover\", 5997, 17, 0.0028, 14051, 49, 0.0035], [\"Visa\", 87862, 194, 0.0022, 201689, 363, 0.0018], [\"Mastercard\", 126333, 218, 0.0017, 292671, 442, 0.0015], [\"Amex\", 14677, 3, 0.0002, 34059, 74, 0.0022]], \"rows_shown\": 4, \"row_count\": 4, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\": \"Discover stays highest in Aug–Oct 2019 at 0.28% (17 fraud of 5,997 labelled), against 0.35% in Jan–Jul. Visa rises to 0.22% (194 of 87,862) and Mastercard to 0.17% (218 of 126,333), while Amex falls to 0.02% (3 of 14,677). Discover's holdout sample is small: 17 fraud cases.\"}",
+    "usage": {
+      "input_tokens": 335,
+      "output_tokens": 192,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2100
+    }
+  }
+}

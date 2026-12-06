@@ -36,7 +36,7 @@ report names what is left. Nothing leaves silently: Done (with the commit) or Dr
 | [src/fsm_assistant/api](src/fsm_assistant/api/agent-guide.md) | FastAPI layer: endpoints, request/response contract, error codes |
 | [frontend](frontend/agent-guide.md) | React app (Vite, TS, Tailwind): Explore / Rules / Evals pages, API client, answer states, fixtures, tests |
 | [evals](evals/agent-guide.md) | Eval suite: gold NL→SQL set, result-set scorer, rule time-split eval, oracle/live/replay runner, model comparison report, online metrics |
-| [tests](tests/agent-guide.md) | pytest suite, fixture DB, hand-authored LLM replay fixtures and their format |
+| [tests](tests/agent-guide.md) | pytest suite, fixture DB, hand-authored LLM replay fixtures (tests and keyless demo) and their format |
 
 ## The canonical design
 
@@ -51,7 +51,8 @@ reference; `frontend/agent-guide.md` lists where the build deviates.
 - `make test` — the pytest suite, offline, ≈1 s (capped at 300 s). A single file:
   `uv run pytest tests/test_guard.py`.
 - `make lint` — `ruff check` + `ruff format --check` (`make format` fixes).
-- `make fixtures` — re-author the LLM replay fixtures after any prompt/schema-text change.
+- `make fixtures` — re-author the LLM replay fixtures after any prompt/schema-text change: the
+  test set, and the keyless-demo set when `var/fsm.db` is built (see `tests/agent-guide.md`).
 - `make api` — FastAPI dev server on :8000 (`FSM_LLM_MODE=replay` needs no key).
 - `make app` — build the frontend, then serve it and the API together on :8000 (`PORT=` overrides;
   `FSM_LLM_MODE=replay` as usual): the one-command run.
@@ -114,7 +115,8 @@ Decided shape (2026-12-05, see `TODO.md`):
 - Configuration is `FSM_*` environment variables (see `.env.example`); `Settings.from_env()`
   reads them, tests construct `Settings(...)` directly.
 - **Prompt text is part of the replay key**: change a prompt or the schema description → run
-  `make fixtures` and commit the regenerated `tests/fixtures/llm/*.json` in the same commit.
+  `make fixtures` (with `var/fsm.db` built) and commit the regenerated `tests/fixtures/llm/*.json`
+  and `tests/fixtures/llm_demo/*.json` in the same commit.
 - Generated SQL runs against the database **read-only** (see `data/agent-guide.md`) — never let
   the LLM write to `data/data.db`.
 - LLM: **Claude Sonnet 5.5** (`claude-sonnet-5-5`) by default, switchable by env var; the API key

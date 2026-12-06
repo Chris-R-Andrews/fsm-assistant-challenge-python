@@ -9,8 +9,8 @@ from __future__ import annotations
 from typing import Any
 
 STYLE = """\
-Writing style for every text field (explanation, assumptions, clarifying_question, summary,
-rationale): neutral, professional and concise. No first person ("I"), no second person
+Writing style for every text field (explanation, assumptions, clarifying_question, missing,
+summary, rationale): neutral, professional and concise. No first person ("I"), no second person
 address, no pleasantries, apologies or hedging filler ("it seems", "perhaps", "basically").
 State findings as facts with numbers and units. Write assumptions as short declarative
 statements, not sentences that start "I assumed". Clarifying questions are one short question
@@ -34,9 +34,13 @@ Rules:
   ON fraud_labels.transaction_id = transactions.id (labelled rows only), and also return the
   labelled count so small samples are visible.
 - Categorical values are exact strings from the schema (e.g. 'Online Transaction', 'Bad CVV').
+- When the schema has no table or column holding what the question needs (for example
+  chargebacks, device or IP data, cardholder country) or the question asks about a period the
+  data does not cover, set cannot_answer = true, sql = "", and missing = what the data lacks, in
+  one short sentence. Do not substitute a proxy column or return an empty result as an answer.
 - Ask a clarifying question (needs_clarification = true, sql = "") only when the question is
-  too vague to answer and no sensible default exists, or the data cannot answer it. Otherwise
-  choose a sensible interpretation and state it in assumptions.
+  too vague to answer and no sensible default exists. Otherwise choose a sensible
+  interpretation and state it in assumptions.
 - explanation: one or two short sentences saying what the query computes.
 - assumptions: each interpretation made that the FSM should check (units, time range, how
   unlabelled transactions were treated), each a short declarative statement. Empty if none.
@@ -94,8 +98,18 @@ SQL_OUTPUT_SCHEMA: dict[str, Any] = {
         "assumptions": {"type": "array", "items": {"type": "string"}},
         "needs_clarification": {"type": "boolean"},
         "clarifying_question": {"type": "string"},
+        "cannot_answer": {"type": "boolean"},
+        "missing": {"type": "string"},
     },
-    "required": ["sql", "explanation", "assumptions", "needs_clarification", "clarifying_question"],
+    "required": [
+        "sql",
+        "explanation",
+        "assumptions",
+        "needs_clarification",
+        "clarifying_question",
+        "cannot_answer",
+        "missing",
+    ],
     "additionalProperties": False,
 }
 

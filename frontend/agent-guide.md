@@ -37,7 +37,8 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   answered turns (`{question, sql}`, the rerun SQL if the user edited it). `summary` (fallback
   `explanation`) is the big finding; its first sentence is large, the rest secondary.
 - **Answer states** come from `status` plus HTTP errors: `ok` (0 rows → the "0" state),
-  `needs_clarification`, `failed` (guard/execute stage from `attempts[-1].stage`),
+  `needs_clarification`, `unanswerable` ("Not in the data · no SQL run" and the model's
+  `missing` sentence; no reply box, no rule band), `failed` (guard/execute stage from `attempts[-1].stage`),
   `refused`; 503 `llm_unavailable`; 404 `no_recording`; anything else a generic sentence. The API
   answers in one response, so "working" is an indeterminate line; the attempts appear afterwards
   ("repaired on attempt 2 of 3") from `attempts[]`.
@@ -102,13 +103,15 @@ SQL token classes `.kw .str .num .cm` are in `index.css`.
 
 `src/fixtures/raw/*.json` are **captured**: `FSM_LLM_MODE=replay` API against the real working DB
 (`var/fsm.db`), so SQL and numbers are real, but the model responses behind them are the
-hand-authored recordings in `tests/fixtures/llm` (no API key yet, T-25). Hand-written in
+hand-authored recordings in `tests/fixtures/llm` and `tests/fixtures/llm_demo` (no API key yet,
+T-25). Hand-written in
 `fixtures/index.ts`: `askRate` (the board's rate question, with a summary), `askNoRows`,
-`askReasked`, `errLlmUnavailable`, `proposalClarify`, `replayQuestions`, `healthLive`. The captured `ask_*.json` carry `base_rate` fields patched in by
-hand (0.00175 overall, from `var/fsm.db`); re-capture overwrites them with the API's values. Captured
-`summary` fields are `null` (the recordings have no summary call), so captured answers show the
-explanation as the finding. Re-capture: start `FSM_LLM_MODE=replay make api`, run
-`bash frontend/scripts/capture-fixtures.sh`, then re-run `make web-test`.
+`askReasked`, `errLlmUnavailable`, `proposalClarify`, `replayQuestions`, `healthLive`. Captured
+2026-12-06 (T-55/T-56): `ask_happy` and `ask_repair_guard` carry the demo summaries; the other
+captured answers have `summary: null` (test recordings only), so they show the explanation as the
+finding; `models.json` lists only Sonnet (replay mode). Re-capture: start
+`FSM_LLM_MODE=replay make api`, run `bash frontend/scripts/capture-fixtures.sh`
+(`FSM_API_URL=http://localhost:8020` for an API on another port), then re-run `make web-test`.
 Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing stub and
 `mockApi` routes `"METHOD /path"` to fixtures.
 
@@ -122,8 +125,8 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
   values ≤ 1 as fractions, > 1 as percent points; a rate in percent points that happens to be ≤ 1
   is misread as a fraction. The key-phrase highlight is likewise a heuristic (first clause with a `%`).
 - Recharts' `ResponsiveContainer` is 0×0 in jsdom; tests assert on the chart's `role="img"` label, not its SVG.
-- The vite dev server proxies only `/api`; in production the API serves `dist/` (`make app`, see
-  the API guide).
+- The vite dev server proxies only `/api`, to `FSM_API_URL` (default `http://localhost:8000`); in
+  production the API serves `dist/` (`make app`, see the API guide).
 - **Code splitting**: pages are `React.lazy` routes (`App.tsx`, Suspense "Loading" fallback) and Recharts
   lives only in `LineChartView`, loaded on the first line chart. Do not import `recharts` anywhere
   else or it lands in the main chunk. Build 2026-12-05: 775 kB single chunk -> main 306 kB
@@ -134,8 +137,11 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
 
 ## Known issues
 
-- Replay mode answers only the recorded questions; the starter suggestions use two of them and the
-  replay banner lists the rest (`GET /api/replay/questions`).
+- Replay mode answers only recorded requests: every starter, both follow-up chips after it (in
+  either order) and "Create rule from finding" on a starter answer have demo recordings
+  (`tests/fixtures/llm_demo`, see `tests/agent-guide.md`); the replay banner lists the recorded
+  questions (`GET /api/replay/questions`). The model picker shows only the recorded models (Sonnet) in replay
+  mode (`GET /api/models`). Follow-up chips show only once an answer is `ok`: they refer to it.
 - `needs_clarification` choices are derived by parsing the model's question; when it does not
   enumerate options only the reply box shows.
 - No separate phone design; below ~640 px columns stack and the layout holds (see above). The slope chart's

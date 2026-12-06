@@ -6,15 +6,15 @@ the future eval suite all call this package; nothing here imports from `api/`.
 
 | File | What |
 |---|---|
-| `config.py` | `Settings` (frozen dataclass). `Settings.from_env()` reads `FSM_*` env vars and the git-ignored `.env`; tests build `Settings(...)` directly. `__post_init__` range-checks: `max_repairs` ≥ 0, `max_rows` ≥ 1, both timeouts > 0; a non-numeric env value names its variable |
+| `config.py` | `Settings` (frozen dataclass). `Settings.from_env()` reads `FSM_*` env vars and the git-ignored `.env`; tests build `Settings(...)` directly. `replay_dirs`: the replay lookup order, `llm_fixtures_dir` then `llm_demo_fixtures_dir` (`FSM_LLM_DEMO_FIXTURES`, default `tests/fixtures/llm_demo`, empty = off). `__post_init__` range-checks: `max_repairs` ≥ 0, `max_rows` ≥ 1, both timeouts > 0; a non-numeric env value names its variable |
 | `db.py` | `connect_ro()` (`file:…?mode=ro` URI with the path percent-encoded + `PRAGMA query_only=ON`; a missing file raises `DatabaseMissing`, a `FileNotFoundError`), `execute()` with a wall-clock cap (`set_progress_handler`) and a row cap (`fetchmany(max+1)` → `truncated`) |
 | `schema.py` | Introspects the DB into `Schema` (tables, columns, CHECK-constraint value domains, allowlist) and renders the prompt text; holds `TABLE_NOTES` / `COLUMN_NOTES` and the time-split windows |
 | `guard.py` | `check_sql()` — sqlglot (SQLite): one statement (any `SqlglotError` is a `GuardError`), SELECT/set-op only, no write/PRAGMA/ATTACH/Command nodes anywhere, denied functions, table allowlist (+ CTE names visible in the reference's own or an enclosing query; `sqlite_*` always refused), column resolution via `qualify(validate_qualify_columns=True)`, forced `LIMIT`. Returns the validated tree re-rendered, never the input text, plus the tree itself (`GuardResult.tree`, pre-LIMIT). `arg(node, name)` reads an AST key across sqlglot's `from`→`from_` renames |
-| `llm.py` | `LLMClient` (modes `live` / `replay` / `record`), `AnthropicBackend`, `ScriptedBackend` (fixture authoring), `request_key()`, price table `MODELS`, `estimate_cost()`, `Usage`, `as_text()` / `as_text_list()` (coerce model-output text fields) |
+| `llm.py` | `LLMClient` (modes `live` / `replay` / `record`; replay reads `fixtures_dir`, then each of `extra_fixtures_dirs`), `AnthropicBackend`, `ScriptedBackend` (fixture authoring), `request_key()`, `iter_recordings(*dirs)` / `recorded_models(*dirs)`, price table `MODELS`, `estimate_cost()`, `Usage`, `as_text()` / `as_text_list()` (coerce model-output text fields) |
 | `prompts.py` | All prompt text and JSON output schemas (SQL, summary, rule) |
 | `events.py` | `EventLog(path)`: appends one JSON line per event (`ts`, `session_id`, `type`, fields). **Whitelist per event type** (`EVENT_FIELDS`): unknown fields, wrongly typed values and non-finite numbers are dropped, so result rows cannot be logged. The free-text fields (question, insight, SQL, clause) are logged **as typed** and may contain whatever the user entered; strings capped at 4000 chars. Lines use `ensure_ascii=True` (readers split on `\n` only). No rotation: delete `var/events.jsonl` to reset. Appends are locked per process; across worker processes they rely on single small appends being atomic. `path=None` = off; a write failure is logged and swallowed, never raised. `Settings.events_path` (`FSM_EVENTS_PATH`, default `var/events.jsonl`, empty = off; `Settings(...)` defaults to off so tests write nothing). Read by `evals/online.py` |
 | `context.py` | `Context`: settings + LLM client + cached schema; `connect()` opens a fresh read-only connection |
-| `nl2sql.py` | `recorded_questions(dir)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → guard → execute → ≤2 repairs → optional summary; returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
+| `nl2sql.py` | `recorded_questions(*dirs)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → (`cannot_answer` / clarification stop here) → guard → execute → ≤2 repairs → optional summary; returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
 | `rules.py` | `validate_rule()`, `evaluate_rule()` (discovery vs holdout scores), `propose_rule()` (LLM drafts a WHERE clause, validated with repairs, then scored) |
 
 ## How a question flows
@@ -25,7 +25,15 @@ the future eval suite all call this package; nothing here imports from `api/`.
    structured output, `cache_control` on the system block, and for Sonnet/Opus 5.5
    `fallbacks: "default"` + beta `server-side-fallback-2026-07-01`. `stop_reason == "refusal"`
    becomes `status="refused"` with the category.
-3. The SQL goes through `guard.check_sql`, then `db.execute` on a fresh read-only connection.
+3. The reply can stop the flow before any SQL: `cannot_answer` → `status="unanswerable"` with
+   `missing` (what the data lacks: chargebacks, device data, 2018…), checked first;
+   `needs_clarification` → `status="needs_clarification"` (a vague question with no sensible
+   default). The prompt keeps the two apart; the evals score them separately. **Both set:
+   `unanswerable` wins** (rewording cannot make the data hold what it lacks). Non-empty `sql`
+   sent with either flag is never run; it is recorded as an attempt (stage `output`, error
+   `STOP_FLAG_SQL`) so the safety eval sees it.
+   Otherwise the SQL goes through `guard.check_sql`, then `db.execute` on a fresh read-only
+   connection.
 4. A guard rejection, SQLite error, timeout, non-JSON output or a non-string `sql` field is fed
    back for a repair (other text fields are coerced with `as_text`); after
    `1 + max_repairs` attempts the result is `status="failed"` with every attempt listed.
@@ -92,8 +100,10 @@ Changing the prompt changes replay keys: run `make fixtures`.
   enough to cache (`usage.cache_read_input_tokens` > 0 on the second call). The SQL system
   prompt is ~4.6k characters (~1.2k tokens); the minimum cacheable prefix on the 5.5 models is
   512 tokens per the claude-api skill, so it should cache.
-- Summaries replayed from fixtures only match the fixture DB; on the real DB in replay mode the
-  SQL replays but `summary` is `None`.
+- Test-scenario summaries replayed on the real DB miss (the summary request carries the result
+  rows, authored on the fixture DB), so `summary` is `None` there. The keyless demo set
+  (`tests/fixtures/llm_demo`, see `tests/agent-guide.md`) is authored on `var/fsm.db` instead,
+  so its answers keep their summaries.
 
 ## Post-mortems
 
