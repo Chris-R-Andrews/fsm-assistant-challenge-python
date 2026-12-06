@@ -14,7 +14,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — deploy and manual steps
 
-- [ ] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Spend approved by you 2026-12-06: up to $8 for the smoke call, live eval and re-recording. Then: one live smoke call, the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05
+- [ ] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Spend approved by you 2026-12-06: up to $8 for the smoke call, live eval and re-recording. Smoke call passed 2026-12-06 (request shape accepted, prompt cache hit, ≈2¢). Then: the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
 
@@ -35,15 +35,11 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 
 ### Assistant (MVP)
-- [ ] **T-64** Rules — warn when a rule flags no transactions; move the "Holds up" verdict (80% retention, 2× lift) into `rules.py` so API and rule evals share it (in progress — helper) · you, 2026-12-06
-- [ ] **T-65** Summaries — check every number in a summary appears in the result rows (rounding allowed); show the result on the answer card (in progress — helper) · you, 2026-12-06
 
 
 
 
 ### Frontend
-- [ ] **T-61** Evals page — drop the invented `EVAL_REPORT` numbers; show the captured oracle run or an empty state (in progress — helper) · you, 2026-12-06
-- [ ] **T-62** Replay labels — say "hand-authored demo response" and "placeholder" time/cost, not "recorded", when the fixture is hand-authored; replace the dark-web demo rule (column is all 0) (in progress — helper) · you, 2026-12-06
 
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
@@ -56,6 +52,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-11** Canonical design — deferred by you, 2026-12-05, until the UI settles; then re-run `/repo-docs-setup` to create `design/canonical/` from the built app and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
 ### Evaluation
+- [ ] **T-67** Leftovers of T-61–T-65: the Evals page has no "Holds up" column (`summary.rules.holds_up` exists) and `fixtures/raw/evals_latest_oracle.json` predates it; the figure check only reports (could re-summarise, and the evals could report an ungrounded-summary rate); it cannot tell which column a figure came from; frontend raw fixtures were patched by script, not re-captured · reviews, 2026-12-06 · added 2026-12-06
 
 - [ ] **T-52** Backend leftovers from the fresh review of 735ecf2: an existing but corrupt/unreadable DB still gives an unstructured 500; a rule ending `1=1; -- x` gets a confusing "does not parse" error; re-rendering follows sqlglot's precedence, not SQLite's, for odd inputs (`0 = x NOT IN (…)`); rule placeholders (`?`, `:x`) fail at scoring with a binding error; a rule timeout is 400 `invalid_rule`, not 408 · fresh code review, 2026-12-05 · added 2026-12-05
 - [ ] **T-53** Rule look-ahead: a rule that reads `transactions` in a subquery (`id IN (SELECT id FROM transactions WHERE date >= …)`) sees outside its scoring window; only the eval's period check catches part of it — decide with T-45 · fresh code review, 2026-12-05 · added 2026-12-05
@@ -68,11 +65,16 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Docs
 - [ ] **T-66** After the live run — remove the "never run live / hand-authored / illustrative" caveats from README, UI and guides, fill in real eval numbers · you, 2026-12-06
-- [ ] **T-63** README — fix the unanswerable-state contradictions (line 94, line 363) and the stale line counts · you, 2026-12-06
 
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
+
+- [x] **T-64** Rules — warn when a rule flags no transactions; move the "Holds up" verdict (80% retention, 2× lift) into `rules.py` so API and rule evals share it · you, 2026-12-06 · done 678ecf8
+- [x] **T-65** Summaries — check every number in a summary appears in the result rows (rounding allowed); show the result on the answer card · you, 2026-12-06 · done 678ecf8
+- [x] **T-61** Evals page — drop the invented `EVAL_REPORT` numbers; show the captured oracle run or an empty state · you, 2026-12-06 · done 5ebac54
+- [x] **T-62** Replay labels — say "hand-authored demo response" and "placeholder" time/cost, not "recorded", when the fixture is hand-authored; replace the dark-web demo rule (column is all 0) · you, 2026-12-06 · done 5ebac54
+- [x] **T-63** README — fix the unanswerable-state contradictions (line 94, line 363) and the stale line counts · you, 2026-12-06 · done 950acfc
 
 - [x] **T-55** Replay demo is narrow: only 3 questions + 3 behaviour cases + 2 rule drafts are recorded, all hand-authored and Sonnet-only; the composer's third starter, the follow-up chips and *Create rule from finding* error in replay, and summaries are missing on the real DB. After the first live run, record real responses for a demo set (`FSM_LLM_MODE=record`) · README fact-check, 2026-12-06 · added 2026-12-06 · done 29f19d1: demo set `tests/fixtures/llm_demo/` (25 hand-authored, against var/fsm.db): every starter, both chips, second-level chips, rule hand-off; checked in the browser
 - [x] **T-56** No distinct "the data cannot answer this" state: unanswerable questions come back as a clarification, and the eval's decline category cannot tell the two apart · README fact-check, 2026-12-06 · added 2026-12-06 · done 29f19d1: status `unanswerable` + `missing`, "Not in the data" state; evals decline = unanswerable/refused
