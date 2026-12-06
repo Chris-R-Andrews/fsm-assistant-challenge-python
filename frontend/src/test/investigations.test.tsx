@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import * as fx from '../fixtures'
-import { savedInvestigation, seedInvestigations } from '../fixtures/investigations'
+import { legacyInvestigation, savedInvestigation, seedInvestigations } from '../fixtures/investigations'
 import {
   blankInvestigation,
   findReusable,
@@ -707,15 +707,82 @@ describe('Review fixes', () => {
     expect(merged.updatedAt).toBe(T_BASE + 90)
   })
 
-  it('S5: a store from before string ids and stamps is migrated on load', () => {
-    const old = savedInvestigation('i1', [{ question: Q1 }, { question: Q2 }])
-    const legacy = { ...old, entries: old.entries.map((e) => ({ ...e, id: 7, updatedAt: undefined })) } // both had the id 7
-    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [legacy], currentId: 'i1' }))
+  it('S5: a store from before string ids and stamps migrates to the same ids on every load', () => {
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [legacyInvestigation('i1', [{ question: Q1 }, { question: Q2 }])], currentId: 'i1' }))
     const [inv] = loadStore().investigations
     const ids = inv.entries.map((e) => e.id)
     expect(ids.every((id) => typeof id === 'string')).toBe(true)
     expect(new Set(ids).size).toBe(2)
+    expect(loadStore().investigations[0].entries.map((e) => e.id)).toEqual(ids) // deterministic
     expect(inv.entries[0].updatedAt).toBe(inv.entries[0].startedAt)
     expect(inv.titleAt).toBe(inv.updatedAt)
+  })
+
+  it('T1: an app reload on a legacy store never duplicates its answers', async () => {
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [legacyInvestigation('i1', [{ question: Q1 }, { question: Q2 }])], currentId: 'i1' }))
+    mockApi({})
+    for (let n = 0; n < 3; n++) {
+      const app = renderApp()
+      await screen.findByRole('heading', { level: 1, name: Q1 })
+      await waitFor(() => expect(stored().investigations[0].entries).toHaveLength(2))
+      expect(screen.getByText(/Started .* 2 questions/)).toBeInTheDocument()
+      app.unmount()
+    }
+    expect(stored().investigations[0].entries).toHaveLength(2)
+  })
+
+  it('T2: a patch that changes nothing, or only transient flags, does not stamp or write', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], null)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    mockApi({ 'POST /api/ask': async () => (await gate, { body: fx.askReasked }) })
+    const inv = savedInvestigation('i1', [{ question: Q1 }])
+    inv.entries[0].reused = { fromId: 'x', fromTitle: 'Earlier', at: T_BASE, model: 'claude-sonnet-5-5', status: 'done' }
+    inv.entries[0].updatedAt = T_BASE
+    inv.updatedAt = T_BASE
+    seedInvestigations([inv], 'i1')
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Ask the model again' }))
+    await screen.findByRole('button', { name: 'Asking the model…' })
+    // "again: running" is transient: the entry and the investigation keep their old stamps.
+    expect(stored().investigations[0].entries[0].updatedAt).toBe(T_BASE)
+    release()
+    await waitFor(() => expect(stored().investigations[0].entries[0].reused).toBeUndefined())
+    expect(stored().investigations[0].entries[0].updatedAt).toBeGreaterThan(T_BASE)
+  })
+
+  it('T3: merging another tab\'s newer copy keeps this tab\'s in-flight ask-again', () => {
+    const mine = savedInvestigation('i1', [{ question: Q1 }])
+    mine.entries[0].reused = { fromId: 'x', fromTitle: 'E', at: T_BASE, model: 'm', status: 'done', again: 'running' }
+    const theirs = savedInvestigation('i1', [{ question: Q1 }])
+    theirs.entries[0] = { ...theirs.entries[0], updatedAt: (mine.entries[0].updatedAt ?? 0) + 99, reused: { ...mine.entries[0].reused!, again: undefined } }
+    const merged = mergeStored([mine], [theirs])
+    expect(merged[0].entries[0].reused?.again).toBe('running')
+  })
+
+  it('T4: a newer investigation updatedAt alone is a change; equal stamps are not', () => {
+    const mine = savedInvestigation('i1', [{ question: Q1 }])
+    const same = JSON.parse(JSON.stringify(mine))
+    const list = [mine]
+    expect(mergeStored(list, [same])).toBe(list)
+    expect(mergeStored(list, [{ ...same, updatedAt: mine.updatedAt + 5 }])[0].updatedAt).toBe(mine.updatedAt + 5)
+    const blank = blankInvestigation()
+    expect(blank.titleAt).toBe(blank.createdAt)
+    expect(blank.archivedAt).toBe(blank.createdAt)
+  })
+
+  it('T7: a model call in one investigation locks asking in every investigation', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], 'i1')
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    mockApi({ 'POST /api/ask': async () => (await gate, { body: fx.askRate }) })
+    renderApp()
+    const user = await ask(Q2)
+    await user.click(screen.getByRole('button', { name: 'New investigation' }))
+    await user.type(screen.getByLabelText('Question'), 'Another question')
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled())
   })
 })

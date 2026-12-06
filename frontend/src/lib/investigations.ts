@@ -62,7 +62,7 @@ export const newId = () => `i${Date.now().toString(36)}${Math.random().toString(
 
 export function blankInvestigation(): Investigation {
   const now = Date.now()
-  return { id: newId(), title: '', createdAt: now, updatedAt: now, archived: false, entries: [] }
+  return { id: newId(), title: '', titleAt: now, archivedAt: now, createdAt: now, updatedAt: now, archived: false, entries: [] }
 }
 
 /** The first question as a title: whitespace collapsed, cut at a word near 60 characters. */
@@ -157,15 +157,19 @@ export function trimArchived(invs: Investigation[], keep: number): Investigation
   )
 }
 
-/** Stores written before string ids and stamps: give entries unique string ids, default the stamps. */
+/**
+ * Stores written before string ids and stamps: entries get unique string ids and default stamps.
+ * Deterministic, so every load (and every tab) derives the same ids from the same stored data.
+ */
 function migrate(i: Investigation): Investigation {
   const seen = new Set<string>()
   return {
     ...i,
     titleAt: i.titleAt ?? i.updatedAt,
     archivedAt: i.archivedAt ?? i.updatedAt,
-    entries: (i.entries ?? []).map((e) => {
-      const id = typeof e.id === 'string' && !seen.has(e.id) ? e.id : newEntryId()
+    entries: (i.entries ?? []).map((e, n) => {
+      let id = typeof e.id === 'string' ? e.id : `${i.id}-m${e.id}`
+      if (seen.has(id)) id = `${id}-${n}`
       seen.add(id)
       return { ...e, id, updatedAt: e.updatedAt ?? e.startedAt }
     }),
@@ -199,7 +203,8 @@ function mergeInvestigation(m: Investigation, o: Investigation): Investigation |
   let changed = false
   const entries = m.entries.map((e) => {
     const x = o.entries.find((y) => y.id === e.id)
-    const pick = x ? newerEntry(e, x) : e
+    // An answer in flight here is not replaced: its completion would overwrite the merge anyway.
+    const pick = x && !isBusyEntry(e) && e.reused?.status !== 'running' ? newerEntry(e, x) : e
     if (pick !== e) changed = true
     return pick
   })
@@ -211,7 +216,7 @@ function mergeInvestigation(m: Investigation, o: Investigation): Investigation |
   }
   const title = (o.titleAt ?? 0) > (m.titleAt ?? 0) ? o : m
   const archived = (o.archivedAt ?? 0) > (m.archivedAt ?? 0) ? o : m
-  if (title !== m || archived !== m) changed = true
+  if (title !== m || archived !== m || o.updatedAt > m.updatedAt) changed = true
   if (!changed) return null
   entries.sort((a, b) => a.startedAt - b.startedAt)
   return {

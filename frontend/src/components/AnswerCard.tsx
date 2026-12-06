@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import type { AskOut } from '../api/types'
 import { fmtDay, fmtSeconds, humanize, plural } from '../lib/format'
 import { findingOf, deriveChoices, keyPhrase, splitFinding, suggestRephrase } from '../lib/text'
-import { isBusyEntry } from '../lib/investigations'
 import type { Entry } from '../lib/session'
 import { useModelLabel, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
@@ -116,7 +115,7 @@ function Meta({ r }: { r: AskOut }) {
 
 /** An answer made from an earlier one without calling the model (T-79). */
 function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entry['reused']> }) {
-  const { ask, entries } = useSession()
+  const { ask, busy: anyBusy } = useSession()
   const label = useModelLabel(reused.model)
   const sql = !!entry.result?.sql
   const rerun = !sql
@@ -137,7 +136,7 @@ function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entr
       <button
         type="button"
         className={btnSmall}
-        disabled={entries.some(isBusyEntry) || reused.status === 'running'}
+        disabled={anyBusy || reused.status === 'running'}
         onClick={() => void ask(entry.question, { history: entry.history, model: entry.model, replaceId: entry.id })}
       >
         {reused.again === 'running' ? 'Asking the model…' : 'Ask the model again'}

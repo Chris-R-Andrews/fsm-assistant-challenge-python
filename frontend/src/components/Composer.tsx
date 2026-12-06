@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { fmtDay } from '../lib/format'
-import { isBusyEntry, titleOf } from '../lib/investigations'
+import { titleOf } from '../lib/investigations'
 import { useModels, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
 import { ArrowUp, linkBtn } from './ui'
@@ -29,11 +29,10 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 
 /** Pinned question box: follow-up suggestions, the question, the model picker, Ask. */
 export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
-  const { ask, reuse, suggest, model, setModel, entries } = useSession()
+  const { ask, reuse, suggest, model, setModel, busy } = useSession()
   const [text, setText] = useState('')
   const models = useModels()
   const win = useWindows()
-  const busy = entries.some(isBusyEntry)
 
   // "Asked before" combobox (T-79): suggestions from every saved investigation.
   const [active, setActive] = useState(-1)

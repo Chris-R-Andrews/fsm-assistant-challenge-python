@@ -17,6 +17,7 @@ import {
   findReusable,
   historyOf,
   INVESTIGATIONS_KEY,
+  isBusyEntry,
   isSaved,
   loadStore,
   mergeStored,
@@ -58,6 +59,8 @@ interface SessionValue {
   /** Saved investigations (at least one answer), newest first; archived ones included. */
   investigations: Investigation[]
   notice: Notice | null
+  /** A model call is in flight in any investigation (a new question or an ask-again): asking is locked. */
+  busy: boolean
   /** The browser refused the last save (storage full or blocked): nothing is kept past this page. */
   saveFailed: boolean
   /** With `allowReuse`, an identical earlier answer is reused instead of calling the model (T-79). */
@@ -143,16 +146,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setStore((s) => ({ ...s, invs: s.invs.map((i) => (i.id === id ? fn(i) : i)) }))
   }, [])
 
-  const patch = useCallback(
-    (invId: string, id: string, p: Partial<Entry> | ((e: Entry) => Partial<Entry>)) => {
-      updateInv(invId, (i) => ({
-        ...i,
-        updatedAt: Date.now(),
-        entries: i.entries.map((e) => (e.id === id ? { ...e, ...(typeof p === 'function' ? p(e) : p), updatedAt: Date.now() } : e)),
-      }))
-    },
-    [updateInv],
-  )
+  /**
+   * Changes one entry and stamps it. An empty patch changes nothing, and one that only touches
+   * transient flags (`reused.again`, `againNote`: never saved) does not stamp, so neither can
+   * win a cross-tab merge with data that is not new.
+   */
+  const patch = useCallback((invId: string, id: string, p: Partial<Entry> | ((e: Entry) => Partial<Entry>)) => {
+    setStore((s) => {
+      const e = s.invs.find((i) => i.id === invId)?.entries.find((x) => x.id === id)
+      if (!e) return s
+      const upd = typeof p === 'function' ? p(e) : p
+      if (!Object.keys(upd).length) return s
+      const next = { ...e, ...upd }
+      const base = (r?: Entry['reused']) => JSON.stringify(r && { ...r, again: undefined, againNote: undefined })
+      const transient = Object.keys(upd).every((k) => k === 'reused') && base(next.reused) === base(e.reused)
+      const now = Date.now()
+      return {
+        ...s,
+        invs: s.invs.map((i) =>
+          i.id !== invId
+            ? i
+            : { ...i, ...(!transient && { updatedAt: now }), entries: i.entries.map((x) => (x.id === id ? { ...next, ...(!transient && { updatedAt: now }) } : x)) },
+        ),
+      }
+    })
+  }, [])
 
   /** Appends an entry; the first one titles the investigation, and asking in an archived one unarchives it. */
   const addEntry = useCallback(
@@ -246,14 +264,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             ...i,
             updatedAt: now,
             entries: i.entries.map((e) =>
-              e.id === id ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, updatedAt: now, history } : e,
+              e.id === id && e.reused?.again === 'running' ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, updatedAt: now, history } : e,
             ),
           }))
         } else patch(inv.id, id, { state: 'done', result })
         void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       } catch (e) {
         const error = e instanceof ApiError ? e : new ApiError(0, 'unknown', String(e))
-        if (replacing) patch(inv.id, id, (x) => ({ reused: x.reused && { ...x.reused, again: 'failed', againNote: errorReason(error) } }))
+        if (replacing) patch(inv.id, id, (x) => (x.reused?.again === 'running' ? { reused: { ...x.reused, again: 'failed', againNote: errorReason(error) } } : {}))
         else patch(inv.id, id, { state: 'error', error })
       }
     },
@@ -285,6 +303,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       investigation: current,
       investigations: store.invs.filter(isSaved).sort((a, b) => b.updatedAt - a.updatedAt),
       notice,
+      busy: store.invs.some((i) => i.entries.some(isBusyEntry)),
       saveFailed,
       ask,
       reuse,
