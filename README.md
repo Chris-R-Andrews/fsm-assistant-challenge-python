@@ -90,8 +90,9 @@ one page per stage.
 - **Query details**: the exact SQL that ran, the rows, any repair attempts and their errors. The
   SQL can be edited and re-run (*Edit and rerun*) through the same safety checks;
 - a **clarifying question** instead of a guess when the question is too vague to answer
-  ("Show me the suspicious ones"). When the data does not hold the answer (chargebacks, IP
-  addresses, 2018) it says so, in the same clarification form.
+  ("Show me the suspicious ones");
+- a **"Not in the data"** answer when the database cannot hold the answer (chargebacks, IP
+  addresses, 2018): it names what is missing and runs no SQL.
 
 Follow-up questions carry the recent history, so "now only online" works.
 
@@ -360,7 +361,7 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 - **The verdict thresholds** (80% retention, 2× lift) are a starting point to agree with the fraud
   team; a loose rule like "amount over $500" still passes at about 8.5× lift.
 - **Next:** stream answers as they are generated; model-generated follow-up questions and candidate
-  rules from an answer; a distinct "the data cannot answer this" state; let the FSM combine and compare saved rules (overlap, combined precision); export
+  rules from an answer; let the FSM combine and compare saved rules (overlap, combined precision); export
   a rule in the production rule engine's format; a shared, server-side rule book.
 
 ---
