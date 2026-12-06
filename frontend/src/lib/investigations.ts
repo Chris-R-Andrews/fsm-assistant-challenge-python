@@ -94,25 +94,44 @@ function capRows<T extends { rows: unknown[] }>(r: T): T {
   return r.rows.length > SAVED_ROW_CAP ? { ...r, rows: r.rows.slice(0, SAVED_ROW_CAP) } : r
 }
 
-/** Only finished answers are saved, rows capped; an investigation with no answer is not saved. */
-export function toStored(invs: Investigation[]): Investigation[] {
+const isDone = (e: Entry) => e.state === 'done' && !!e.result
+
+/** Has at least one finished answer: only these are saved, listed and announced as saved. */
+export const isSaved = (i: Investigation) => i.entries.some(isDone)
+export const hasPending = (i: Investigation) => i.entries.some((e) => e.state === 'pending')
+
+/** Keeps `keepId`, saved ones and ones still waiting for an answer; drops empty or all-failed ones. */
+export const prune = (invs: Investigation[], keepId: string) =>
+  invs.filter((i) => i.id === keepId || isSaved(i) || hasPending(i))
+
+/** Archived investigations beyond the newest this many keep their questions and SQL but not their rows. */
+export const KEEP_ARCHIVED_ROWS = 20
+
+/** Only finished answers are saved, rows capped; an investigation with no finished answer is not saved. */
+export function toStored(invs: Investigation[], keepArchivedRows = KEEP_ARCHIVED_ROWS): Investigation[] {
+  const stale = new Set(
+    invs
+      .filter((i) => i.archived)
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .slice(keepArchivedRows)
+      .map((i) => i.id),
+  )
+  const slim = <T extends { rows: unknown[] }>(r: T, id: string): T => (stale.has(id) ? { ...r, rows: [] } : capRows(r))
   return invs
+    .filter(isSaved)
     .map((i) => ({
       ...i,
-      entries: i.entries
-        .filter((e) => e.state === 'done' && e.result)
-        .map((e) => ({
-          ...e,
-          result: capRows(e.result!),
-          rerun: e.rerun && capRows(e.rerun),
-          // A re-run still in flight is saved as the saved rows it would otherwise show.
-          reused:
-            e.reused?.status === 'running'
-              ? { ...e.reused, status: 'failed' as const, note: 'the re-run did not finish' }
-              : e.reused,
-        })),
+      entries: i.entries.filter(isDone).map((e) => ({
+        ...e,
+        result: slim(e.result!, i.id),
+        rerun: e.rerun && slim(e.rerun, i.id),
+        // A re-run still in flight is saved as the saved rows it would otherwise show.
+        reused:
+          e.reused?.status === 'running'
+            ? { ...e.reused, status: 'failed' as const, note: 'the re-run did not finish' }
+            : e.reused,
+      })),
     }))
-    .filter((i) => i.entries.length > 0)
 }
 
 export function loadStore(): StoreData {
@@ -127,15 +146,42 @@ export function loadStore(): StoreData {
   return { investigations: [], currentId: null }
 }
 
-/** Returns false when storage refused (quota, blocked): the in-memory copy keeps working. */
+/**
+ * Adds what another tab saved: investigations this one lacks, and newer copies of ones with no
+ * answer in flight here. Returns `mine` itself when nothing changed (so a state update is a no-op).
+ */
+export function mergeStored(mine: Investigation[], stored: Investigation[]): Investigation[] {
+  let changed = false
+  const out = mine.map((m) => {
+    const o = stored.find((x) => x.id === m.id)
+    if (o && o.updatedAt > m.updatedAt && !hasPending(m)) {
+      changed = true
+      return o
+    }
+    return m
+  })
+  const added = stored.filter((o) => !mine.some((m) => m.id === o.id))
+  return changed || added.length ? [...out, ...added] : mine
+}
+
+/**
+ * Writes this tab's investigations merged with what is already stored (another tab may have
+ * saved some; the newest `updatedAt` per id wins). Retries without old archived rows when the
+ * browser refuses. Returns false when storage refused (quota, blocked): memory keeps working.
+ */
 export function saveStore(invs: Investigation[], currentId: string): boolean {
-  try {
-    const data: StoreData = { investigations: toStored(invs), currentId }
-    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify(data))
-    return true
-  } catch {
-    return false
+  const theirs = loadStore().investigations
+  for (const keep of [KEEP_ARCHIVED_ROWS, 0]) {
+    try {
+      const merged = mergeStored(toStored(invs, keep), theirs)
+      const data: StoreData = { investigations: merged, currentId }
+      localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify(data))
+      return true
+    } catch {
+      /* try again with less */
+    }
   }
+  return false
 }
 
 // ---- Reuse and suggestions (T-79) ---------------------------------------------------------

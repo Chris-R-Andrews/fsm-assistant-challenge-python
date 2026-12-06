@@ -56,7 +56,7 @@ function Title() {
 }
 
 function Meta() {
-  const { investigation, entries, costUsd } = useSession()
+  const { investigation, entries, costUsd, saveFailed } = useSession()
   const { rules } = useRuleBook()
   const proposed = rules.filter((r) => r.investigationId === investigation.id).length
   if (entries.length === 0) return <p className="m-0 text-[13px] text-ink3">Saved in this browser once the first question is answered</p>
@@ -70,13 +70,15 @@ function Meta() {
         </>
       )}
       {' · '}
-      {fmtCost(costUsd)} · Saved in this browser{investigation.archived ? ' · Archived' : ''}
+      {fmtCost(costUsd)} ·{' '}
+      {saveFailed ? <span className="font-semibold text-plum">Not saved: browser storage is full</span> : 'Saved in this browser'}
+      {investigation.archived ? ' · Archived' : ''}
     </p>
   )
 }
 
 export default function Explore() {
-  const { entries, notice, openInvestigation } = useSession()
+  const { entries, notice, saveFailed, openInvestigation } = useSession()
   const [expanded, setExpanded] = useState<number | null>(null)
   const { span } = useWindows()
 
@@ -90,8 +92,10 @@ export default function Explore() {
           {notice && (
             <p role="status" className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded bg-well px-4 py-2.5 text-[13px] text-ink2">
               <span>
-                {notice.archived ? 'Archived' : 'Saved'} "{notice.title}". This one starts empty: earlier
-                questions are not sent to the model.
+                {saveFailed
+                  ? `Not saved: browser storage is full. "${notice.title}" stays in this tab only.`
+                  : `${notice.archived ? 'Archived' : 'Saved'} "${notice.title}".`}{' '}
+                This one starts empty: earlier questions are not sent to the model.
               </span>
               <button type="button" className={linkBtn} onClick={() => openInvestigation(notice.id)}>Reopen it</button>
             </p>

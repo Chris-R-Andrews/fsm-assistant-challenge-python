@@ -16,7 +16,11 @@ import {
   costOf,
   findReusable,
   historyOf,
+  INVESTIGATIONS_KEY,
+  isSaved,
   loadStore,
+  mergeStored,
+  prune,
   saveStore,
   suggest as suggestFrom,
   titleFrom,
@@ -40,6 +44,10 @@ interface AskOpts {
   allowReuse?: boolean
   /** Ask with these turns instead of the investigation's ("Ask the model again" repeats the original). */
   history?: ContextTurn[]
+  /** Ask with this model instead of the picker's. */
+  model?: string
+  /** Put the new answer in this entry's place instead of adding one (its question and position stay). */
+  replaceId?: number
 }
 
 interface SessionValue {
@@ -49,6 +57,8 @@ interface SessionValue {
   /** Saved investigations (at least one answer), newest first; archived ones included. */
   investigations: Investigation[]
   notice: Notice | null
+  /** The browser refused the last save (storage full or blocked): nothing is kept past this page. */
+  saveFailed: boolean
   /** With `allowReuse`, an identical earlier answer is reused instead of calling the model (T-79). */
   ask: (question: string, opts?: AskOpts) => Promise<void>
   reuse: (s: Match) => void
@@ -72,6 +82,8 @@ interface Store {
 }
 
 /** Reopens the investigation that was open at the last save, else starts an empty one. */
+const currentOf = (s: Store) => s.invs.find((i) => i.id === s.currentId) ?? s.invs[0]
+
 function initStore(): Store {
   const s = loadStore()
   if (s.currentId && s.investigations.some((i) => i.id === s.currentId)) {
@@ -104,11 +116,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const model = picked ?? models.data?.default ?? 'claude-sonnet-5-5'
 
   // Save after every change; a refused write (quota, blocked storage) leaves the in-memory copy working.
+  const [saveFailed, setSaveFailed] = useState(false)
   useEffect(() => {
-    saveStore(store.invs, store.currentId)
+    setSaveFailed(!saveStore(store.invs, store.currentId))
   }, [store])
 
-  const current = store.invs.find((i) => i.id === store.currentId) ?? store.invs[0]
+  // Another tab saved: take its new or newer investigations (the current one stays).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && e.key !== INVESTIGATIONS_KEY) return
+      setStore((s) => {
+        const invs = mergeStored(s.invs, loadStore().investigations)
+        return invs === s.invs ? s : { ...s, invs }
+      })
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const current = currentOf(store)
 
   const updateInv = useCallback((id: string, fn: (i: Investigation) => Investigation) => {
     setStore((s) => ({ ...s, invs: s.invs.map((i) => (i.id === id ? fn(i) : i)) }))
@@ -140,25 +166,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [updateInv],
   )
 
-  /** Switches to `id`, dropping the one left if it never got a question. */
+  /** Switches to a known `id`, dropping the one left if it never got an answer. */
   const switchTo = useCallback((id: string) => {
-    setStore((s) => ({ currentId: id, invs: s.invs.filter((i) => i.id === id || i.entries.length > 0) }))
+    setStore((s) => (s.invs.some((i) => i.id === id) ? { currentId: id, invs: prune(s.invs, id) } : s))
   }, [])
 
   const startReuse = useCallback(
     (m: Match, question: string) => {
       const { inv: from, entry: src } = m
       const saved = src.result!
-      const inv = ref.current.invs.find((i) => i.id === ref.current.currentId)!
+      const inv = currentOf(ref.current)
       const id = nextId.current++
-      const sql = saved.sql
+      // An answer the user edited is reused as edited: its SQL and rows, not the model's original.
+      const edited = src.rerun
+      const sql = edited?.sql ?? saved.sql
       addEntry(inv.id, {
         id,
         question: question.trim(),
         model: src.model,
         state: 'done',
         // Nothing was spent on this one; the rows are replaced below when the SQL re-runs.
-        result: { ...saved, usage: zeroUsage(saved) },
+        result: {
+          ...saved,
+          ...(edited && { sql: edited.sql, columns: edited.columns, rows: edited.rows, row_count: edited.row_count, truncated: edited.truncated, limit_added: edited.limit_added, query_ms: edited.query_ms }),
+          usage: zeroUsage(saved),
+        },
         startedAt: Date.now(),
         history: historyOf(inv.entries),
         reused: { fromId: from.id, fromTitle: titleOf(from), at: src.startedAt, model: src.model, status: sql ? 'running' : 'done' },
@@ -180,16 +212,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (question: string, opts?: AskOpts) => {
       const q = question.trim()
       if (!q) return
-      const inv = ref.current.invs.find((i) => i.id === ref.current.currentId)!
+      const inv = currentOf(ref.current)
       const history = opts?.history ?? historyOf(inv.entries)
+      const useModel = opts?.model ?? model
       if (opts?.allowReuse) {
         const m = findReusable(q, model, history, ref.current.invs)
         if (m) return startReuse(m, q)
       }
-      const id = nextId.current++
-      addEntry(inv.id, { id, question: q, model, state: 'pending', startedAt: Date.now(), history })
+      const id = opts?.replaceId ?? nextId.current++
+      const fresh: Entry = { id, question: q, model: useModel, state: 'pending', startedAt: Date.now(), history }
+      if (opts?.replaceId) {
+        setNotice(null)
+        updateInv(inv.id, (i) => ({ ...i, updatedAt: Date.now(), entries: i.entries.map((e) => (e.id === id ? fresh : e)) }))
+      } else addEntry(inv.id, fresh)
       try {
-        const result = await api.ask({ question: q, model, history })
+        const result = await api.ask({ question: q, model: useModel, history })
         patch(inv.id, id, { state: 'done', result })
         void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       } catch (e) {
@@ -199,7 +236,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })
       }
     },
-    [model, patch, addEntry, startReuse, queryClient],
+    [model, patch, addEntry, updateInv, startReuse, queryClient],
   )
 
   const reuse = useCallback((m: Match) => startReuse(m, m.entry.question), [startReuse])
@@ -210,13 +247,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   )
 
   const leave = (archived: boolean) => {
-    const old = ref.current.invs.find((i) => i.id === ref.current.currentId)!
+    const old = currentOf(ref.current)
     if (old.entries.length === 0) return
     const fresh = blankInvestigation()
-    setNotice({ id: old.id, title: titleOf(old), archived })
+    // Only a saved investigation is announced; one with just failed questions is dropped quietly.
+    setNotice(isSaved(old) ? { id: old.id, title: titleOf(old), archived } : null)
     setStore((s) => ({
       currentId: fresh.id,
-      invs: [fresh, ...s.invs.map((i) => (i.id === old.id ? { ...i, archived: archived || i.archived } : i))],
+      invs: prune([fresh, ...s.invs.map((i) => (i.id === old.id ? { ...i, archived: archived || i.archived } : i))], fresh.id),
     }))
   }
 
@@ -224,8 +262,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => ({
       entries: current.entries,
       investigation: current,
-      investigations: store.invs.filter((i) => i.entries.length > 0).sort((a, b) => b.updatedAt - a.updatedAt),
+      investigations: store.invs.filter(isSaved).sort((a, b) => b.updatedAt - a.updatedAt),
       notice,
+      saveFailed,
       ask,
       reuse,
       suggest,
@@ -240,20 +279,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       rename: (title) => {
         const t = title.trim()
-        updateInv(ref.current.currentId, (i) => ({
+        updateInv(currentOf(ref.current).id, (i) => ({
           ...i,
           title: t || (i.entries[0] ? titleFrom(i.entries[0].question) : ''),
           renamed: !!t,
         }))
       },
-      setRerun: (id, rerun) => patch(ref.current.currentId, id, { rerun }),
+      setRerun: (id, rerun) => {
+        const holder = ref.current.invs.find((i) => i.entries.some((e) => e.id === id))
+        if (holder) patch(holder.id, id, { rerun })
+      },
       model,
       setModel: setPicked,
       costUsd: costOf(current.entries),
       questions: current.entries.length,
     }),
     // `leave` only reads refs and stable setters.
-    [store, current, notice, ask, reuse, suggest, patch, updateInv, switchTo, model],
+    [store, current, notice, saveFailed, ask, reuse, suggest, patch, updateInv, switchTo, model],
   )
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

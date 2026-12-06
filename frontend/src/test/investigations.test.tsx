@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import * as fx from '../fixtures'
@@ -6,6 +6,7 @@ import { savedInvestigation, seedInvestigations } from '../fixtures/investigatio
 import {
   blankInvestigation,
   findReusable,
+  KEEP_ARCHIVED_ROWS,
   INVESTIGATIONS_KEY,
   loadStore,
   normQuestion,
@@ -119,12 +120,12 @@ describe('Explore: saving and switching investigations', () => {
     await screen.findByText(/Three categories/)
     const user = await ask(Q2)
     await waitFor(() => expect(askCalls()).toHaveLength(2))
-    await screen.findByText(/Session \$/)
+    await screen.findByText(/This investigation \$/)
 
     await user.click(screen.getByRole('button', { name: 'New investigation' }))
     expect(screen.getByRole('heading', { level: 1, name: 'New investigation' })).toBeInTheDocument()
     expect(screen.getByText(`Saved "${Q1}". This one starts empty: earlier questions are not sent to the model.`)).toBeInTheDocument()
-    expect(screen.getByText(/Session \$0\.00 · 0 questions/)).toBeInTheDocument()
+    expect(screen.getByText(/This investigation \$0\.00 · 0 questions/)).toBeInTheDocument()
     expect(stored().investigations).toHaveLength(1) // the empty one is not saved
 
     await user.type(screen.getByLabelText('Question'), 'Which brand is riskiest')
@@ -288,7 +289,7 @@ describe('Ask box: asked before (T-79)', () => {
     expect(askCalls()).toHaveLength(0)
     expect(queryCalls()).toHaveLength(1)
     expect(queryCalls()[0].body).toMatchObject({ sql: fx.askRate.sql })
-    expect(screen.getByText(/Session \$0\.00 · 1 question/)).toBeInTheDocument()
+    expect(screen.getByText(/This investigation \$0\.00 · 1 question/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: Q1 })).toBeInTheDocument() // titled by its question
 
     await user.click(screen.getByRole('button', { name: 'Ask the model again' }))
@@ -362,5 +363,164 @@ describe('Ask box: asked before (T-79)', () => {
     await user.clear(screen.getByLabelText('Question'))
     await user.type(screen.getByLabelText('Question'), 'anything about')
     expect(within(screen.getByRole('listbox', { name: 'Asked before' })).getByRole('option')).not.toHaveTextContent('Reuse')
+  })
+})
+
+const T_BASE = Date.UTC(2026, 10, 1)
+
+describe('Review fixes', () => {
+  it('1: shows a rule link to a missing investigation as unavailable', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], 'i1')
+    localStorage.setItem(
+      RULEBOOK_KEY,
+      JSON.stringify([{ id: 'r1', name: 'Lost rule', where: 'amount > 1', status: 'Draft', precision: null, recall: null, alerts: null, note: '', savedAt: '2026-12-01', investigationId: 'gone', investigationTitle: 'Gone one' }]),
+    )
+    mockApi({})
+    renderApp('/rules')
+    expect(await screen.findByText('From "Gone one" (no longer saved)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^From "Gone one"/ })).not.toBeInTheDocument()
+  })
+
+  it('1: does not crash when the stored current investigation is missing', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], 'missing')
+    mockApi({ 'POST /api/ask': { body: fx.askRate } })
+    renderApp()
+    expect(await screen.findByRole('heading', { level: 1, name: 'New investigation' })).toBeInTheDocument()
+    await ask(Q2)
+    expect(await screen.findByText(/Three categories/)).toBeInTheDocument()
+  })
+
+  it('2: keeps what another tab saved when writing, and picks up its saves from the storage event', async () => {
+    const other = savedInvestigation('i9', [{ question: 'Count transactions by type' }])
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], 'i1')
+    mockApi({})
+    renderApp()
+    const user = userEvent.setup()
+    await screen.findByRole('button', { name: /^Investigations · 1/ })
+    act(() => {
+      seedInvestigations([savedInvestigation('i1', [{ question: Q1 }]), other], 'i1')
+      window.dispatchEvent(new StorageEvent('storage', { key: INVESTIGATIONS_KEY }))
+    })
+    await user.click(await screen.findByRole('button', { name: /^Investigations · 2/ }))
+    expect(screen.getByRole('option', { name: /Count transactions by type/ })).toBeInTheDocument()
+    // A write that never saw i9 does not drop it.
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [other], currentId: null }))
+    expect(saveStore([savedInvestigation('i1', [{ question: Q1 }])], 'i1')).toBe(true)
+    expect(stored().investigations.map((i: { id: string }) => i.id).sort()).toEqual(['i1', 'i9'])
+  })
+
+  it('3: says nothing is saved once the browser refuses the write', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askRate } })
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    renderApp()
+    const user = await ask(Q1)
+    await screen.findByText(/Three categories/)
+    expect(screen.getByText('Not saved: browser storage is full')).toBeInTheDocument()
+    expect(screen.queryByText(/Saved in this browser/)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'New investigation' }))
+    expect(screen.getByText(/Not saved: browser storage is full\. ".*" stays in this tab only\./)).toBeInTheDocument()
+    vi.restoreAllMocks()
+  })
+
+  it('3: drops rows of archived investigations beyond the newest 20 but keeps their question, SQL and count', () => {
+    const many = Array.from({ length: KEEP_ARCHIVED_ROWS + 2 }, (_, n) =>
+      savedInvestigation(`i${n + 1}`, [{ question: `Question ${n}` }], { archived: true, updatedAt: T_BASE + n }),
+    )
+    saveStore(many, 'x')
+    const back = loadStore().investigations
+    const oldest = back.find((i) => i.id === 'i1')!.entries[0].result!
+    expect(oldest.rows).toEqual([])
+    expect(oldest.row_count).toBe(fx.askRate.row_count)
+    expect(oldest.sql).toBe(fx.askRate.sql)
+    expect(back.find((i) => i.id === `i${many.length}`)!.entries[0].result!.rows.length).toBeGreaterThan(0)
+  })
+
+  it('4: labels the header cost as the investigation, with the all-time figure beside it', async () => {
+    mockApi({})
+    renderApp()
+    expect(await screen.findByText(/This investigation \$0\.00 · 0 questions/)).toBeInTheDocument()
+    expect(screen.queryByText(/^Session/)).not.toBeInTheDocument()
+    expect(await screen.findByText('All time $0.73')).toBeInTheDocument()
+  })
+
+  it('5: an investigation with only failed questions is not listed, and no notice announces it', async () => {
+    mockApi({ 'POST /api/ask': { status: 503, body: fx.errLlmUnavailable } })
+    renderApp()
+    const user = await ask(Q1)
+    await screen.findByText('No model available')
+    expect(screen.getByRole('button', { name: /^Investigations · 0/ })).toBeInTheDocument()
+    expect(stored().investigations).toEqual([])
+    await user.click(screen.getByRole('button', { name: 'New investigation' }))
+    expect(screen.queryByText(/This one starts empty/)).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'New investigation' })).toBeInTheDocument()
+    expect(screen.queryByText('No model available')).not.toBeInTheDocument()
+  })
+
+  it("6: an edited SQL result lands on the entry's own investigation even after switching away", async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], 'i1')
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    mockApi({ 'POST /api/query': async () => (await gate, { body: fx.queryResult }) })
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Query details/ }))
+    await user.click(screen.getByRole('button', { name: /Edit and rerun/ }))
+    const box = screen.getByLabelText(/same safety check/)
+    await user.clear(box)
+    await user.type(box, 'SELECT 1')
+    await user.click(screen.getByRole('button', { name: 'Run edited SQL' }))
+    await user.click(screen.getByRole('button', { name: 'New investigation' }))
+    release()
+    await waitFor(() => expect(stored().investigations.find((i: { id: string }) => i.id === 'i1').entries[0].rerun).toBeTruthy())
+    expect(screen.getByRole('heading', { level: 1, name: 'New investigation' })).toBeInTheDocument()
+  })
+
+  it('7: "Ask the model again" replaces the reused entry in place and does not double the history', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], null)
+    mockApi({ 'POST /api/ask': { body: fx.askReasked } })
+    renderApp()
+    const user = await ask(Q1)
+    await screen.findByText(/Reused answer from/)
+    await user.click(screen.getByRole('button', { name: 'Ask the model again' }))
+    await waitFor(() => expect(askCalls()).toHaveLength(1))
+    expect(askCalls()[0].body).toMatchObject({ question: Q1, model: 'claude-sonnet-5-5', history: [] })
+    await waitFor(() => expect(screen.queryByText(/Reused answer from/)).not.toBeInTheDocument())
+    expect(screen.getByText(/This investigation .* · 1 question/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Question'), Q2)
+    await user.click(screen.getByRole('button', { name: 'Ask' }))
+    await waitFor(() => expect(askCalls()).toHaveLength(2))
+    expect((askCalls()[1].body as { history: { question: string }[] }).history.map((h) => h.question)).toEqual([Q1])
+  })
+
+  it("8: reuses the SQL the user edited, not the model's original", async () => {
+    const inv = savedInvestigation('i1', [{ question: Q1 }])
+    inv.entries[0].rerun = { ...fx.queryResult, sql: 'SELECT 42 AS n' }
+    seedInvestigations([inv], null)
+    mockApi({})
+    renderApp()
+    await ask(Q1)
+    await screen.findByText(/Reused answer from/)
+    expect(queryCalls()).toHaveLength(1)
+    expect(queryCalls()[0].body).toMatchObject({ sql: 'SELECT 42 AS n' })
+  })
+
+  it('9 and 10: a rule opened from the book keeps its investigation, and the back link opens it', async () => {
+    seedInvestigations(
+      [savedInvestigation('i1', [{ question: Q1 }]), savedInvestigation('i2', [{ question: 'Count transactions by type' }], { updatedAt: T_BASE })],
+      'i2',
+    )
+    localStorage.setItem(
+      RULEBOOK_KEY,
+      JSON.stringify([{ id: 'r1', name: 'Book rule', where: 'amount > 1', status: 'Draft', precision: null, recall: null, alerts: null, note: '', savedAt: '2026-12-01', investigationId: 'i1', investigationTitle: Q1 }]),
+    )
+    mockApi({ 'POST /api/rules/evaluate': { body: fx.ruleEvaluation } })
+    renderApp('/rules')
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Book rule/ }))
+    await screen.findByRole('button', { name: 'Save as draft' })
+    await user.click(screen.getByRole('link', { name: 'Back to Explore' }))
+    expect(await screen.findByRole('heading', { level: 1, name: Q1 })).toBeInTheDocument()
   })
 })

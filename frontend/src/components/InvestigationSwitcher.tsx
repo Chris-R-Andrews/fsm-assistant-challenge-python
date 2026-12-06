@@ -10,7 +10,7 @@ const matches = (i: Investigation, q: string) =>
 
 /** "Investigations · N" drop-down under the title: switch, search, archive, unarchive. */
 export function InvestigationSwitcher() {
-  const { investigations, investigation, newInvestigation, openInvestigation, setArchived } = useSession()
+  const { investigations, investigation, saveFailed, newInvestigation, openInvestigation, setArchived } = useSession()
   const { rules } = useRuleBook()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -153,7 +153,7 @@ export function InvestigationSwitcher() {
             })}
           </ul>
           <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px] text-ink3">
-            <span>Saved in this browser</span>
+            {saveFailed ? <span className="font-semibold text-plum">Not saved: browser storage is full</span> : <span>Saved in this browser</span>}
             <button
               type="button"
               aria-pressed={showArchived}

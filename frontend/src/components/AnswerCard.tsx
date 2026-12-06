@@ -134,7 +134,7 @@ function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entr
         type="button"
         className={btnSmall}
         disabled={entries.some((e) => e.state === 'pending')}
-        onClick={() => void ask(entry.question, { history: entry.history })}
+        onClick={() => void ask(entry.question, { history: entry.history, model: entry.model, replaceId: entry.id })}
       >
         Ask the model again
       </button>

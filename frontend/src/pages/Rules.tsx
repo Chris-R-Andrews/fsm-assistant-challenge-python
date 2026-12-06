@@ -131,7 +131,7 @@ export default function Rules() {
   }
 
   const open = (r: SavedRule) => {
-    setRule({ ...blank(r.where), insight: r.name })
+    setRule({ ...blank(r.where), insight: r.name, investigationId: r.investigationId, investigationTitle: r.investigationTitle })
     setProposed(null)
     evaluate.mutate(r.where)
     window.scrollTo?.({ top: 0 })
@@ -147,7 +147,10 @@ export default function Rules() {
   return (
     <main className="mx-auto flex w-full max-w-col flex-1 flex-col gap-10 px-6 pb-24 pt-10">
       <nav aria-label="Where this rule came from" className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-sm">
-        <Link to="/" className="inline-flex min-h-[44px] items-center gap-1.5 font-medium">
+        <Link
+          to="/"
+          onClick={() => rule?.investigationId && openInvestigation(rule.investigationId)}
+          className="inline-flex min-h-[44px] items-center gap-1.5 font-medium">
           <ArrowLeft />
           {rule?.fromNumber
             ? `From entry ${String(rule.fromNumber).padStart(2, '0')}: ${rule.fromQuestion ?? ''}`
@@ -374,6 +377,7 @@ export default function Rules() {
         onOpen={open}
         onRemove={book.remove}
         titleOf={(r) => investigations.find((i) => i.id === r.investigationId)?.title || r.investigationTitle || ''}
+        isSaved={(id) => investigations.some((i) => i.id === id)}
         onOpenInvestigation={(id) => {
           openInvestigation(id)
           navigate('/')
@@ -503,12 +507,14 @@ function RuleBook({
   onOpen,
   onRemove,
   titleOf,
+  isSaved,
   onOpenInvestigation,
 }: {
   rules: SavedRule[]
   onOpen: (r: SavedRule) => void
   onRemove: (id: string) => void
   titleOf: (r: SavedRule) => string
+  isSaved: (investigationId: string) => boolean
   onOpenInvestigation: (id: string) => void
 }) {
   return (
@@ -551,7 +557,10 @@ function RuleBook({
                 <button type="button" aria-label={`Remove ${r.name}`} onClick={() => onRemove(r.id)} className="min-h-[36px] border-0 bg-transparent px-2 text-ink3 hover:text-plum">
                   <CrossIcon size={14} />
                 </button>
-                {r.investigationId && (
+                {r.investigationId && !isSaved(r.investigationId) && (
+                  <span className="basis-full pb-2.5 text-[13px] text-ink3">{`From "${titleOf(r)}" (no longer saved)`}</span>
+                )}
+                {r.investigationId && isSaved(r.investigationId) && (
                   <button
                     type="button"
                     onClick={() => onOpenInvestigation(r.investigationId!)}

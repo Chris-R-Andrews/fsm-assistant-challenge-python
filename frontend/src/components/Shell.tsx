@@ -50,7 +50,7 @@ export function Shell() {
             </span>
           ) : null}
           <span>
-            Session {fmtCost(costUsd)} · {plural(questions, 'question')}
+            This investigation {fmtCost(costUsd)} · {plural(questions, 'question')}
             {rules.length > 0 && `, ${plural(rules.length, 'rule')}`}
           </span>
           {spend.data && (
