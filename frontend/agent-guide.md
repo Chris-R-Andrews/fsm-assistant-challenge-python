@@ -7,7 +7,7 @@ cards. The canonical design (as built) is kept by the main session in `design/`,
 
 Run: `make dev` (API + web), or `make api` and `make web` separately; web is
 <http://localhost:5173>, `/api` is proxied to `:8000` (`vite.config.ts`). `FSM_LLM_MODE=replay`
-gives a keyless demo (only recorded questions answer; see `tests/agent-guide.md`).
+gives a keyless demo (only questions with a saved replay response answer; see `tests/agent-guide.md`).
 One-command run: `make app` builds `dist/` and the API serves it with the API at <http://localhost:8000>
 (`FSM_LLM_MODE=replay make app` for a keyless demo). Checks: `make web-lint` (tsc + eslint),
 `make web-test` (vitest), `make web-build`.
@@ -24,10 +24,10 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 | `src/lib/rulebook.ts` | Rule book in `localStorage` (`fsm.rulebook.v1`) |
 | `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting (`fmtPct`/`fmtPoints`, `fmtLift` "4×", `fmtPerDay`, `plural(n, 'row')`, `humanize` for column names, `windowLabel` "Jan–Jul", `windowLabelYear` "Jan–Jul 2019"). Format here, not inline in components |
 | `src/lib/windows.ts` | `useWindows()`: scoring-window labels from `GET /api/schema` `windows`, with the standard split as loading/error fallback. Use it for any window text; never hard-code months |
-| `src/lib/replay.ts`, `components/ReplayQuestions.tsx` | Recorded questions from `GET /api/replay/questions` as clickable suggestions (replay banner, "Replay · not recorded" state) |
+| `src/lib/replay.ts`, `components/ReplayQuestions.tsx` | Questions with a saved replay response, from `GET /api/replay/questions` as clickable suggestions (replay banner, "Replay · not recorded" state) |
 | `src/components/` | `Shell` (header, replay banner), `AnswerCard` (every answer state + `EarlierEntry`), `HeroChart` (+ `LineChartView`, the only Recharts importer, lazy-loaded), `HowIGotThis`, `Assumptions`, `Composer`, `SlopeChart`, `DataTable`, `ui.tsx` (icons, button class strings, tabs) |
 | `src/pages/` | `Explore`, `Rules`, `Evals` |
-| `src/fixtures/` | API response fixtures (`raw/*.json` captured, `index.ts` re-exports + hand-written), `evals.ts` illustrative eval report |
+| `src/fixtures/` | API response fixtures (`raw/*.json` captured, `index.ts` re-exports + hand-written), `evals.ts` the captured oracle run (shown on the Evals page when the server has no report) and a test-only live report |
 | `src/test/` | Vitest + Testing Library; `helpers.tsx` has `mockApi` (a fetch router over the fixtures), `renderApp` |
 | `scripts/capture-fixtures.sh` | Re-captures `fixtures/raw/*.json` from a running API |
 
@@ -63,9 +63,11 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   as a report: stamp by mode ("Oracle run · no model called" dashed plum; "Live run · date";
   "Replay of a live run · date"), the recommendation (or the oracle pipeline-check line) as the
   headline, a dot plot of accuracy by category (one mark per model, first model on top), model
-  table (recommended row tinted), safety layers, rules on the time split. On 404 (no run) or an
-  unreachable API it shows the illustrative board from `fixtures/evals.ts`, stamped
-  "Illustrative · not yet run". "Run eval" stays disabled: evals run from the command line.
+  table (recommended row tinted), safety layers, rules on the time split. On 404 (no run) it shows
+  the real oracle run captured in `fixtures/raw/evals_latest_oracle.json`, stamped "Captured
+  oracle run · no model called" with a note to run `make eval-offline` / `make eval`; any other
+  failure is an error state (`role="alert"`), never data. There are no invented numbers (T-61: the
+  old "illustrative" board with Sonnet 85% etc. was removed). "Run eval" stays disabled: evals run from the command line.
   Fixtures: `raw/evals_latest_oracle.json` (captured from a real oracle run) and
   `evalsLatestLiveForTests` (hand-written, made-up numbers, tests only).
 
@@ -92,7 +94,7 @@ All user-visible text is professional, neutral and terse (T-31). Rules:
 Tailwind theme (`tailwind.config.js`): paper `#F1F2EC`, ink `#17201C`, ink2 `#46514B`, ink3
 `#5A655F`, rule `#D3D7CD`, accent `#0A6652` (deep `#074A3B`, tint `#DCEBE4`), well `#E6E9E0`, mute
 `#87918A`, highlighter `#F3D35B` (**only** the key phrase and the "Fraud" label), plum `#8C2B4A`
-(stopped states, the illustrative stamp, "Does not hold up"). Fonts: `font-serif` Newsreader
+(stopped states, the oracle and captured-run stamps, "Does not hold up"). Fonts: `font-serif` Newsreader
 (headings, findings, big numbers), `font-sans` Public Sans, `font-mono` JetBrains Mono — bundled
 from `@fontsource` packages, imported in `src/main.tsx` (Newsreader and Public Sans as variable
 fonts, registered as "Newsreader Variable" / "Public Sans Variable", which `tailwind.config.js`

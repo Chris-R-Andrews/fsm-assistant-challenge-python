@@ -211,11 +211,11 @@ describe('Explore: answer states', () => {
           : { body: fx.askReplayedTypes },
     })
     renderApp()
-    const banner = await screen.findByRole('group', { name: 'Recorded questions' })
+    const banner = await screen.findByRole('group', { name: 'Questions available offline' })
     expect(banner).toHaveTextContent('What is the fraud rate by card brand?')
     await ask('never recorded')
     await screen.findByText(/Replay · not recorded/)
-    expect(screen.getAllByRole('group', { name: 'Recorded questions' })).toHaveLength(2)
+    expect(screen.getAllByRole('group', { name: 'Questions available offline' })).toHaveLength(2)
     const user = userEvent.setup()
     await user.click(screen.getAllByRole('button', { name: 'How many transactions are there of each type?' })[0])
     expect(await screen.findByText(/Chip is the most common type/)).toBeInTheDocument()
@@ -247,8 +247,17 @@ describe('Explore: answer states', () => {
     mockApi({ 'POST /api/ask': { body: fx.askReplayedTypes } })
     renderApp()
     await ask('How many transactions are there of each type?')
-    expect(await screen.findByText(/recorded response/)).toBeInTheDocument()
+    expect(await screen.findByText(/hand-authored demo response/)).toBeInTheDocument()
+    expect(screen.queryByText(/ · recorded response/)).toBeNull()
     expect(screen.getByText(/Chip is the most common type/)).toBeInTheDocument()
+  })
+
+  it('says "recorded response" only for a genuinely recorded replay', async () => {
+    mockApi({ 'POST /api/ask': { body: { ...fx.askReplayedTypes, hand_authored: false } } })
+    renderApp()
+    await ask('How many transactions are there of each type?')
+    expect(await screen.findByText(/ · recorded response/)).toBeInTheDocument()
+    expect(screen.queryByText(/hand-authored/)).toBeNull()
   })
 
   it('"Create a rule" leads to the Rules page with the insight', async () => {

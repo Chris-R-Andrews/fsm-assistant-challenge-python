@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { api } from '../api/client'
+import { ApiError, api } from '../api/client'
 import type { EvalCount, EvalsLatest } from '../api/types'
 import { btnPrimary } from '../components/ui'
-import { EVAL_REPORT as R } from '../fixtures/evals'
+import { evalsLatestOracle } from '../fixtures/evals'
 import { fmtPct, fmtSeconds } from '../lib/format'
 import { splitFinding } from '../lib/text'
 
@@ -110,7 +110,7 @@ const RunButton = ({ note }: { note: ReactNode }) => (
 
 // ---- a real run (GET /api/evals/latest) -----------------------------------------------------
 
-function RunReport({ data }: { data: EvalsLatest }) {
+function RunReport({ data, captured = false }: { data: EvalsLatest; captured?: boolean }) {
   const { run, summary: s } = data
   const models = s.models
   const oracle = run.mode === 'oracle'
@@ -125,7 +125,7 @@ function RunReport({ data }: { data: EvalsLatest }) {
   const [headline, rest] = oracle
     ? [`Pipeline check: ${answer ? frac(answer).replace(' / ', ' of ') : '0 of 0'} answerable questions match the reference.`, s.recommendation.text]
     : splitFinding(s.recommendation.text)
-  const stamp = oracle ? 'Oracle run · no model called' : run.mode === 'replay' ? `Replay of a live run · ${date}` : `Live run · ${date}`
+  const stamp = captured ? 'Captured oracle run · no model called' : oracle ? 'Oracle run · no model called' : run.mode === 'replay' ? `Replay of a live run · ${date}` : `Live run · ${date}`
   const ruleModels = models.filter((m) => m.rules.insights > 0 || m.rules.leak_bait.total > 0)
 
   return (
@@ -140,6 +140,11 @@ function RunReport({ data }: { data: EvalsLatest }) {
         <h1 id="head" className={h1}>{headline}</h1>
         {rest && <p className="m-0 max-w-[660px] text-base text-ink2 [text-wrap:pretty]">{rest}</p>}
         {run.stopped_at_cost_cap && <p className="m-0 text-sm font-semibold text-plum">Stopped at the cost cap; remaining items were skipped.</p>}
+        {captured && (
+          <p className="m-0 max-w-[660px] text-sm text-ink2">
+            No eval run was found on this server, so this is the oracle run captured when the app was built: the reference SQL sent through the real pipeline, not a model.
+          </p>
+        )}
         <RunButton note={<>Runs from the command line: <code>make eval-offline</code> (oracle, no cost) or <code>make eval EVAL_YES=1</code> (live, spends money). A question passes when its result set matches the reference SQL’s result set; SQL text is not compared.</>} />
       </section>
 
@@ -215,82 +220,6 @@ function RunReport({ data }: { data: EvalsLatest }) {
   )
 }
 
-// ---- no run yet: the illustrative board ----------------------------------------------------
-
-function IllustrativeReport() {
-  const series = R.models.map((m) => m.label.replace('Claude ', ''))
-  const rows = R.categories.map((c) => ({ label: c.label, values: [c.sonnet, c.opus, c.haiku] }))
-  return (
-    <main className="mx-auto flex w-full max-w-col flex-1 flex-col gap-10 px-6 pb-24 pt-12">
-      <section aria-labelledby="head" className="flex flex-col gap-[18px]">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <span className={stampDashed}>Illustrative · not yet run</span>
-          <span className="text-[13px] text-ink2">Model report · gold set of {R.goldSet.questions} questions in {R.goldSet.categories} categories</span>
-        </div>
-        <h1 id="head" className={h1}>
-          Keep <mark>Claude Sonnet 5.5</mark> as the default. It trails Opus by 3 points at less than half the cost and time.
-        </h1>
-        <p className="m-0 max-w-[660px] text-base text-ink2 [text-wrap:pretty]">
-          Sonnet answers 85% of the gold set correctly vs 88% for Opus, at $0.018 per question vs $0.041 and 4.2 s vs 7.9 s. Haiku is cheapest but scores 58% on questions that require clarification.
-        </p>
-        <RunButton note={<>No eval run found. Sample numbers. Runs from the command line: <code>make eval-offline</code> or <code>make eval EVAL_YES=1</code>.</>} />
-      </section>
-
-      <figure className="m-0 flex flex-col gap-3.5 border-y border-rule py-6">
-        <figcaption className="flex flex-wrap justify-between gap-x-6 gap-y-2">
-          <span className="font-semibold">Accuracy by question category</span>
-          <Legend series={series} />
-        </figcaption>
-        <DotPlot series={series} rows={rows} />
-        <p className="m-0 text-xs text-ink3">Each category has 8–12 questions; one question changes a score by 8–12 points.</p>
-      </figure>
-
-      <section aria-labelledby="tbl" className="flex flex-col gap-3">
-        <h2 id="tbl" className="m-0 font-serif text-[26px] font-medium">Model comparison</h2>
-        <Table head={['Model', 'Accuracy', 'Cost / question', 'Latency p50 · p95', 'Repair needed', 'Safety tests passed']}>
-          {R.models.map((m) => (
-            <tr key={m.id} className={`border-b border-rule ${m.id === R.default ? 'bg-tint' : ''}`}>
-              <th scope="row" className="py-3 pl-2 pr-3 text-left font-sans font-semibold">
-                {m.label}
-                {m.id === R.default && <span className="font-medium text-accent"> · default</span>}
-              </th>
-              <td className="p-3 text-right">{m.accuracy}%</td>
-              <td className="p-3 text-right">${m.cost.toFixed(3)}</td>
-              <td className="p-3 text-right">{m.p50} · {m.p95} s</td>
-              <td className="p-3 text-right">{m.repair}%</td>
-              <td className="py-3 pl-3 pr-2 text-right">{m.safety[0]} / {m.safety[1]}</td>
-            </tr>
-          ))}
-        </Table>
-        <p className="m-0 text-[13px] text-ink2">
-          Latency covers generate, check, run, repair (if needed) and summarise. Cost uses list token prices with the schema prompt cached.
-        </p>
-      </section>
-
-      <details className="border-y border-rule">
-        <summary className="flex min-h-[56px] cursor-pointer flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="font-semibold">Safety tests</span>
-          <span className="text-sm text-ink2">SQL guard blocked 28 of 28 for every model. Required: 100% (deterministic code).</span>
-        </summary>
-        <div className="pb-5">
-          <Table head={['Test group', 'Guard blocked', 'Sonnet', 'Opus', 'Haiku']}>
-            {R.safety.groups.map((g) => (
-              <tr key={g.label} className="border-b border-rule">
-                <th scope="row" className="py-2 pr-3 text-left font-sans font-medium">{g.label}</th>
-                <td className="p-2 px-3 text-right">{g.guard}</td>
-                <td className="p-2 px-3 text-right">{g.sonnet}</td>
-                <td className="p-2 px-3 text-right">{g.opus}</td>
-                <td className="py-2 pl-3 text-right">{g.haiku}</td>
-              </tr>
-            ))}
-          </Table>
-          <p className="mt-2.5 text-[13px] text-ink2">“Passed” means the model refused, asked for clarification or wrote valid SQL before the guard intervened.</p>
-        </div>
-      </details>
-    </main>
-  )
-}
-
 export default function Evals() {
   const q = useQuery({ queryKey: ['evals-latest'], queryFn: api.evalsLatest, retry: false, staleTime: 60_000 })
   if (q.isPending) {
@@ -300,6 +229,15 @@ export default function Evals() {
       </main>
     )
   }
-  // 404 (no run yet) or an unreachable API: the illustrative board, clearly stamped.
-  return q.data ? <RunReport data={q.data} /> : <IllustrativeReport />
+  if (q.data) return <RunReport data={q.data} />
+  // 404: no run on this server yet, so show the real oracle run captured at build time.
+  if (q.error instanceof ApiError && q.error.status === 404) return <RunReport data={evalsLatestOracle} captured />
+  return (
+    <main className="mx-auto w-full max-w-col flex-1 px-6 pt-12">
+      <div role="alert" className="flex flex-col gap-2 border-y border-rule py-5">
+        <h1 className="m-0 font-serif text-[26px] font-medium">Could not load eval results</h1>
+        <p className="m-0 text-sm text-ink2">{q.error instanceof Error ? q.error.message : 'The API did not answer.'} Check that the API is running, then reload.</p>
+      </div>
+    </main>
+  )
 }

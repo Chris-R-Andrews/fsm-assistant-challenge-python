@@ -41,7 +41,7 @@ are stripped before the `min_length=1` check, so whitespace-only text is a 422.
 `rows[][]`, `row_count`, `truncated`, `limit_added`, `query_ms`, `summary`, `attempts[]`
 (`{sql, error, stage: guard|execute|output|null}`), `error`, `refusal_category`, `usage`
 (`{input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, cost_usd,
-calls}`), `latency_ms`, `replayed`, `base_rate` (overall labelled fraud rate, a fraction),
+calls}`), `latency_ms`, `replayed`, `hand_authored`, `base_rate` (overall labelled fraud rate, a fraction),
 `discovery_base_rate`, `holdout_base_rate` (all `null` unless `status` is `ok`).
 
 `RuleEvaluationOut`: `where_clause`, `windows[]` (discovery then holdout: `transactions,
@@ -50,7 +50,7 @@ base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined),
 `sample_rows` (≤ 10 flagged holdout rows), `query_ms`, `warnings[]`.
 
 `ProposeOut`: like `AskOut`'s envelope (`status`, `attempts[]` of `{where_clause, error}`,
-`usage`, `latency_ms`, `replayed`, `clarifying_question`, `refusal_category`) plus
+`usage`, `latency_ms`, `replayed`, `hand_authored`, `clarifying_question`, `refusal_category`) plus
 `where_clause`, `rationale`, `assumptions[]`, `evaluation` (a `RuleEvaluationOut` or `null`).
 
 ## Startup and static serving

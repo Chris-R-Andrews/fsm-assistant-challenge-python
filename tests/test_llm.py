@@ -6,6 +6,7 @@ import pytest
 
 from fsm_assistant.llm import (
     FALLBACK_BETA,
+    HAND_AUTHORED,
     LLMClient,
     NoRecording,
     ScriptedBackend,
@@ -60,6 +61,11 @@ def test_record_then_replay_round_trip(tmp_path):
     again = rep.call(model="claude-sonnet-5-5", system="S", user="Q", schema=SCHEMA)
     assert again.data == {"a": "x"} and again.replayed
     assert again.usage == out.usage
+    assert not again.hand_authored  # source "recorded"
+
+    doc["source"] = HAND_AUTHORED
+    files[0].write_text(json.dumps(doc))
+    assert rep.call(model="claude-sonnet-5-5", system="S", user="Q", schema=SCHEMA).hand_authored
 
     with pytest.raises(NoRecording):
         rep.call(model="claude-sonnet-5-5", system="S", user="different", schema=SCHEMA)

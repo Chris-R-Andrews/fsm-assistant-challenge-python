@@ -39,7 +39,9 @@ the future eval suite all call this package; nothing here imports from `api/`.
    `1 + max_repairs` attempts the result is `status="failed"` with every attempt listed.
 5. On success a second, low-effort call summarises the first 30 rows. If it fails (or has no
    recording in replay mode) the answer stands with `summary=None`. Its usage and `replayed` flag
-   are added to the result's.
+   are added to the result's. `hand_authored` (replayed from a fixture whose `source` is
+   `HAND_AUTHORED`, so usage is a placeholder) is carried the same way, on `LLMResult`,
+   `AskResult` and `RuleProposal`, and surfaces as the API's `hand_authored`.
 
 ## Rule scoring
 
