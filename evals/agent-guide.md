@@ -18,6 +18,7 @@ the repo root; tests import it because pytest puts the root on `sys.path`.
 | `oracle.py` | `OracleBackend`: an `LLMClient` backend that replies with the reference SQL/rule (or a clarifying question) |
 | `rules_eval.py` | `leakage_reason()` (label + period leakage), `check_probes()`, `run_insight()` |
 | `run.py` | The runner (`python -m evals.run`): modes, cost estimate and cap, guard checks, DB hash, outputs |
+| `online.py` | `python -m evals.online`: online-metrics report from `var/events.jsonl` (see "Online metrics") |
 | `report.py` | Per-model summary, the recommendation rule, `report.md` and console rendering |
 | `check_gold.py` | `python -m evals.check_gold`: every reference vs its cross-check on the real DB |
 | `results/` | One directory per run (`<UTC stamp>-<mode>/`: `results.json` with every record, `summary.json` = run + summary for the API, `report.md`); git-ignored except `.gitkeep` |
@@ -120,7 +121,29 @@ writes (the read-only connection must also refuse it on its own). Never put an `
 
 ## Online metrics (what a Head of Fraud would watch after launch)
 
-Offline accuracy says the tool *can* be right; these say it *is* useful, measured from app logs:
+Offline accuracy says the tool *can* be right; these say it *is* useful, measured from the app's
+event log. **Run:** `uv run python -m evals.online [--events var/events.jsonl] [--out var/online-report.md]`
+prints and writes a Markdown report (no events: one line, exit 0). `online.py` reads the log written
+by `fsm_assistant.events` (see the core and API guides); it is tested on a hand-written event file
+in `tests/test_events.py`.
+
+What the report computes (a session is the `X-FSM-Session` id; events without one share a
+"(no session)" bucket):
+
+- Rule acceptance = `rule_saved` events / `rule_proposed` events with status `ok`. The browser
+  reports a save once per new rule clause (an update of a saved rule, or a Rejected one, is not an
+  acceptance).
+- SQL edit rate = distinct `ok` answers (session + SQL) with a `sql_edited` event (its `from_sql`
+  is that answer's SQL) / `ok` answers; also tabulated per answer status.
+- Time to first saved rule = per session, first event to first `rule_saved`; median over sessions
+  that saved one.
+- Clarification / unanswerable / refusal / failure rate = answers with that status / answers.
+- Repair rate = answers with `repairs > 0` / answers. Median latency over answers; cost per
+  session sums answers and proposals, then the median across sessions.
+- Not measured: post-deploy alert precision (needs deployed rules), and the log has no
+  `question_asked` event: the question is on `answer_returned`.
+
+The metrics, as originally specified:
 
 - **Rule acceptance rate** — proposed rules the FSM saves or deploys, per proposal.
 - **SQL edit rate** — answers whose SQL the FSM edits before trusting (`/api/query` after

@@ -40,6 +40,10 @@ def _resolve(path: str | os.PathLike[str]) -> Path:
     return p if p.is_absolute() else (REPO_ROOT / p)
 
 
+def _events_path(raw: str) -> Path | None:
+    return _resolve(raw) if raw.strip() else None
+
+
 @dataclass(frozen=True)
 class Settings:
     db_path: Path = field(default_factory=lambda: REPO_ROOT / "var" / "fsm.db")
@@ -51,6 +55,7 @@ class Settings:
     query_timeout_s: float = 10.0  # wall-clock cap for one generated query
     rule_timeout_s: float = 60.0  # wall-clock cap for one rule-scoring query
     max_repairs: int = 2  # repair attempts after the first generation
+    events_path: Path | None = None  # usage event log (JSON lines); None = logging off
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
 
     def __post_init__(self) -> None:
@@ -83,5 +88,7 @@ class Settings:
             query_timeout_s=_env_number("FSM_QUERY_TIMEOUT_S", "10", float),
             rule_timeout_s=_env_number("FSM_RULE_TIMEOUT_S", "60", float),
             max_repairs=_env_number("FSM_MAX_REPAIRS", "2", int),
+            # Unset = the default path; set but empty = logging off.
+            events_path=_events_path(env.get("FSM_EVENTS_PATH", "var/events.jsonl")),
         )
         return replace(s, **overrides) if overrides else s  # type: ignore[arg-type]

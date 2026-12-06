@@ -12,9 +12,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 from ..config import Settings
 from ..context import Context
 from ..db import DatabaseMissing, QueryError, QueryTimeout, execute
+from ..events import EventLog
 from ..guard import GuardError, check_sql
 from ..llm import MODELS, LLMError, NoRecording
 from ..nl2sql import ContextTurn, ask, recorded_questions
@@ -32,6 +33,8 @@ from . import models as m
 from .evals import evals_router
 
 log = logging.getLogger(__name__)
+
+Session = Annotated[str | None, Header(alias="X-FSM-Session")]
 
 # Built frontend (`make web-build`); served at `/` when it exists.
 FRONTEND_DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
@@ -73,6 +76,7 @@ def create_app(
         allow_headers=["*"],
     )
     app.state.ctx = ctx
+    events = EventLog(settings.events_path)
 
     @app.exception_handler(DatabaseMissing)
     def database_missing(_: Request, e: DatabaseMissing) -> JSONResponse:
@@ -144,7 +148,7 @@ def create_app(
         return {"questions": recorded_questions(settings.llm_fixtures_dir)}
 
     @app.post("/api/ask", response_model=m.AskOut)
-    def ask_endpoint(body: m.AskIn) -> dict[str, Any]:
+    def ask_endpoint(body: m.AskIn, session: Session = None) -> dict[str, Any]:
         res = ask(
             ctx,
             body.question,
@@ -152,10 +156,24 @@ def create_app(
             history=[ContextTurn(question=h.question, sql=h.sql) for h in body.history],
             summarize=body.summarize,
         )
+        # The question and SQL are logged; result rows never are.
+        events.log(
+            "answer_returned",
+            session,
+            question=res.question,
+            sql=res.sql,
+            status=res.status,
+            repairs=max(0, len(res.attempts) - 1),
+            latency_ms=res.latency_ms,
+            cost_usd=res.usage.cost_usd,
+            model=res.model,
+            row_count=res.row_count,
+            replayed=res.replayed,
+        )
         return asdict(res)
 
     @app.post("/api/query", response_model=m.QueryOut)
-    def query_endpoint(body: m.QueryIn) -> dict[str, Any]:
+    def query_endpoint(body: m.QueryIn, session: Session = None) -> dict[str, Any]:
         """Run SQL the FSM edited by hand — through the same guard and read-only executor."""
         try:
             guarded = check_sql(body.sql, ctx.schema, max_rows=settings.max_rows)
@@ -173,6 +191,14 @@ def create_app(
             raise _error(408, "timeout", str(e)) from e
         except QueryError as e:
             raise _error(400, "sqlite_error", str(e)) from e
+        if body.from_sql:  # an edit of an answer's SQL (the Explore "Run edited SQL" button)
+            events.log(
+                "sql_edited",
+                session,
+                from_sql=body.from_sql,
+                sql=guarded.sql,
+                row_count=qr.row_count,
+            )
         return {
             "sql": guarded.sql,
             "columns": qr.columns,
@@ -184,16 +210,42 @@ def create_app(
         }
 
     @app.post("/api/rules/evaluate", response_model=m.RuleEvaluationOut)
-    def evaluate_endpoint(body: m.RuleIn) -> dict[str, Any]:
+    def evaluate_endpoint(body: m.RuleIn, session: Session = None) -> dict[str, Any]:
         try:
-            return asdict(evaluate_rule(ctx, body.where_clause))
+            ev = evaluate_rule(ctx, body.where_clause)
         except RuleError as e:
             raise _error(400, "invalid_rule", e.reason) from e
+        events.log(
+            "rule_evaluated",
+            session,
+            where_clause=ev.where_clause,
+            query_ms=ev.query_ms,
+            **_holdout(ev),
+        )
+        return asdict(ev)
 
     @app.post("/api/rules/propose", response_model=m.ProposeOut)
-    def propose_endpoint(body: m.ProposeIn) -> dict[str, Any]:
+    def propose_endpoint(body: m.ProposeIn, session: Session = None) -> dict[str, Any]:
         model = pick_model(body.model)
-        return asdict(propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql))
+        res = propose_rule(ctx, body.insight, model=model, context_sql=body.context_sql)
+        events.log(
+            "rule_proposed",
+            session,
+            insight=res.insight,
+            status=res.status,
+            where_clause=res.where_clause,
+            repairs=max(0, len(res.attempts) - 1),
+            latency_ms=res.latency_ms,
+            cost_usd=res.usage.cost_usd,
+            model=res.model,
+            **_holdout(res.evaluation),
+        )
+        return asdict(res)
+
+    @app.post("/api/events", status_code=204)
+    def client_event(body: m.EventIn, session: Session = None) -> None:
+        """Events only the browser knows about (a rule saved to its localStorage rule book)."""
+        events.log(body.type, session, **body.model_dump(exclude={"type"}))
 
     app.include_router(evals_router())  # before the SPA catch-all
 
@@ -201,6 +253,12 @@ def create_app(
         _serve_frontend(app, dist)
 
     return app
+
+
+def _holdout(ev: Any) -> dict[str, Any]:
+    """Holdout precision / recall / alerts of a rule evaluation, for the event log."""
+    w = next((w for w in ev.windows if w.name == "holdout"), None) if ev else None
+    return {"precision": w.precision, "recall": w.recall, "alerts": w.alerts} if w else {}
 
 
 def _serve_frontend(app: FastAPI, dist: Path) -> None:

@@ -28,12 +28,33 @@ export class ApiError extends Error {
 /** The message to show for a failed request: the API's `reason`, else the error's text. */
 export const errorReason = (e: unknown): string => (e instanceof ApiError ? e.reason : String(e))
 
+const SESSION_KEY = 'fsm.session.v1'
+
+/** One id per browser session (sessionStorage), sent as X-FSM-Session so usage can be grouped. */
+export function sessionId(): string | null {
+  try {
+    let id = sessionStorage.getItem(SESSION_KEY)
+    if (!id) {
+      id = crypto.randomUUID()
+      sessionStorage.setItem(SESSION_KEY, id)
+    }
+    return id
+  } catch {
+    return null // storage blocked: the header is simply left out
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response
+  const session = sessionId()
   try {
     res = await fetch(path, {
       ...init,
-      headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) },
+      headers: {
+        'content-type': 'application/json',
+        ...(session ? { 'X-FSM-Session': session } : {}),
+        ...(init?.headers ?? {}),
+      },
     })
   } catch {
     throw new ApiError(0, 'network', 'API unreachable. Start it with `make api`.')
@@ -71,9 +92,19 @@ export const api = {
   replayQuestions: () => request<ReplayQuestions>('/api/replay/questions'),
   evalsLatest: () => request<EvalsLatest>('/api/evals/latest'),
   ask: (req: AskRequest) => post<AskOut>('/api/ask', req),
-  query: (sql: string) => post<QueryOut>('/api/query', { sql }),
+  /** `fromSql` is the answer's SQL being edited, so the server can log the edit. */
+  query: (sql: string, fromSql?: string) =>
+    post<QueryOut>('/api/query', { sql, from_sql: fromSql }),
   evaluateRule: (where_clause: string) =>
     post<RuleEvaluation>('/api/rules/evaluate', { where_clause }),
+  /** Fire-and-forget usage event (a rule saved to the local rule book); never throws. */
+  logRuleSaved: (e: {
+    where_clause: string
+    status: string
+    precision: number | null
+    recall: number | null
+    alerts: number | null
+  }) => post<null>('/api/events', { type: 'rule_saved', ...e }).catch(() => null),
   proposeRule: (req: { insight: string; model?: string; context_sql?: string | null }) =>
     post<ProposeOut>('/api/rules/propose', req),
 }

@@ -16,7 +16,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 
 | Path | What |
 |---|---|
-| `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s; `errorReason(e)` is the message to show for any failed request |
+| `src/api/types.ts`, `client.ts` | Types mirroring `src/fsm_assistant/api/models.py`; `api.*` fetch client; every request carries `X-FSM-Session` (a UUID in `sessionStorage`, `fsm.session.v1`; omitted if storage is blocked); `api.query(sql, fromSql)` sends the answer's SQL so the server logs an edit; `api.logRuleSaved` posts the `rule_saved` usage event (fire-and-forget, errors swallowed); `ApiError {status, code, reason}` normalises `{"detail": {"error", "reason"}}` and FastAPI 422s; `errorReason(e)` is the message to show for any failed request |
 | `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building; `useModels()` (the one `GET /api/models` query) and `useModelLabel` |
 | `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table); `ChartData`, `labelOf` shared by `HeroChart` and `LineChartView`; `ratePoints` (rate → percent points) is used by `HeroChart`'s bars only. The base-rate label uses `fmtPoints` like the bar labels, so it matches them (2 decimals below 1%, 1 above) |
 | `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase`, `capitalize` |
@@ -57,7 +57,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 - **Verdict rule** (`judge`): holds up when holdout precision and recall are each ≥ 80% of the
   discovery values and holdout lift ≥ 2 with at least one alert and one fraud caught. It is a
   UI heuristic, not a statistical test; the thresholds live at the top of `verdict.ts`.
-- **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause.
+- **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause. A *new* non-Rejected clause also posts a `rule_saved` usage event (`POST /api/events`) from `useRuleBook().save`, for the online metrics; updates to an existing rule do not.
 - **Evals** → `GET /api/evals/latest` (newest `evals/results/*/summary.json`). A run renders
   as a report: stamp by mode ("Oracle run · no model called" dashed plum; "Live run · date";
   "Replay of a live run · date"), the recommendation (or the oracle pipeline-check line) as the

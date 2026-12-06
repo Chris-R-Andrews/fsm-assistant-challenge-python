@@ -37,7 +37,7 @@ export function HowIGotThis({
   const [draft, setDraft] = useState(sql)
 
   const run = useMutation({
-    mutationFn: (s: string) => api.query(s),
+    mutationFn: (s: string) => api.query(s, result.sql ?? undefined),
     onSuccess: (q) => {
       onRerun(q)
       setEditing(false)

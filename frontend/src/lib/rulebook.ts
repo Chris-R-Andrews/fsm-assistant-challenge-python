@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { api } from '../api/client'
 
 export type RuleStatus = 'Draft' | 'Candidate' | 'Rejected'
 
@@ -14,7 +15,7 @@ export interface SavedRule {
   savedAt: string
 }
 
-/** The rule book is stored in localStorage: there is no save endpoint yet (see TODO.md). */
+/** The rule book is stored in localStorage: there is no save endpoint; a new save is only reported as a usage event. */
 export const RULEBOOK_KEY = 'fsm.rulebook.v1'
 
 export function loadRules(): SavedRule[] {
@@ -57,6 +58,15 @@ export function useRuleBook() {
       ...r,
       id: existing?.id ?? `r${Date.now().toString(36)}`,
       savedAt: new Date().toISOString(),
+    }
+    if (!existing && r.status !== 'Rejected') {
+      void api.logRuleSaved({
+        where_clause: r.where,
+        status: r.status,
+        precision: r.precision,
+        recall: r.recall,
+        alerts: r.alerts,
+      })
     }
     persist(existing ? current.map((x) => (x.id === existing.id ? entry : x)) : [entry, ...current])
     return entry

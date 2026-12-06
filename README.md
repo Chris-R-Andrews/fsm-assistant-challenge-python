@@ -304,8 +304,14 @@ Offline accuracy shows the tool *can* be right; these show it *is* useful, measu
   number a Head of Fraud would care most about.
 - Clarification, refusal and repair rates and cost per session, watched for drift.
 
-None of these is logged yet; the app would record each answer, edit and saved rule with its
-session.
+The first four are logged and reported now. The API appends one JSON line per event to
+`var/events.jsonl` (git-ignored; `FSM_EVENTS_PATH`, empty turns it off): answers, SQL edits, rule
+proposals, rule evaluations and saved rules, each with the browser's session id. Only questions,
+SQL, statuses, counts, latency, cost, model and a rule's clause with its holdout metrics are
+written, never result rows. `uv run python -m evals.online` turns the log into a Markdown report:
+rule acceptance, SQL edit rate (overall and per status), median time to first saved rule, the
+clarification / unanswerable / refusal / failure rates, repair rate, median latency and cost per
+session. Post-deploy alert precision needs a deployment and is not measured in this prototype.
 
 ### Known limits of the evaluation
 
