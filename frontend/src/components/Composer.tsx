@@ -29,7 +29,7 @@ function Marked({ text, words }: { text: string; words: string[] }) {
 
 /** Pinned question box: follow-up suggestions, the question, the model picker, Ask. */
 export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
-  const { ask, reuse, suggest, model, setModel, busy } = useSession()
+  const { ask, reuse, suggest, canReuse, model, setModel, busy } = useSession()
   const [text, setText] = useState('')
   const models = useModels()
   const win = useWindows()
@@ -48,7 +48,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
   }
   const submit = () => {
     const q = text.trim()
-    if (!q || busy) return
+    if (!q || (busy && !canReuse(q))) return
     edit('')
     void ask(q, { allowReuse: true })
   }
@@ -162,7 +162,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
             </select>
             <button
               type="submit"
-              disabled={busy || !text.trim()}
+              disabled={(busy && !canReuse(text.trim())) || !text.trim()}
               className="inline-flex min-h-[44px] items-center gap-2 rounded bg-accent px-5 font-semibold text-white disabled:opacity-50"
             >
               Ask

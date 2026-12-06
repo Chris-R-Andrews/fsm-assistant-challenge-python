@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, errorReason } from '../api/client'
 import type { AskOut, QueryOut } from '../api/types'
 import { useModelLabel } from '../lib/session'
@@ -25,12 +25,15 @@ export function HowIGotThis({
   rerun,
   onRerun,
   locked = false,
+  onRunning,
 }: {
   result: AskOut
   rerun?: QueryOut
   onRerun: (q: QueryOut) => void
   /** The answer is being asked again: its SQL cannot be edited meanwhile (the new answer would drop the edit). */
   locked?: boolean
+  /** Reports whether a "Run edited SQL" request is in flight. */
+  onRunning?: (running: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('sql')
@@ -46,6 +49,8 @@ export function HowIGotThis({
       setEditing(false)
     },
   })
+
+  useEffect(() => onRunning?.(run.isPending), [run.isPending, onRunning])
 
   const latency = rerun ? rerun.query_ms : result.latency_ms
   const summary = [

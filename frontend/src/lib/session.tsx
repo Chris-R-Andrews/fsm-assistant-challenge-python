@@ -63,6 +63,8 @@ interface SessionValue {
   busy: boolean
   /** The browser refused the last save (storage full or blocked): nothing is kept past this page. */
   saveFailed: boolean
+  /** The typed text exactly matches an answer that can be reused without a model call. */
+  canReuse: (text: string) => boolean
   /** With `allowReuse`, an identical earlier answer is reused instead of calling the model (T-79). */
   ask: (question: string, opts?: AskOpts) => Promise<void>
   reuse: (s: Match) => void
@@ -251,6 +253,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       // One model call at a time, in every investigation (a reuse above only runs SQL).
       if (ref.current.invs.some((i) => i.entries.some(isBusyEntry))) return
       const replacing = opts?.replaceId !== undefined
+      let rerunAtStart: Entry['rerun']
       const id = opts?.replaceId ?? newEntryId()
       if (replacing) {
         // The reused answer stays on screen, with a working line, until the fresh one is done.
@@ -258,11 +261,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const now = Date.now()
         updateInv(inv.id, (i) => (i.archived ? { ...i, ...unarchived(i, now), updatedAt: now } : i))
         patch(inv.id, id, (e) => ({ reused: e.reused && { ...e.reused, again: 'running', againNote: undefined } }))
+        rerunAtStart = inv.entries.find((e) => e.id === id)?.rerun
       } else addEntry(inv.id, { id, question: q, model: useModel, state: 'pending', startedAt: Date.now(), history })
       try {
         const result = await api.ask({ question: q, model: useModel, history })
         if (replacing) {
           const now = Date.now()
+          // A SQL edit made while this ran is kept: the fresh answer would replace it.
+          const edited = ref.current.invs.find((i) => i.id === inv.id)?.entries.find((e) => e.id === id)?.rerun !== rerunAtStart
+          if (edited) {
+            patch(inv.id, id, (x) => (x.reused?.again === 'running' ? { reused: { ...x.reused, again: 'failed', againNote: 'Kept your edited SQL; ask again to replace it.' } } : {}))
+            return
+          }
           updateInv(inv.id, (i) => {
             if (!i.entries.some((e) => e.id === id && e.reused?.again === 'running')) return i
             return {
@@ -277,7 +287,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       } catch (e) {
         const error = e instanceof ApiError ? e : new ApiError(0, 'unknown', String(e))
-        if (replacing) patch(inv.id, id, (x) => (x.reused?.again === 'running' ? { reused: { ...x.reused, again: 'failed', againNote: errorReason(error) } } : {}))
+        // The server may have billed for a call the page gave up on.
+        if (error.code === 'timeout') void queryClient.invalidateQueries({ queryKey: ['spend'] })
+        if (replacing) patch(inv.id, id, (x) => (x.reused?.again === 'running' ? { reused: { ...x.reused, again: 'failed', againNote: `Ask again failed: ${errorReason(error)}` } } : {}))
         else patch(inv.id, id, { state: 'error', error })
       }
     },
@@ -314,6 +326,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ask,
       reuse,
       suggest,
+      canReuse: (text) => !!findReusable(text, model, historyOf(current.entries), store.invs),
       newInvestigation: () => leave(false),
       openInvestigation: (id) => {
         setNotice(null)

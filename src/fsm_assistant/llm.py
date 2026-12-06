@@ -167,15 +167,18 @@ class Backend(Protocol):
 class AnthropicBackend:
     """Calls the Messages API (beta namespace, for the server-side fallback parameter)."""
 
-    def __init__(self, client: Any | None = None):
+    def __init__(self, client: Any | None = None, timeout_s: float = 120.0):
         self._client = client
+        self.timeout_s = timeout_s
 
     def _get_client(self) -> Any:
         if self._client is None:
             import anthropic
 
             try:
-                self._client = anthropic.Anthropic()
+                # A bound on every request (the SDK default is 600 s with 2 retries), so one
+                # hung call cannot run for ever; none of this goes into the request body.
+                self._client = anthropic.Anthropic(timeout=self.timeout_s, max_retries=1)
             except Exception as e:  # missing credentials surface here or on first call
                 raise LLMError(f"Anthropic client could not be created: {e}") from e
         return self._client
@@ -262,12 +265,13 @@ class LLMClient:
     # Record only: replay a request already recorded in ``fixtures_dir`` instead of calling the
     # API again, so a cut-short recording run resumes where it stopped (never for evals).
     reuse_recordings: bool = False
+    timeout_s: float = 120.0  # per model request, live backend only
 
     def __post_init__(self) -> None:
         if self.mode in ("replay", "record") and self.fixtures_dir is None:
             raise ValueError(f"{self.mode} mode needs a fixtures_dir")
         if self.backend is None and self.mode != "replay":
-            self.backend = AnthropicBackend()
+            self.backend = AnthropicBackend(timeout_s=self.timeout_s)
 
     def build_params(
         self,

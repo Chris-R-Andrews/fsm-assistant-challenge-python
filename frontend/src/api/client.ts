@@ -50,35 +50,47 @@ export function sessionId(): string | null {
 }
 
 /**
- * How long one /api/ask may take before the page gives up. The backend can make up to three SQL
- * attempts (each a model call capped at 16000 output tokens, plus a query of at most 10 s) and a
- * summary call; 180 s is just above that worst live case. Without a cap one hung request would
- * hold the one-model-call-at-a-time lock for good.
+ * How long one /api/ask may take before the page gives up. The backend bounds every model request
+ * (`FSM_LLM_TIMEOUT_S`, default 120 s, one SDK retry = 2 tries) and a question makes at most 4
+ * model calls (first attempt, 2 repairs, summary) plus 3 queries of at most 10 s:
+ * 4 x 2 x 120 + 3 x 10 = 990 s, so 1000 s. Without a cap one hung request would hold the
+ * one-model-call-at-a-time lock for good.
  */
-export const ASK_TIMEOUT_MS = 180_000
+export const ASK_TIMEOUT_MS = 1_000_000
 
 async function request<T>(path: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
   let res: Response
+  let text: string
   const session = sessionId()
+  // One controller for the timeout and for any caller's own signal.
   const ctl = new AbortController()
-  const timer = timeoutMs ? setTimeout(() => ctl.abort(), timeoutMs) : undefined
+  const caller = init?.signal
+  if (caller?.aborted) ctl.abort()
+  else caller?.addEventListener('abort', () => ctl.abort(), { once: true })
+  let timedOut = false
+  const timer = timeoutMs
+    ? setTimeout(() => {
+        timedOut = true
+        ctl.abort()
+      }, timeoutMs)
+    : undefined
   try {
     res = await fetch(path, {
       ...init,
-      signal: timeoutMs ? ctl.signal : init?.signal,
+      signal: ctl.signal,
       headers: {
         'content-type': 'application/json',
         ...(session ? { 'X-FSM-Session': session } : {}),
         ...(init?.headers ?? {}),
       },
     })
+    text = await res.text() // the timeout also covers the body
   } catch {
-    if (ctl.signal.aborted) throw new ApiError(0, 'timeout', 'The model took too long; try again.')
+    if (timedOut) throw new ApiError(0, 'timeout', 'The model took too long; try again.')
     throw new ApiError(0, 'network', 'API unreachable. Start it with `make api`.')
   } finally {
     clearTimeout(timer)
   }
-  const text = await res.text()
   let body: unknown
   try {
     body = text ? JSON.parse(text) : null

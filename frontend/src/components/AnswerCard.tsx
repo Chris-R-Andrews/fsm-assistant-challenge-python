@@ -114,7 +114,7 @@ function Meta({ r }: { r: AskOut }) {
 }
 
 /** An answer made from an earlier one without calling the model (T-79). */
-function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entry['reused']> }) {
+function ReusedStrip({ entry, reused, editRunning }: { entry: Entry; reused: NonNullable<Entry['reused']>; editRunning: boolean }) {
   const { ask, busy: anyBusy } = useSession()
   const label = useModelLabel(reused.model)
   const sql = !!entry.result?.sql
@@ -131,12 +131,12 @@ function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entr
         {`Reused answer from "${reused.fromTitle}", ${fmtDay(reused.at)} · ${label} · no model call, $0.000.${rerun}`}
       </p>
       {reused.again === 'failed' && (
-        <p className="m-0 basis-full font-semibold text-plum">Ask again failed: {reused.againNote}</p>
+        <p className="m-0 basis-full font-semibold text-plum">{reused.againNote}</p>
       )}
       <button
         type="button"
         className={btnSmall}
-        disabled={anyBusy || reused.status === 'running'}
+        disabled={anyBusy || editRunning || reused.status === 'running'}
         onClick={() => void ask(entry.question, { history: entry.history, model: entry.model, replaceId: entry.id })}
       >
         {reused.again === 'running' ? 'Asking the model…' : 'Ask the model again'}
@@ -240,7 +240,7 @@ function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
             onChange={(e) => setReply(e.target.value)}
             className="min-h-[44px] min-w-0 flex-1 rounded border border-rule3 bg-white px-3"
           />
-          <button type="submit" className={btnPrimary} disabled={!reply.trim()}>
+          <button type="submit" className={btnPrimary} disabled={busy || !reply.trim()}>
             Submit answer
           </button>
         </div>
@@ -342,6 +342,7 @@ function NoRows({ r }: { r: AskOut }) {
 
 export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
   const { ask, setRerun, investigation, busy } = useSession()
+  const [editRunning, setEditRunning] = useState(false) // a "Run edited SQL" request is in flight
   const navigate = useNavigate()
   const win = useWindows()
   const r = entry.result
@@ -357,7 +358,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     if (r.status === 'explained') {
       return (
         <>
-          {entry.reused && <ReusedStrip entry={entry} reused={entry.reused} />}
+          {entry.reused && <ReusedStrip entry={entry} reused={entry.reused} editRunning={editRunning} />}
           <Explained r={r} />
         </>
       )
@@ -369,7 +370,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     const empty = (shown?.row_count ?? 0) === 0
     return (
       <>
-        {entry.reused ? <ReusedStrip entry={entry} reused={entry.reused} /> : <Meta r={r} />}
+        {entry.reused ? <ReusedStrip entry={entry} reused={entry.reused} editRunning={editRunning} /> : <Meta r={r} />}
         {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
         <Grounding g={r.grounding} />
         {!empty && shown && (
@@ -423,7 +424,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
             </div>
           </section>
         )}
-        <HowIGotThis result={r} rerun={entry.rerun} onRerun={(q) => setRerun(entry.id, q)} locked={entry.reused?.again === 'running'} />
+        <HowIGotThis key={r.sql ?? ''} result={r} rerun={entry.rerun} onRerun={(q) => setRerun(entry.id, q)} onRunning={setEditRunning} locked={entry.reused?.again === 'running'} />
       </>
     )
   }

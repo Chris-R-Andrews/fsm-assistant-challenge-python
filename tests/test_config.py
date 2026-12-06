@@ -14,6 +14,7 @@ from fsm_assistant.config import Settings
         ({"max_rows": 0}, "FSM_MAX_ROWS must be >= 1"),
         ({"query_timeout_s": 0}, "FSM_QUERY_TIMEOUT_S must be > 0"),
         ({"rule_timeout_s": -5}, "FSM_RULE_TIMEOUT_S must be > 0"),
+        ({"llm_timeout_s": 0}, "FSM_LLM_TIMEOUT_S must be > 0"),
         ({"rule_timeout_s": float("nan")}, "FSM_RULE_TIMEOUT_S must be > 0"),
     ],
 )

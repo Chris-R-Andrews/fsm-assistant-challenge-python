@@ -31,6 +31,7 @@ class Context:
                     else settings.llm_fixtures_dir
                 ),
                 effort=settings.effort,
+                timeout_s=settings.llm_timeout_s,
                 extra_fixtures_dirs=settings.replay_dirs[1:]
                 if settings.llm_mode == "replay"
                 else (),

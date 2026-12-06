@@ -94,3 +94,22 @@ def test_refusal_result():
 def test_replay_mode_requires_fixtures_dir():
     with pytest.raises(ValueError):
         LLMClient(mode="replay")
+
+
+def test_live_client_is_built_with_a_timeout_and_one_retry(monkeypatch):
+    """The Anthropic client is bounded by FSM_LLM_TIMEOUT_S, one retry (SDK default: 600 s, 2)."""
+    import anthropic
+
+    from fsm_assistant.config import Settings
+    from fsm_assistant.context import Context
+
+    seen: dict = {}
+
+    def fake(**kwargs):
+        seen.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(anthropic, "Anthropic", fake)
+    ctx = Context.from_settings(Settings(llm_mode="live", llm_timeout_s=45))
+    ctx.llm.backend._get_client()
+    assert seen == {"timeout": 45, "max_retries": 1}

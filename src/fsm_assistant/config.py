@@ -58,6 +58,7 @@ class Settings:
     max_rows: int = 1000  # rows returned to the caller (forced LIMIT and fetch cap)
     query_timeout_s: float = 10.0  # wall-clock cap for one generated query
     rule_timeout_s: float = 60.0  # wall-clock cap for one rule-scoring query
+    llm_timeout_s: float = 120.0  # one model request (the SDK retries once); bounds /api/ask
     max_repairs: int = 2  # repair attempts after the first generation
     events_path: Path | None = None  # usage event log (JSON lines); None = logging off
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
@@ -77,6 +78,7 @@ class Settings:
         for var, value in (
             ("FSM_QUERY_TIMEOUT_S", self.query_timeout_s),
             ("FSM_RULE_TIMEOUT_S", self.rule_timeout_s),
+            ("FSM_LLM_TIMEOUT_S", self.llm_timeout_s),
         ):
             if not value > 0:  # also rejects NaN
                 raise ValueError(f"{var} must be > 0, got {value}")
@@ -106,6 +108,7 @@ class Settings:
             max_rows=_env_number("FSM_MAX_ROWS", "1000", int),
             query_timeout_s=_env_number("FSM_QUERY_TIMEOUT_S", "10", float),
             rule_timeout_s=_env_number("FSM_RULE_TIMEOUT_S", "60", float),
+            llm_timeout_s=_env_number("FSM_LLM_TIMEOUT_S", "120", float),
             max_repairs=_env_number("FSM_MAX_REPAIRS", "2", int),
             # Unset = the default path; set but empty = logging off.
             events_path=_events_path(env.get("FSM_EVENTS_PATH", "var/events.jsonl")),
