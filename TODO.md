@@ -16,7 +16,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 - [ ] **T-25** API key — no `ANTHROPIC_API_KEY` on this machine and no `ant` CLI; put a key in `.env` (or install `ant` and run `ant auth login`) so the assistant and the live evals can run for real · added 2026-12-05
 
-- [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit) · README §6 · added 2026-12-05
+- [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · README §6 · added 2026-12-05
 
 ## Built but never run for real
 
@@ -61,7 +61,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ### Docs
 
-- [ ] **T-10** README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope · README §4, §6 · added 2026-12-05
+- [ ] **T-10** README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · README §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
 
@@ -95,7 +95,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [x] **T-21** API — health, schema, models, ask, query (rerun edited SQL), rules/evaluate, rules/propose; 90 tests pass offline · merged 10f73da
 - [x] **T-17** Frontend stack — decided by you, 2026-12-05: Vite + React + TypeScript (npm), TanStack Query, Tailwind, Recharts
 - [x] **T-1** Tooling — decided by you, 2026-12-05: uv + `pyproject.toml` + `uv.lock`, Python 3.12, ruff, pytest, Makefile
-- [x] **T-2** Interface — decided by you, 2026-12-05: FastAPI + React, ignoring the 4–5 h limit for now; core package kept free of web code
+- [x] **T-2** Interface — decided by you, 2026-12-05: FastAPI + React ("ignore the time limitation" meant ignore Claude's time estimates, which run high — actual build time is within the 4–5 h guide; clarified by you 2026-12-06); core package kept free of web code
 - [x] **T-3** LLM — decided by you, 2026-12-05: Claude Sonnet 5.5 by default, switchable; an eval compares models (T-24)
 - [x] **T-13** Architecture — decided by you, 2026-12-05: code-driven workflow on the Messages API with bounded repair
 - [x] **T-14** SQL safety — decided by you, 2026-12-05: all layers (see T-6)
