@@ -184,7 +184,7 @@ function RunDetails({ result, rerun }: { result: AskOut; rerun?: QueryOut }) {
           ))}
         </ol>
       )}
-      {result.replayed && <p className="m-0 text-xs text-ink3">{result.hand_authored ? 'Hand-authored demo response: time and cost are placeholders, not measured.' : 'Replayed response: time and cost are recorded values, not live.'}</p>}
+      {result.replayed && <p className="m-0 text-xs text-ink3">{result.hand_authored ? 'Hand-authored demo response: cost is a placeholder; time excludes the model.' : 'Replayed response: cost is the recorded value; time excludes the model.'}</p>}
     </>
   )
 }

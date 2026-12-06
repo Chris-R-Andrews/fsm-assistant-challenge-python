@@ -329,9 +329,7 @@ class LLMClient:
             if self.mode == "record":
                 self._write(key, params, raw)
 
-        result = self._to_result(raw, started, replayed, schema is not None)
-        result.hand_authored = hand_authored
-        return result
+        return self._to_result(raw, started, replayed, hand_authored, schema is not None)
 
     def _write(self, key: str, params: dict[str, Any], raw: dict[str, Any]) -> None:
         assert self.fixtures_dir is not None
@@ -343,7 +341,7 @@ class LLMClient:
 
     @staticmethod
     def _to_result(
-        raw: dict[str, Any], started: float, replayed: bool, want_json: bool
+        raw: dict[str, Any], started: float, replayed: bool, hand_authored: bool, want_json: bool
     ) -> LLMResult:
         usage_raw = raw.get("usage") or {}
         model = raw.get("model", "")
@@ -374,6 +372,7 @@ class LLMClient:
             usage=usage,
             latency_ms=round((time.monotonic() - started) * 1000, 1),
             replayed=replayed,
+            hand_authored=hand_authored,
         )
 
 

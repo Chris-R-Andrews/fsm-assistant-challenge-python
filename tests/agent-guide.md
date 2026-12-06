@@ -44,8 +44,8 @@ no API key when they were made (TODO T-25). The responses are plausible model ou
 usage numbers are placeholders — they test the workflow, not the model. Real recordings come
 from `FSM_LLM_MODE=record` with a key; they would be marked `"recorded"`. The fixture's `source`
 is carried through replay: `LLMResult.hand_authored` → `AskResult`/`RuleProposal.hand_authored` →
-the API's `hand_authored` field, which the UI uses to say "hand-authored demo response" and "time
-and cost are placeholders" instead of "recorded response".
+the API's `hand_authored` field, which the UI uses to say "hand-authored demo response" and "cost is a
+placeholder; time excludes the model" instead of "recorded response".
 
 ## The demo set (keyless demo, T-55)
 

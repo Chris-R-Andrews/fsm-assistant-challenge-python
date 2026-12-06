@@ -142,7 +142,7 @@ function RunReport({ data, captured = false }: { data: EvalsLatest; captured?: b
         {run.stopped_at_cost_cap && <p className="m-0 text-sm font-semibold text-plum">Stopped at the cost cap; remaining items were skipped.</p>}
         {captured && (
           <p className="m-0 max-w-[660px] text-sm text-ink2">
-            No eval run was found on this server, so this is the oracle run captured when the app was built: the reference SQL sent through the real pipeline, not a model. Run <code>make eval-offline</code> (free) to refresh it, or <code>make eval EVAL_YES=1</code> (live, needs an API key) to compare models.
+            No eval run was found on this server, so this is the oracle run captured when the app was built: the reference SQL sent through the real pipeline, not a model.
           </p>
         )}
         <RunButton note={<>Runs from the command line: <code>make eval-offline</code> (oracle, no cost) or <code>make eval EVAL_YES=1</code> (live, spends money). A question passes when its result set matches the reference SQL’s result set; SQL text is not compared.</>} />
