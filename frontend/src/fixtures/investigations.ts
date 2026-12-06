@@ -19,7 +19,7 @@ export const T0 = Date.UTC(2026, 11, 6, 14, 2)
 
 export function savedInvestigation(id: string, questions: SavedQuestion[], opts: Partial<Investigation> = {}): Investigation {
   const entries: Entry[] = questions.map((q, i) => ({
-    id: Number(id.replace(/\D/g, '') || 1) * 100 + i + 1,
+    id: `${id}-e${i + 1}`,
     question: q.question,
     model: q.model ?? 'claude-sonnet-5-5',
     state: 'done',

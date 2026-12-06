@@ -130,13 +130,16 @@ function ReusedStrip({ entry, reused }: { entry: Entry; reused: NonNullable<Entr
       <p className="m-0 min-w-0 flex-1 basis-[320px]">
         {`Reused answer from "${reused.fromTitle}", ${fmtDay(reused.at)} · ${label} · no model call, $0.000.${rerun}`}
       </p>
+      {reused.again === 'failed' && (
+        <p className="m-0 basis-full font-semibold text-plum">Ask again failed: {reused.againNote}</p>
+      )}
       <button
         type="button"
         className={btnSmall}
-        disabled={entries.some((e) => e.state === 'pending')}
+        disabled={entries.some((e) => e.state === 'pending') || reused.status === 'running' || reused.again === 'running'}
         onClick={() => void ask(entry.question, { history: entry.history, model: entry.model, replaceId: entry.id })}
       >
-        Ask the model again
+        {reused.again === 'running' ? 'Asking the model…' : 'Ask the model again'}
       </button>
     </div>
   )

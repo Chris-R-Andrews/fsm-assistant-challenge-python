@@ -20,6 +20,7 @@ import {
   isSaved,
   loadStore,
   mergeStored,
+  newEntryId,
   prune,
   saveStore,
   suggest as suggestFrom,
@@ -47,7 +48,7 @@ interface AskOpts {
   /** Ask with this model instead of the picker's. */
   model?: string
   /** Put the new answer in this entry's place instead of adding one (its question and position stay). */
-  replaceId?: number
+  replaceId?: string
 }
 
 interface SessionValue {
@@ -67,7 +68,7 @@ interface SessionValue {
   openInvestigation: (id: string) => void
   setArchived: (id: string, archived: boolean) => void
   rename: (title: string) => void
-  setRerun: (id: number, q: QueryOut) => void
+  setRerun: (id: string, q: QueryOut) => void
   model: string
   setModel: (id: string) => void
   costUsd: number
@@ -110,7 +111,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [picked, setPicked] = useState<string | null>(null)
   const ref = useRef(store)
   ref.current = store
-  const nextId = useRef(1 + Math.max(0, ...store.invs.flatMap((i) => i.entries.map((e) => e.id))))
 
   const models = useModels()
   const model = picked ?? models.data?.default ?? 'claude-sonnet-5-5'
@@ -121,7 +121,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setSaveFailed(!saveStore(store.invs, store.currentId))
   }, [store])
 
-  // Another tab saved: take its new or newer investigations (the current one stays).
+  // Another tab saved: add its investigations and entries. The open investigation is merged, never replaced.
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== null && e.key !== INVESTIGATIONS_KEY) return
@@ -141,7 +141,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const patch = useCallback(
-    (invId: string, id: number, p: Partial<Entry> | ((e: Entry) => Partial<Entry>)) => {
+    (invId: string, id: string, p: Partial<Entry> | ((e: Entry) => Partial<Entry>)) => {
       updateInv(invId, (i) => ({
         ...i,
         updatedAt: Date.now(),
@@ -176,33 +176,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const { inv: from, entry: src } = m
       const saved = src.result!
       const inv = currentOf(ref.current)
-      const id = nextId.current++
-      // An answer the user edited is reused as edited: its SQL and rows, not the model's original.
-      const edited = src.rerun
-      const sql = edited?.sql ?? saved.sql
+      const id = newEntryId()
+      // An answer the user edited is reused as edited: the model's answer, shown with the user's SQL as an edit.
+      const sql = src.rerun?.sql ?? saved.sql
       addEntry(inv.id, {
         id,
         question: question.trim(),
         model: src.model,
         state: 'done',
         // Nothing was spent on this one; the rows are replaced below when the SQL re-runs.
-        result: {
-          ...saved,
-          ...(edited && { sql: edited.sql, columns: edited.columns, rows: edited.rows, row_count: edited.row_count, truncated: edited.truncated, limit_added: edited.limit_added, query_ms: edited.query_ms }),
-          usage: zeroUsage(saved),
-        },
+        result: { ...saved, usage: zeroUsage(saved) },
+        rerun: src.rerun,
         startedAt: Date.now(),
         history: historyOf(inv.entries),
         reused: { fromId: from.id, fromTitle: titleOf(from), at: src.startedAt, model: src.model, status: sql ? 'running' : 'done' },
       })
       if (!sql) return
+      // The entry may have been replaced ("Ask the model again") before the re-run returns.
+      const still = (e: Entry) => e.reused?.status === 'running'
       api.query(sql).then(
         (q) =>
-          patch(inv.id, id, (e) => ({
-            result: { ...e.result!, columns: q.columns, rows: q.rows, row_count: q.row_count, truncated: q.truncated, limit_added: q.limit_added, query_ms: q.query_ms },
-            reused: { ...e.reused!, status: 'done' },
-          })),
-        (err) => patch(inv.id, id, (e) => ({ reused: { ...e.reused!, status: 'failed', note: errorReason(err) } })),
+          patch(inv.id, id, (e) =>
+            !still(e)
+              ? {}
+              : {
+                  ...(e.rerun
+                    ? { rerun: q }
+                    : { result: { ...e.result!, columns: q.columns, rows: q.rows, row_count: q.row_count, truncated: q.truncated, limit_added: q.limit_added, query_ms: q.query_ms } }),
+                  reused: { ...e.reused!, status: 'done' },
+                },
+          ),
+        (err) => patch(inv.id, id, (e) => (!still(e) ? {} : { reused: { ...e.reused!, status: 'failed', note: errorReason(err) } })),
       )
     },
     [addEntry, patch],
@@ -219,21 +223,30 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const m = findReusable(q, model, history, ref.current.invs)
         if (m) return startReuse(m, q)
       }
-      const id = opts?.replaceId ?? nextId.current++
-      const fresh: Entry = { id, question: q, model: useModel, state: 'pending', startedAt: Date.now(), history }
-      if (opts?.replaceId) {
+      const replacing = opts?.replaceId !== undefined
+      const id = opts?.replaceId ?? newEntryId()
+      if (replacing) {
+        // The reused answer stays on screen, with a working line, until the fresh one is done.
         setNotice(null)
-        updateInv(inv.id, (i) => ({ ...i, updatedAt: Date.now(), entries: i.entries.map((e) => (e.id === id ? fresh : e)) }))
-      } else addEntry(inv.id, fresh)
+        patch(inv.id, id, (e) => ({ reused: e.reused && { ...e.reused, again: 'running', againNote: undefined } }))
+      } else addEntry(inv.id, { id, question: q, model: useModel, state: 'pending', startedAt: Date.now(), history })
       try {
         const result = await api.ask({ question: q, model: useModel, history })
-        patch(inv.id, id, { state: 'done', result })
+        if (replacing) {
+          updateInv(inv.id, (i) => ({
+            ...i,
+            archived: false,
+            updatedAt: Date.now(),
+            entries: i.entries.map((e) =>
+              e.id === id ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, history } : e,
+            ),
+          }))
+        } else patch(inv.id, id, { state: 'done', result })
         void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       } catch (e) {
-        patch(inv.id, id, {
-          state: 'error',
-          error: e instanceof ApiError ? e : new ApiError(0, 'unknown', String(e)),
-        })
+        const error = e instanceof ApiError ? e : new ApiError(0, 'unknown', String(e))
+        if (replacing) patch(inv.id, id, (x) => ({ reused: x.reused && { ...x.reused, again: 'failed', againNote: errorReason(error) } }))
+        else patch(inv.id, id, { state: 'error', error })
       }
     },
     [model, patch, addEntry, updateInv, startReuse, queryClient],
@@ -254,7 +267,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setNotice(isSaved(old) ? { id: old.id, title: titleOf(old), archived } : null)
     setStore((s) => ({
       currentId: fresh.id,
-      invs: prune([fresh, ...s.invs.map((i) => (i.id === old.id ? { ...i, archived: archived || i.archived } : i))], fresh.id),
+      invs: prune([fresh, ...s.invs.map((i) => (i.id === old.id ? { ...i, archived: archived || i.archived, updatedAt: Date.now() } : i))], fresh.id),
     }))
   }
 
@@ -275,7 +288,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       setArchived: (id, archived) => {
         if (archived && id === ref.current.currentId) return leave(true)
-        updateInv(id, (i) => ({ ...i, archived }))
+        updateInv(id, (i) => ({ ...i, archived, updatedAt: Date.now() }))
       },
       rename: (title) => {
         const t = title.trim()
@@ -283,6 +296,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ...i,
           title: t || (i.entries[0] ? titleFrom(i.entries[0].question) : ''),
           renamed: !!t,
+          updatedAt: Date.now(),
         }))
       },
       setRerun: (id, rerun) => {

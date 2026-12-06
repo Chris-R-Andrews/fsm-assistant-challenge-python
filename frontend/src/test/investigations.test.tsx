@@ -9,6 +9,8 @@ import {
   KEEP_ARCHIVED_ROWS,
   INVESTIGATIONS_KEY,
   loadStore,
+  mergeStored,
+  newEntryId,
   normQuestion,
   saveStore,
   SAVED_ROW_CAP,
@@ -504,6 +506,9 @@ describe('Review fixes', () => {
     await screen.findByText(/Reused answer from/)
     expect(queryCalls()).toHaveLength(1)
     expect(queryCalls()[0].body).toMatchObject({ sql: 'SELECT 42 AS n' })
+    // The model's answer is kept and the user's SQL is marked as an edit.
+    expect(screen.getByRole('button', { name: /Query details/ })).toHaveTextContent('edited')
+    expect(screen.getByText(/Three categories stand far above the rest/)).toBeInTheDocument()
   })
 
   it('9 and 10: a rule opened from the book keeps its investigation, and the back link opens it', async () => {
@@ -522,5 +527,123 @@ describe('Review fixes', () => {
     await screen.findByRole('button', { name: 'Save as draft' })
     await user.click(screen.getByRole('link', { name: 'Back to Explore' }))
     expect(await screen.findByRole('heading', { level: 1, name: Q1 })).toBeInTheDocument()
+  })
+
+  it('R1: "Ask the model again" is disabled while the SQL re-run is running, and the late re-run changes nothing', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], null)
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    mockApi({ 'POST /api/query': async () => (await gate, { body: fx.queryResult }) })
+    renderApp()
+    await ask(Q1)
+    const again = await screen.findByRole('button', { name: 'Ask the model again' })
+    expect(again).toBeDisabled()
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Ask the model again' })).toBeEnabled())
+    expect(screen.getByText(/Reused answer from/)).toBeInTheDocument()
+  })
+
+  it('R2: entry ids are unique strings, so two tabs never collide', () => {
+    const ids = new Set(Array.from({ length: 500 }, newEntryId))
+    expect(ids.size).toBe(500)
+    expect(typeof [...ids][0]).toBe('string')
+  })
+
+  it('R3: archiving and renaming bump updatedAt so other tabs take them', async () => {
+    seedInvestigations(
+      [savedInvestigation('i1', [{ question: Q1 }], { updatedAt: T_BASE }), savedInvestigation('i2', [{ question: 'Count transactions by type' }], { updatedAt: T_BASE })],
+      'i1',
+    )
+    mockApi({})
+    renderApp()
+    const user = userEvent.setup()
+    const updated = (id: string) => stored().investigations.find((i: { id: string }) => i.id === id).updatedAt as number
+    await user.click(await screen.findByRole('button', { name: /^Investigations/ }))
+    await user.click(screen.getByRole('button', { name: 'Archive Count transactions by type' }))
+    expect(updated('i2')).toBeGreaterThan(T_BASE)
+    await user.keyboard('{Escape}')
+    await user.click(screen.getByRole('button', { name: 'Rename investigation' }))
+    await user.type(screen.getByLabelText('Investigation title'), ' x{Enter}')
+    expect(updated('i1')).toBeGreaterThan(T_BASE)
+  })
+
+  it('R3: leaving an investigation (archive of the open one) bumps its updatedAt', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }], { updatedAt: T_BASE })], 'i1')
+    mockApi({})
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Investigations/ }))
+    await user.click(screen.getByRole('button', { name: `Archive ${Q1}` }))
+    expect(stored().investigations[0].updatedAt).toBeGreaterThan(T_BASE)
+  })
+
+  it('R4: a failed "Ask the model again" keeps the reused answer and shows the error on its strip', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], null)
+    let fail: () => void = () => {}
+    const gate = new Promise<void>((r) => (fail = r))
+    mockApi({ 'POST /api/ask': async () => (await gate, { status: 503, body: fx.errLlmUnavailable }) })
+    renderApp()
+    const user = await ask(Q1)
+    await screen.findByText(/Reused answer from/)
+    await user.click(screen.getByRole('button', { name: 'Ask the model again' }))
+    expect(await screen.findByRole('button', { name: 'Asking the model…' })).toBeDisabled()
+    expect(screen.getByText(/Reused answer from/)).toBeInTheDocument()
+    fail()
+    expect(await screen.findByText(/Ask again failed:/)).toBeInTheDocument()
+    expect(screen.getByText(/Reused answer from/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Ask the model again' })).toBeEnabled()
+  })
+
+  it("R5: two tabs in one investigation keep each other's answers (entries merge by id)", () => {
+    const mine = savedInvestigation('i1', [{ question: Q1, startedAt: T_BASE + 1 }])
+    const theirs = savedInvestigation('i1', [{ question: Q1, startedAt: T_BASE + 1 }])
+    theirs.entries.push({ ...theirs.entries[0], id: 'other-tab', question: Q2, startedAt: T_BASE + 5 })
+    theirs.updatedAt = T_BASE + 9
+    const merged = mergeStored([mine], [theirs])[0]
+    expect(merged.entries.map((e) => e.question)).toEqual([Q1, Q2])
+    const again = [merged]
+    expect(mergeStored(again, [theirs])).toBe(again) // nothing new: same list back
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [theirs], currentId: 'i1' }))
+    saveStore([mine], 'i1')
+    expect(stored().investigations[0].entries.map((e: { question: string }) => e.question)).toEqual([Q1, Q2])
+  })
+
+  it('R7: trimming old archived rows also applies to investigations merged in from another tab', () => {
+    const others = Array.from({ length: KEEP_ARCHIVED_ROWS + 2 }, (_, n) =>
+      savedInvestigation(`t${n + 1}`, [{ question: `Question ${n}` }], { archived: true, updatedAt: T_BASE + n }),
+    )
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: others, currentId: null }))
+    saveStore([savedInvestigation('i1', [{ question: Q1 }])], 'i1')
+    const back = loadStore().investigations
+    expect(back).toHaveLength(others.length + 1)
+    expect(back.find((i) => i.id === 't1')!.entries[0].result!.rows).toEqual([])
+    expect(back.find((i) => i.id === `t${others.length}`)!.entries[0].result!.rows.length).toBeGreaterThan(0)
+  })
+
+  it('R8: a storage event merges into the open investigation without dropping its local failed answer', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], 'i1')
+    mockApi({ 'POST /api/ask': { status: 503, body: fx.errLlmUnavailable } })
+    renderApp()
+    await ask(Q2)
+    await screen.findByText('No model available')
+    const theirs = savedInvestigation('i1', [{ question: Q1 }, { question: 'From the other tab' }], { updatedAt: Date.now() + 1000 })
+    act(() => {
+      seedInvestigations([theirs], 'i1')
+      window.dispatchEvent(new StorageEvent('storage', { key: INVESTIGATIONS_KEY }))
+    })
+    expect(await screen.findByText(/From the other tab/)).toBeInTheDocument()
+    expect(screen.getByText('No model available')).toBeInTheDocument()
+  })
+
+  it('R9: a repeat question unarchives its investigation', async () => {
+    const inv = savedInvestigation('i1', [{ question: Q1 }], { archived: true })
+    inv.entries[0].reused = { fromId: 'x', fromTitle: 'Earlier', at: T_BASE, model: 'claude-sonnet-5-5', status: 'done' }
+    seedInvestigations([inv], 'i1')
+    mockApi({ 'POST /api/ask': { body: fx.askReasked } })
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Ask the model again' }))
+    await waitFor(() => expect(stored().investigations[0].archived).toBe(false))
+    expect(stored().investigations[0].entries[0].reused).toBeUndefined()
   })
 })

@@ -19,10 +19,14 @@ export interface Reused {
   /** `running`: the SQL is being re-run for fresh rows; `failed`: the saved rows are shown (`note` says why). */
   status: 'running' | 'done' | 'failed'
   note?: string
+  /** "Ask the model again" in flight, or failed (`againNote`): the reused answer stays shown meanwhile. Not saved. */
+  again?: 'running' | 'failed'
+  againNote?: string
 }
 
 export interface Entry {
-  id: number
+  /** Unique across investigations and tabs (see `newEntryId`). */
+  id: string
   question: string
   model: string
   state: 'pending' | 'done' | 'error'
@@ -46,6 +50,8 @@ export interface Investigation {
   archived: boolean
   entries: Entry[]
 }
+
+export const newEntryId = () => `e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 
 export const newId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
 
@@ -108,30 +114,40 @@ export const prune = (invs: Investigation[], keepId: string) =>
 export const KEEP_ARCHIVED_ROWS = 20
 
 /** Only finished answers are saved, rows capped; an investigation with no finished answer is not saved. */
-export function toStored(invs: Investigation[], keepArchivedRows = KEEP_ARCHIVED_ROWS): Investigation[] {
+export function toStored(invs: Investigation[]): Investigation[] {
+  return invs.filter(isSaved).map((i) => ({
+    ...i,
+    entries: i.entries.filter(isDone).map((e) => ({
+      ...e,
+      result: capRows(e.result!),
+      rerun: e.rerun && capRows(e.rerun),
+      // A re-run or a repeat question still in flight is saved as the saved rows it would otherwise show.
+      reused:
+        e.reused && {
+          ...e.reused,
+          again: undefined,
+          againNote: undefined,
+          ...(e.reused.status === 'running' && { status: 'failed' as const, note: 'the re-run did not finish' }),
+        },
+    })),
+  }))
+}
+
+/** Drops the rows of archived investigations beyond the newest `keep` (question, SQL and `row_count` stay). */
+export function trimArchived(invs: Investigation[], keep: number): Investigation[] {
   const stale = new Set(
     invs
       .filter((i) => i.archived)
       .sort((a, b) => b.updatedAt - a.updatedAt)
-      .slice(keepArchivedRows)
+      .slice(keep)
       .map((i) => i.id),
   )
-  const slim = <T extends { rows: unknown[] }>(r: T, id: string): T => (stale.has(id) ? { ...r, rows: [] } : capRows(r))
-  return invs
-    .filter(isSaved)
-    .map((i) => ({
-      ...i,
-      entries: i.entries.filter(isDone).map((e) => ({
-        ...e,
-        result: slim(e.result!, i.id),
-        rerun: e.rerun && slim(e.rerun, i.id),
-        // A re-run still in flight is saved as the saved rows it would otherwise show.
-        reused:
-          e.reused?.status === 'running'
-            ? { ...e.reused, status: 'failed' as const, note: 'the re-run did not finish' }
-            : e.reused,
-      })),
-    }))
+  if (!stale.size) return invs
+  return invs.map((i) =>
+    stale.has(i.id)
+      ? { ...i, entries: i.entries.map((e) => ({ ...e, result: e.result && { ...e.result, rows: [] }, rerun: e.rerun && { ...e.rerun, rows: [] } })) }
+      : i,
+  )
 }
 
 export function loadStore(): StoreData {
@@ -146,19 +162,27 @@ export function loadStore(): StoreData {
   return { investigations: [], currentId: null }
 }
 
+/** One investigation seen by two tabs: every entry from both (mine wins unless mine is unfinished), by start time. */
+function mergeInvestigation(m: Investigation, o: Investigation): Investigation {
+  const newer = o.updatedAt > m.updatedAt ? o : m
+  const entries = m.entries.map((e) => (e.state === 'done' ? e : (o.entries.find((x) => x.id === e.id && x.state === 'done') ?? e)))
+  for (const e of o.entries) if (!m.entries.some((x) => x.id === e.id)) entries.push(e)
+  entries.sort((a, b) => a.startedAt - b.startedAt)
+  return { ...m, title: newer.title, renamed: newer.renamed, archived: newer.archived, updatedAt: Math.max(m.updatedAt, o.updatedAt), entries }
+}
+
 /**
- * Adds what another tab saved: investigations this one lacks, and newer copies of ones with no
- * answer in flight here. Returns `mine` itself when nothing changed (so a state update is a no-op).
+ * Combines this tab's investigations with what another tab saved: ones this tab lacks are added;
+ * for the same investigation the entries of both are kept and the newer title / archived flag
+ * wins. Nothing here is ever replaced wholesale. Returns `mine` itself when nothing changed.
  */
 export function mergeStored(mine: Investigation[], stored: Investigation[]): Investigation[] {
   let changed = false
   const out = mine.map((m) => {
     const o = stored.find((x) => x.id === m.id)
-    if (o && o.updatedAt > m.updatedAt && !hasPending(m)) {
-      changed = true
-      return o
-    }
-    return m
+    if (!o || (o.updatedAt <= m.updatedAt && o.entries.every((e) => m.entries.some((x) => x.id === e.id)))) return m
+    changed = true
+    return mergeInvestigation(m, o)
   })
   const added = stored.filter((o) => !mine.some((m) => m.id === o.id))
   return changed || added.length ? [...out, ...added] : mine
@@ -166,15 +190,14 @@ export function mergeStored(mine: Investigation[], stored: Investigation[]): Inv
 
 /**
  * Writes this tab's investigations merged with what is already stored (another tab may have
- * saved some; the newest `updatedAt` per id wins). Retries without old archived rows when the
- * browser refuses. Returns false when storage refused (quota, blocked): memory keeps working.
+ * saved some), then trims old archived rows when the browser refuses. Returns false when storage
+ * refused (quota, blocked): memory keeps working.
  */
 export function saveStore(invs: Investigation[], currentId: string): boolean {
-  const theirs = loadStore().investigations
+  const merged = mergeStored(toStored(invs), loadStore().investigations)
   for (const keep of [KEEP_ARCHIVED_ROWS, 0]) {
     try {
-      const merged = mergeStored(toStored(invs, keep), theirs)
-      const data: StoreData = { investigations: merged, currentId }
+      const data: StoreData = { investigations: trimArchived(merged, keep), currentId }
       localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify(data))
       return true
     } catch {

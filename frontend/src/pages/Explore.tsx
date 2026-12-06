@@ -79,7 +79,7 @@ function Meta() {
 
 export default function Explore() {
   const { entries, notice, saveFailed, openInvestigation } = useSession()
-  const [expanded, setExpanded] = useState<number | null>(null)
+  const [expanded, setExpanded] = useState<string | null>(null)
   const { span } = useWindows()
 
   const earlier = entries.slice(0, -1)
