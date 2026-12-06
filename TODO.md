@@ -22,7 +22,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 - [ ] **T-57** CI: a GitHub Actions workflow running `make lint`, `make test`, `make web-lint`, `make web-test`, `make web-build` and `make eval-offline` · review, accepted by you 2026-12-06 · added 2026-12-06 · workflow added (see commit); reviewed by reading, never run on GitHub Actions — it runs on the first push (T-4)
 
-- [ ] **T-24** Model eval — run the gold set on Sonnet 5.5 (default), Opus 5.5 and Haiku 5.5; report accuracy, latency and cost per question to justify the default · you, 2026-12-05 · added 2026-12-05 · runner built (90c7cae): `make eval ARGS="--max-cost 8"`, est. ≤ $6.40; needs the key (T-25)
 
 - [ ] **T-5** NL→SQL workflow (generate → guard → run → 2 repairs → summary) — tested only with hand-authored replay responses; first live run needs T-25 · merged 10f73da · added 2026-12-05
 - [ ] **T-7** Rule propose — LLM step never run live; scoring is verified on the real DB · merged 10f73da · added 2026-12-05
@@ -52,6 +51,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-11** Canonical design — deferred by you, 2026-12-05, until the UI settles; then re-run `/repo-docs-setup` to create `design/canonical/` from the built app and install `check-design` · repo-docs-setup, 2026-12-05 · added 2026-12-05
 
 ### Evaluation
+- [ ] **T-70** Check Haiku 5.5's cost per question ($0.0002 in the live run) against the Anthropic console bill; the derived Haiku cache prices in `llm.MODELS` may be wrong · live run, 2026-12-06 · added 2026-12-06
 - [ ] **T-67** Leftovers of T-61–T-65: the Evals page has no "Holds up" column (`summary.rules.holds_up` exists) and `fixtures/raw/evals_latest_oracle.json` predates it; the figure check only reports (could re-summarise, and the evals could report an ungrounded-summary rate); it cannot tell which column a figure came from; frontend raw fixtures were patched by script, not re-captured · reviews, 2026-12-06 · added 2026-12-06
 
 - [ ] **T-52** Backend leftovers from the fresh review of 735ecf2: an existing but corrupt/unreadable DB still gives an unstructured 500; a rule ending `1=1; -- x` gets a confusing "does not parse" error; re-rendering follows sqlglot's precedence, not SQLite's, for odd inputs (`0 = x NOT IN (…)`); rule placeholders (`?`, `:x`) fail at scoring with a binding error; a rule timeout is 400 `invalid_rule`, not 408 · fresh code review, 2026-12-05 · added 2026-12-05
@@ -69,6 +69,10 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
+
+- [x] **T-68** Eval runner saves each item as it finishes (`items.jsonl`), retries errors on `--resume`, keeps finished work on a time/cost cap or Ctrl-C · you, 2026-12-06 · done 6e340ee
+- [x] **T-69** Safety: the AI stays inside the app — SQLite authorizer sandbox, 1 MB value cap, DNS-rebinding guard, capped history, no paths in health; README Safety section · you, 2026-12-06 · done 6c7bb2b, f344bbb
+- [x] **T-24** Model eval — run the gold set on Sonnet 5.5 (default), Opus 5.5 and Haiku 5.5; report accuracy, latency and cost per question to justify the default · you, 2026-12-05 · added 2026-12-05 · runner built (90c7cae): `make eval ARGS="--max-cost 8"`, est. ≤ $6.40; needs the key (T-25) · done 2026-12-06: live run 20261206T091617Z, $0.69; Sonnet 100% / 5/5 / 6/6 / 10/10, Opus 97%, Haiku 97%; Sonnet stays default (rule now needs clarification within 5 points, 4f97049)
 
 - [x] **T-64** Rules — warn when a rule flags no transactions; move the "Holds up" verdict (80% retention, 2× lift) into `rules.py` so API and rule evals share it · you, 2026-12-06 · done 678ecf8
 - [x] **T-65** Summaries — check every number in a summary appears in the result rows (rounding allowed); show the result on the answer card · you, 2026-12-06 · done 678ecf8
