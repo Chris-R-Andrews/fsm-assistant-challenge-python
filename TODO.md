@@ -12,8 +12,6 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 - [ ] **T-32** Rule verdict thresholds — "Holds up" now means holdout precision and recall ≥ 80% of discovery, lift ≥ 2, ≥ 1 alert and ≥ 1 fraud caught (`frontend/src/lib/verdict.ts`); it passes the weak "over $500" rule at 9× lift — make it stricter? · frontend helper · added 2026-12-05
 
-- [ ] **T-78** Investigations design (T-73): (1) a separate Investigations page, or a drop-down under the title? (2) delete with Undo, or archive only? (3) should rules belong to an investigation (filter the rule book by it)? Drawn: page, delete + Undo, link shown but rule book shared · T-73 exploration, 2026-12-06 · added 2026-12-06
-
 ## Waiting on you — deploy and manual steps
 
 
@@ -39,7 +37,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 
 ### Frontend
-- [ ] **T-73** Investigations — no way to see past investigations or start a new one (only a page reload, which loses the old one). Design published (exploration, not built): https://claude.ai/artifact/6BNZzwVj3cG2SZAXEA4LYk — an Investigations page, "New investigation" that saves the current one and starts with no history, reopen shows saved answers without re-running; build waits on T-78 · you, 2026-12-06 · added 2026-12-06
+- [ ] **T-73** Investigations — no way to see past investigations or start a new one (only a page reload, which loses the old one). Design published (exploration, not built): https://claude.ai/artifact/6BNZzwVj3cG2SZAXEA4LYk — an Investigations page, "New investigation" that saves the current one and starts with no history, reopen shows saved answers without re-running. Decided by you, 2026-12-06: an investigation is an Explore session, so they are switched from a drop-down under the title (no separate page); archive only, never delete (keeps the saved responses for re-use); a rule points back to the investigation it came from · you, 2026-12-06 · added 2026-12-06
+- [ ] **T-79** Ask box — autocomplete from questions already asked (all investigations, archived included); picking one reuses the saved answer instead of a new model call (same question + model + earlier context), re-running its SQL for free. Design first: added to the T-73 exploration · you, 2026-12-06 · added 2026-12-06
 - [ ] **T-76** Explained answers are not figure-checked: run `check_grounding` over an explanation with the schema and method notes as the allowed source (today prompt-only, said in the README) · review of T-74, 2026-12-06 · added 2026-12-06
 - [ ] **T-77** Spend leftovers: `make record-demo` and other scripts run with the event log off, so their cost (≈ $0.47 so far: two demo recordings + the first smoke test) is not in the all-time figure; log them to the usage log, or a small spend ledger. Organisation-wide spend (Usage and Cost Analytics API) needs an Admin API key · T-71, 2026-12-06 · added 2026-12-06
 
@@ -70,6 +69,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
+- [x] **T-78** Investigations design questions (page or drop-down, delete or archive, rules linked) · added 2026-12-06 · answered by you, 2026-12-06: drop-down, archive, rules link back (written into T-73)
 - [x] **T-75** README — wrap up: a "Future direction" section (where it could improve, how it would go to production, known limitations of this version) · you, 2026-12-06 · added 2026-12-06 · done: README "Future direction" (known limitations, where it could improve, taking it to production) replaces "Limitations and what I would build next" · 6c32b19
 - [x] **T-71** Cost — show the app's all-time spend (all sessions, from the events log + eval runs) next to the session cost; optionally organisation spend via the Usage and Cost Analytics API (needs an Admin API key). No API returns the prepaid credit balance · you, 2026-12-06 · added 2026-12-06 · done: header "All time $x" from `GET /api/spend` (event log + live eval runs), breakdown in the tooltip · 0174c42
 - [x] **T-72** Fonts — go back to loading Newsreader / Public Sans / JetBrains Mono from Google Fonts (you prefer how they render); README Safety/privacy lines must then say the browser fetches fonts from Google · you, 2026-12-06 · added 2026-12-06 · done 68fef59
