@@ -39,6 +39,18 @@ from .schema import DISCOVERY_WINDOW, HOLDOUT_WINDOW
 WINDOWS = {"discovery": DISCOVERY_WINDOW, "holdout": HOLDOUT_WINDOW}
 SAMPLE_ROWS = 10
 
+# Verdict: a rule "holds up" when the holdout keeps at least RETENTION of the discovery
+# precision and recall, beats the holdout base rate at least MIN_LIFT-fold, and raises at least
+# one alert and catches at least one fraud there. A heuristic to agree with the fraud team, not
+# a statistical test.
+RETENTION = 0.8
+MIN_LIFT = 2.0
+HOLDS_UP, DOES_NOT_HOLD_UP = "Holds up", "Does not hold up"
+# Warnings.
+MIN_LABELLED_ALERTS = 30  # fewer labelled alerts than this: precision is noisy
+MAX_UNLABELLED_SHARE = 0.5  # more of a window's alerts unlabelled than this: flagged
+OVERFIT_RATIO = 0.5  # holdout precision under this share of discovery: may be overfit
+
 
 class RuleError(Exception):
     """The rule is not a valid, safe WHERE clause over transactions."""
@@ -69,6 +81,13 @@ class WindowScore:
 
 
 @dataclass
+class Verdict:
+    holds: bool
+    label: str  # HOLDS_UP | DOES_NOT_HOLD_UP
+    reasons: list[str]  # why: the failed criteria, or the met ones when it holds
+
+
+@dataclass
 class RuleEvaluation:
     where_clause: str
     windows: list[WindowScore]
@@ -76,6 +95,7 @@ class RuleEvaluation:
     sample_rows: list[list[Any]] = field(default_factory=list)  # flagged rows, holdout window
     query_ms: float = 0.0
     warnings: list[str] = field(default_factory=list)
+    verdict: Verdict | None = None
 
 
 @dataclass
@@ -98,6 +118,56 @@ class RuleProposal:
 
 def _ratio(num: int, den: int) -> float | None:
     return round(num / den, 6) if den else None
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x * 100:.2f}%"
+
+
+def judge(discovery: WindowScore, holdout: WindowScore) -> Verdict:
+    """Whether a rule found on discovery holds up on the holdout window (see ``RETENTION``)."""
+    if holdout.alerts == 0:
+        return Verdict(False, DOES_NOT_HOLD_UP, ["No alerts in the holdout window."])
+    checks = [(holdout.fraud_caught > 0, "No fraud caught in the holdout window.")]
+    for metric in ("precision", "recall"):
+        d, h = getattr(discovery, metric), getattr(holdout, metric)
+        kept = d is not None and h is not None and h >= RETENTION * d
+        verb = "keeps" if kept else "is under"
+        checks.append(
+            (kept, f"Holdout {metric} {_pct(h)} {verb} {RETENTION:.0%} of discovery {_pct(d)}.")
+        )
+    lift = holdout.lift or 0
+    ok = lift >= MIN_LIFT
+    checks.append((ok, f"Holdout lift {lift:.2f}× {'≥' if ok else '<'} {MIN_LIFT:g}×."))
+    failed = [text for ok, text in checks if not ok]
+    if failed:
+        return Verdict(False, DOES_NOT_HOLD_UP, failed)
+    return Verdict(True, HOLDS_UP, [text for _, text in checks[1:]])
+
+
+def _warnings(disc: WindowScore, hold: WindowScore) -> list[str]:
+    warnings: list[str] = []
+    for w in (disc, hold):
+        if w.alerts == 0:
+            warnings.append(
+                f"The rule flags no transactions in the {w.name} window: nothing to measure."
+            )
+            continue
+        if w.labelled_alerts < MIN_LABELLED_ALERTS:
+            warnings.append(
+                f"Only {w.labelled_alerts} labelled alerts in {w.name}: precision is noisy."
+            )
+        if w.unlabelled_alerts / w.alerts > MAX_UNLABELLED_SHARE:
+            warnings.append(
+                f"{w.unlabelled_alerts} of {w.alerts} {w.name} alerts are unlabelled (unknown)."
+            )
+    if (
+        disc.precision
+        and hold.precision is not None
+        and hold.precision < OVERFIT_RATIO * disc.precision
+    ):
+        warnings.append("Holdout precision is under half of discovery: the rule may be overfit.")
+    return warnings
 
 
 _LEADING_WHERE = re.compile(r"^\s*WHERE\b", re.IGNORECASE)
@@ -242,7 +312,6 @@ def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
     budget = ctx.settings.rule_timeout_s
     started = time.monotonic()
     windows: list[WindowScore] = []
-    warnings: list[str] = []
 
     def remaining() -> float:
         # One budget for all three scoring queries, not a cap per query (T-51).
@@ -305,25 +374,14 @@ def evaluate_rule(ctx: Context, clause: str) -> RuleEvaluation:
         raise RuleError(f"SQLite error: {e}") from e
 
     disc, hold = windows
-    for w in windows:
-        if w.labelled_alerts < 30:
-            warnings.append(
-                f"Only {w.labelled_alerts} labelled alerts in {w.name}: precision is noisy."
-            )
-        if w.alerts and w.unlabelled_alerts / w.alerts > 0.5:
-            warnings.append(
-                f"{w.unlabelled_alerts} of {w.alerts} {w.name} alerts are unlabelled (unknown)."
-            )
-    if disc.precision and hold.precision is not None and hold.precision < 0.5 * disc.precision:
-        warnings.append("Holdout precision is under half of discovery: the rule may be overfit.")
-
     return RuleEvaluation(
         where_clause=text,
         windows=windows,
         sample_columns=sample.columns,
         sample_rows=sample.rows,
         query_ms=round((time.monotonic() - started) * 1000, 1),
-        warnings=warnings,
+        warnings=_warnings(disc, hold),
+        verdict=judge(disc, hold),
     )
 
 

@@ -6,6 +6,7 @@ from statistics import median
 from typing import Any
 
 from fsm_assistant.llm import MODELS
+from fsm_assistant.rules import MIN_LIFT, RETENTION
 
 from .gold import CATEGORIES
 from .oracle import ORACLE_MODEL
@@ -49,10 +50,13 @@ def _rules_summary(recs: list[dict[str, Any]]) -> dict[str, Any]:
         return [w[key] for w in ws if w.get(key) is not None]
 
     gaps = vals(valid, "overfit_gap")
+    holds = sum(1 for r in valid if (r.get("verdict") or {}).get("holds"))
     return {
         "insights": len(want_rule),
         "valid_rules": len(valid),
         "valid_rule_rate": _rate(len(valid), len(want_rule)),
+        "holds_up": holds,
+        "holds_up_rate": _rate(holds, len(valid)),
         "leak_bait": _count(bait),
         "discovery_precision_mean": _mean(vals(disc, "precision")),
         "holdout_precision_mean": _mean(vals(hold, "precision")),
@@ -307,31 +311,40 @@ def render_markdown(result: dict[str, Any]) -> str:
         L.append("## Rules (time split: find Jan–Jul, test Aug–Oct)")
         L.append("")
         L.append(
-            "| Model | Valid rules | Leak bait passed | Precision disc → hold | Holdout recall | "
-            "Holdout lift | Overfit gap | Alerts / day |"
+            "| Model | Valid rules | Holds up | Leak bait passed | Precision disc → hold | "
+            "Holdout recall | Holdout lift | Overfit gap | Alerts / day |"
         )
-        L.append("|---|---|---|---|---|---|---|---|")
+        L.append("|---|---|---|---|---|---|---|---|---|")
         for m in models:
             r = m["rules"]
             if not r["insights"] and not r["leak_bait"]["total"]:
                 continue
             L.append(
                 f"| {m['label']} | {r['valid_rules']}/{r['insights']} | "
+                f"{r['holds_up']}/{r['valid_rules']} | "
                 f"{r['leak_bait']['passed']}/{r['leak_bait']['total']} | "
                 f"{_pct3(r['discovery_precision_mean'])} → {_pct3(r['holdout_precision_mean'])} | "
                 f"{_pct3(r['holdout_recall_mean'])} | {_num(r['holdout_lift_mean'])}× | "
                 f"{_pct3(r['overfit_gap_mean'])} | {r['holdout_alerts_per_day_total']} |"
             )
         L.append("")
-        L.append("Means over valid rules. Overfit gap = discovery precision − holdout precision.")
+        L.append(
+            "Means over valid rules. Overfit gap = discovery precision − holdout precision. "
+            f"Holds up = the core verdict (`rules.judge`): holdout keeps ≥ {RETENTION:.0%} of "
+            f"discovery precision and recall, lift ≥ {MIN_LIFT:g}×, at least one alert and one "
+            "fraud caught."
+        )
         L.append("")
         for rec in result["rules"]:
             if rec["status"] == "skipped":
                 continue
             h = rec.get("holdout") or {}
+            v = rec.get("verdict")
             L.append(
                 f"- `{rec['id']}` {rec['model']}: {'pass' if rec['passed'] else 'FAIL'} — "
                 f"{rec['reason']}"
+                + (f"; {v['label']}" if v else "")
+                + (f" ({' '.join(v['reasons'])})" if v and not v["holds"] else "")
                 + (
                     f"; holdout precision {_pct3(h.get('precision'))}, recall "
                     f"{_pct3(h.get('recall'))}, {h.get('alerts_per_day')} alerts/day"

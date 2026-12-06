@@ -7,7 +7,7 @@
       -> guard -> execute read-only
       -> on a guard rejection or SQLite error: feed the error back, regenerate
          (at most ``settings.max_repairs`` repairs)
-      -> optional plain-English summary of the result
+      -> optional plain-English summary of the result, its figures checked against the rows
 
 Repairs are sent as a fresh single-turn request carrying the failed SQL and the error, not as a
 multi-turn conversation: the system prefix stays cached and no thinking blocks need replaying.
@@ -25,6 +25,7 @@ from typing import Any
 from . import prompts
 from .context import Context
 from .db import QueryError, QueryTimeout, execute
+from .grounding import Grounding, check_grounding
 from .guard import GuardError, check_sql
 from .llm import LLMError, LLMResult, Usage, as_text, as_text_list, iter_recordings
 from .rules import base_rates
@@ -57,6 +58,8 @@ class AskResult:
     limit_added: bool = False
     query_ms: float | None = None
     summary: str | None = None
+    # Figures in the summary that match no value in the result (checked=False: no summary).
+    grounding: Grounding = field(default_factory=Grounding)
     attempts: list[Attempt] = field(default_factory=list)
     error: str | None = None
     refusal_category: str | None = None
@@ -261,6 +264,9 @@ def ask(
                     res.summary = as_text(summary.data.get("summary")) or None
             except LLMError:
                 res.summary = None  # the answer stands without a summary
+            res.grounding = check_grounding(
+                res.summary, res.rows, extra=[question, *res.columns, res.row_count]
+            )
         try:
             rates = base_rates(ctx)
         except Exception:  # the answer stands without the base rate

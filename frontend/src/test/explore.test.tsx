@@ -27,6 +27,15 @@ describe('Explore: an answered rate question', () => {
     expect(calls.some((c) => c.url === '/api/query')).toBe(false)
     expect(screen.getByText('Assumptions')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Fraud rate is fraud ÷ labelled transactions' })).toBeInTheDocument()
+    // T-65: the API's figure check, as a quiet line under the finding.
+    expect(screen.getByText('4 figures not found in the results: 0.17, 76, 928, 527')).toBeInTheDocument()
+  })
+
+  it('says when every figure in the summary matches the results', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askReplayedTypes } })
+    renderApp()
+    await ask(fx.askReplayedTypes.question)
+    expect(await screen.findByText('All figures match the query results')).toBeInTheDocument()
   })
 
   it('sends the chosen model and no history on the first question', async () => {

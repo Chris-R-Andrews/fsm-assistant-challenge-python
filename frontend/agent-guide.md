@@ -20,7 +20,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 | `src/lib/session.tsx` | `SessionProvider`: the Explore investigation (entries, model choice, session cost), `ask()`, `history` building; `useModels()` (the one `GET /api/models` query) and `useModelLabel` |
 | `src/lib/chart.ts` | `planChart`: which hero visual a result gets (figures / bars / line / table); `ChartData`, `labelOf` shared by `HeroChart` and `LineChartView`; `ratePoints` (rate → percent points) is used by `HeroChart`'s bars only. The base-rate label uses `fmtPoints` like the bar labels, so it matches them (2 decimals below 1%, 1 above) |
 | `src/lib/text.ts` | `findingOf` (summary else explanation), `keyPhrase` highlight heuristic, `deriveChoices` (clarification options), `suggestRephrase`, `capitalize` |
-| `src/lib/verdict.ts` | `judge`: "Holds up" / "Does not hold up" and the headline sentence; `windowOf(windows, name)` for any discovery/holdout lookup |
+| `src/lib/verdict.ts` | `judge`: the API's verdict (`evaluation.verdict`) plus the headline sentence; never re-judges. `windowOf(windows, name)` for any discovery/holdout lookup |
 | `src/lib/rulebook.ts` | Rule book in `localStorage` (`fsm.rulebook.v1`) |
 | `src/lib/sql.tsx`, `format.ts` | SQL highlighter; number/window formatting (`fmtPct`/`fmtPoints`, `fmtLift` "4×", `fmtPerDay`, `plural(n, 'row')`, `humanize` for column names, `windowLabel` "Jan–Jul", `windowLabelYear` "Jan–Jul 2019"). Format here, not inline in components |
 | `src/lib/windows.ts` | `useWindows()`: scoring-window labels from `GET /api/schema` `windows`, with the standard split as loading/error fallback. Use it for any window text; never hard-code months |
@@ -55,9 +55,13 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 - **Rules** → hand-off from Explore via router state `{insight, contextSql, fromQuestion,
   fromNumber}` → `POST /api/rules/propose` once per navigation; WHERE edit →
   `POST /api/rules/evaluate`. Every figure shown is from the evaluation, never from the model's text.
-- **Verdict rule** (`judge`): holds up when holdout precision and recall are each ≥ 80% of the
-  discovery values and holdout lift ≥ 2 with at least one alert and one fraud caught. It is a
-  UI heuristic, not a statistical test; the thresholds live at the top of `verdict.ts`.
+- **Verdict**: the stamp ("Holds up" / "Does not hold up") is the API's `evaluation.verdict`,
+  judged in the core (`rules.judge`, thresholds there, T-64) so the UI and the rule evals agree;
+  its `reasons` are the stamp's `title`. `verdict.ts` only writes the headline. Warnings (e.g. "flags
+  no transactions") come from the API too.
+- **Figure check** (T-65): under the finding, a quiet line from the answer's `grounding`: "All
+  figures match the query results" or "N figures not found in the results: …"; nothing when
+  `grounding.checked` is false (no summary).
 - **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause. Every non-Rejected save also posts a `rule_saved` usage event (`POST /api/events`) from `useRuleBook().save`, for the online metrics; the report counts distinct (session, clause), so re-saves and delete-then-save do not inflate it. The session id falls back to a `Math.random` id where `crypto.randomUUID` is missing (plain http).
 - **Evals** → `GET /api/evals/latest` (newest `evals/results/*/summary.json`). A run renders
   as a report: stamp by mode ("Oracle run · no model called" dashed plum; "Live run · date";
@@ -106,10 +110,14 @@ SQL token classes `.kw .str .num .cm` are in `index.css`.
 hand-authored recordings in `tests/fixtures/llm` and `tests/fixtures/llm_demo` (no API key yet,
 T-25). Hand-written in
 `fixtures/index.ts`: `askRate` (the board's rate question, with a summary), `askNoRows`,
-`askReasked`, `errLlmUnavailable`, `proposalClarify`, `replayQuestions`, `healthLive`. Captured
+`askReasked`, `ruleFlagsNothing`, `errLlmUnavailable`, `proposalClarify`, `replayQuestions`, `healthLive`. Captured
 2026-12-06 (T-55/T-56): `ask_happy` and `ask_repair_guard` carry the demo summaries; the other
 captured answers have `summary: null` (test recordings only), so they show the explanation as the
-finding; `models.json` lists only Sonnet (replay mode). Re-capture: start
+finding; `models.json` lists only Sonnet (replay mode). The `grounding` and rule `verdict` /
+`warnings` fields (T-64/T-65) were added to the captured files by running the core's
+`check_grounding` / `judge` / warnings on their own rows and windows, exactly what the API now
+returns; a re-capture reproduces them. `askRate`'s board summary quotes figures not in its rows
+(the base rate, sums), so its grounding lists four. Re-capture: start
 `FSM_LLM_MODE=replay make api`, run `bash frontend/scripts/capture-fixtures.sh`
 (`FSM_API_URL=http://localhost:8020` for an API on another port), then re-run `make web-test`.
 Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing stub and

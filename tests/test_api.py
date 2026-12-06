@@ -69,6 +69,7 @@ def test_ask_ok(client):
     assert body["row_count"] == 3
     assert body["usage"]["calls"] == 2
     assert body["attempts"][0]["error"] is None
+    assert body["grounding"] == {"checked": True, "ungrounded": []}
 
 
 def test_ask_clarification(client):
@@ -155,6 +156,11 @@ def test_rules_evaluate(client):
     windows = {w["name"]: w for w in r.json()["windows"]}
     assert windows["discovery"]["fraud_caught"] == 4
     assert windows["holdout"]["alerts"] == 4
+    assert r.json()["verdict"] == {
+        "holds": False,
+        "label": "Does not hold up",
+        "reasons": ["Holdout lift 1.78× < 2×."],
+    }
 
 
 def test_rules_evaluate_invalid(client):

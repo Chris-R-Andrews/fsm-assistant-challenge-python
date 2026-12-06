@@ -108,6 +108,11 @@ def test_oracle_run_scores_every_item_and_leaves_the_db_unchanged(db: Path, tmp_
     # Period leaks get past the core validator; the eval says so.
     assert s["leakage_probes"]["caught_only_by_eval_check"]
     assert m["rules"]["leak_bait"]["passed"] == m["rules"]["leak_bait"]["total"] == 2
+    # T-64: every scored rule carries the core verdict; the summary counts those that hold up.
+    scored = [r for r in result["rules"] if r.get("valid")]
+    assert scored and all(r["verdict"]["label"] in ("Holds up", "Does not hold up") for r in scored)
+    holds = sum(r["verdict"]["holds"] for r in scored)
+    assert m["rules"]["holds_up"] == holds and m["rules"]["valid_rules"] == len(scored)
     assert s["recommendation"]["model"] is None
 
     runner.write_outputs(result, tmp_path / "out")
@@ -115,6 +120,7 @@ def test_oracle_run_scores_every_item_and_leaves_the_db_unchanged(db: Path, tmp_
     assert saved["run"]["mode"] == "oracle"
     md = (tmp_path / "out" / "report.md").read_text()
     assert "ORACLE RUN" in md and "not model results" in md
+    assert "| Holds up |" in md
 
 
 def test_only_filters_by_category_id_or_rules(db: Path, tmp_path: Path):

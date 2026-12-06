@@ -1,0 +1,77 @@
+"""Summary number grounding (T-65): every figure in a summary must be backed by the result."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from fsm_assistant.grounding import check_grounding
+
+DEMO = Path(__file__).parent / "fixtures" / "llm_demo"
+
+BRANDS = [
+    ["Discover", 20048, 66, 0.0033],
+    ["Visa", 289551, 557, 0.0019],
+    ["Mastercard", 419004, 660, 0.0016],
+    ["Amex", 48736, 77, 0.0016],
+]
+TYPES = [
+    ["Chip Transaction", 823180, 33592411.57],
+    ["Swipe Transaction", 196799, 7940945.72],
+]
+MONTHS = [["2019-01", 76, 6, 7.89], ["2019-08", 62, 13, 20.97], ["2019-09", 60, 9, 15.0]]
+
+
+def _summary_recordings():
+    for path in sorted(DEMO.glob("*.json")):
+        fx = json.loads(path.read_text())
+        req = fx["request"]
+        if list(req["output_config"]["format"]["schema"]["properties"]) == ["summary"]:
+            payload = json.loads(req["messages"][0]["content"])
+            yield path.name, payload, json.loads(fx["response"]["text"])["summary"]
+
+
+@pytest.mark.parametrize(("name", "payload", "summary"), list(_summary_recordings()))
+def test_every_demo_summary_is_grounded(name, payload, summary):
+    extra = [payload["question"], *payload["columns"], payload["row_count"]]
+    g = check_grounding(summary, payload["rows"], extra=extra)
+    assert g.checked and g.ungrounded == [], name
+
+
+def test_demo_set_has_summaries():
+    assert len(list(_summary_recordings())) >= 5
+
+
+@pytest.mark.parametrize(
+    ("text", "rows"),
+    [
+        ("Discover is at 0.33% (66 of 20,048).", BRANDS),  # fraction x100, thousands separators
+        ("Visa is about 0.2%.", BRANDS),  # rounded to the precision shown
+        ("Chip: 823,180 worth $33,592,411.57.", TYPES),  # values as they are
+        ("Chip totals $33,592,411.57.", [["Chip", 3359241157]]),  # cents shown as dollars
+        ("From 7.89% in 2019-01 to 20.97% in August 2019.", MONTHS),  # dates and years skipped
+        ("Above 15.00% in each of the 3 months, 7 of 8 overall.", MONTHS),  # small counts skipped
+        ("Rates near 21% in August.", MONTHS),  # 20.97 rounded to a whole number
+    ],
+)
+def test_grounded_figures(text, rows):
+    assert check_grounding(text, rows).ungrounded == []
+
+
+def test_figures_from_the_question_are_allowed():
+    text = "Transactions over $500 average 812 a month."
+    assert check_grounding(text, [[812]]).ungrounded == ["500"]
+    assert check_grounding(text, [[812]], extra=["Over $500?"]).ungrounded == []
+
+
+def test_ungrounded_figures_are_listed_once_in_order():
+    text = "Discover leads at 0.45% (66 of 21,000); Visa 0.19%; again 0.45%."
+    g = check_grounding(text, BRANDS)
+    assert g.checked and g.ungrounded == ["0.45", "21,000"]
+
+
+def test_no_text_is_not_checked():
+    assert not check_grounding(None, BRANDS).checked
+    assert not check_grounding("", BRANDS).checked

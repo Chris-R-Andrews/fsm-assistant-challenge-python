@@ -59,7 +59,7 @@ export const ruleEvaluation = rulesEvaluate as RuleEvaluation
 export const errInvalidRule = rulesInvalid
 /** CAPTURED. A proposal with a score. */
 export const proposal = rulesPropose as ProposeOut
-/** CAPTURED. A proposal repaired after a label-leak rejection; a weak rule that does not hold up. */
+/** CAPTURED. A proposal repaired after a label-leak rejection; low precision (1.6%) but it holds up. */
 export const proposalRepaired = rulesProposeRepair as ProposeOut
 export const healthReplay = health as Health
 export const modelsOut = models as Models
@@ -113,6 +113,8 @@ export const askRate: AskOut = {
   query_ms: 410,
   summary:
     'Three categories stand far above the rest: computer equipment, furniture and precious metals have 12–20% fraud against a base rate of 0.17%. Together they hold 76 of the discovery window’s 928 fraud cases from only 527 labelled transactions.',
+  // As the API's check reports it: the base rate and the sums are not in the rows.
+  grounding: { checked: true, ungrounded: ['0.17', '76', '928', '527'] },
   attempts: [{ sql: 'SELECT …', error: null, stage: null }],
   error: null,
   refusal_category: null,
@@ -145,6 +147,7 @@ export const askNoRows: AskOut = {
   rows: [],
   row_count: 0,
   summary: 'No rows matched. The $1,000 filter is not the cause: no labelled online transaction is fraud at any amount.',
+  grounding: { checked: true, ungrounded: [] },
   query_ms: 3400,
   latency_ms: 3400,
 }
@@ -155,6 +158,22 @@ export const askReasked: AskOut = {
   question: askRate.question,
   assumptions: ['the window is Aug 1 – Oct 31, 2019', ...askRate.assumptions.slice(1)],
   summary: 'Aug–Oct: the same three categories still lead, at 9–14% fraud.',
+  grounding: { checked: true, ungrounded: [] },
+}
+
+/** HAND-WRITTEN (warnings and verdict as `rules.evaluate_rule` gives them). A rule that flags nothing. */
+export const ruleFlagsNothing: RuleEvaluation = {
+  ...ruleEvaluation,
+  windows: ruleEvaluation.windows.map((w) => ({
+    ...w, alerts: 0, labelled_alerts: 0, unlabelled_alerts: 0, fraud_caught: 0,
+    precision: null, recall: 0, lift: null, alert_rate: 0, alerts_per_day: 0,
+  })),
+  sample_rows: [],
+  warnings: [
+    'The rule flags no transactions in the discovery window: nothing to measure.',
+    'The rule flags no transactions in the holdout window: nothing to measure.',
+  ],
+  verdict: { holds: false, label: 'Does not hold up', reasons: ['No alerts in the holdout window.'] },
 }
 
 /** HAND-WRITTEN. A proposal that needs clarification. */

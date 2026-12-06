@@ -1,8 +1,8 @@
-import type { RuleEvaluation, WindowScore } from '../api/types'
+import type { RuleEvaluation, Verdict as ApiVerdict, WindowScore } from '../api/types'
 import { fmtPct, windowLabel } from './format'
 
-export interface Verdict {
-  holds: boolean
+/** The API's verdict with the windows it judged and the headline sentence for the page. */
+export interface Verdict extends ApiVerdict {
   discovery: WindowScore
   holdout: WindowScore
   /** One-line reason for the stamp. */
@@ -25,43 +25,17 @@ function move(from: number | null, to: number | null): 'rose' | 'fell' | 'held' 
 }
 
 /**
- * "Holds up" when the holdout window keeps at least 80% of the discovery precision and recall
- * and still beats the base rate at least twofold; otherwise "Does not hold up". The holdout
- * months were never seen when the rule was drawn, so it is the honest number.
+ * The stamp is the API's verdict (`rules.judge` in the core: the holdout keeps 80% of the
+ * discovery precision and recall and lift stays at least 2×); this adds the headline sentence.
+ * The holdout months were never seen when the rule was drawn, so they are the honest number.
  */
 export function judge(ev: RuleEvaluation): Verdict | null {
   const discovery = windowOf(ev.windows, 'discovery')
   const holdout = windowOf(ev.windows, 'holdout')
-  if (!discovery || !holdout) return null
-  const keeps = (a: number | null, b: number | null) => a != null && b != null && b >= 0.8 * a
-  const holds =
-    holdout.alerts > 0 &&
-    holdout.fraud_caught > 0 &&
-    keeps(discovery.precision, holdout.precision) &&
-    keeps(discovery.recall, holdout.recall) &&
-    (holdout.lift ?? 0) >= 2
-
-  const label = windowLabel(holdout)
-  if (holdout.alerts === 0) {
-    return {
-      holds: false,
-      discovery,
-      holdout,
-      headline: `Holdout window (${label}): no alerts raised.`,
-      key: 'no alerts raised',
-    }
-  }
-  const p = move(discovery.precision, holdout.precision)
-  const r = move(discovery.recall, holdout.recall)
+  if (!discovery || !holdout || !ev.verdict) return null
   const verb = (m: 'rose' | 'fell' | 'held') => (m === 'held' ? 'held at' : `${m} to`)
-  const pTxt = `precision ${verb(p)} ${fmtPct(holdout.precision)}`
-  const rTxt = `recall ${verb(r)} ${fmtPct(holdout.recall)}`
-  const key = pTxt
-  return {
-    holds,
-    discovery,
-    holdout,
-    headline: `Holdout window (${label}): ${pTxt} and ${rTxt}.`,
-    key,
-  }
+  const pTxt = `precision ${verb(move(discovery.precision, holdout.precision))} ${fmtPct(holdout.precision)}`
+  const rTxt = `recall ${verb(move(discovery.recall, holdout.recall))} ${fmtPct(holdout.recall)}`
+  const [rest, key] = holdout.alerts === 0 ? ['no alerts raised', 'no alerts raised'] : [`${pTxt} and ${rTxt}`, pTxt]
+  return { ...ev.verdict, discovery, holdout, headline: `Holdout window (${windowLabel(holdout)}): ${rest}.`, key }
 }

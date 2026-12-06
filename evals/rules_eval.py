@@ -136,6 +136,7 @@ def run_insight(ctx: Context, ins: RuleInsight, model: str) -> dict[str, Any]:
         discovery=disc,
         holdout=hold,
         overfit_gap=gap,
+        verdict=asdict(ev.verdict) if ev and ev.verdict else None,
         warnings=list(ev.warnings) if ev else [],
         latency_ms=res.latency_ms,
         usage=asdict(res.usage),

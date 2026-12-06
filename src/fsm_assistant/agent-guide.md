@@ -14,8 +14,9 @@ the future eval suite all call this package; nothing here imports from `api/`.
 | `prompts.py` | All prompt text and JSON output schemas (SQL, summary, rule) |
 | `events.py` | `EventLog(path)`: appends one JSON line per event (`ts`, `session_id`, `type`, fields). **Whitelist per event type** (`EVENT_FIELDS`): unknown fields, wrongly typed values and non-finite numbers are dropped, so result rows cannot be logged. The free-text fields (question, insight, SQL, clause) are logged **as typed** and may contain whatever the user entered; strings capped at 4000 chars. Lines use `ensure_ascii=True` (readers split on `\n` only). No rotation: delete `var/events.jsonl` to reset. Appends are locked per process; across worker processes they rely on single small appends being atomic. `path=None` = off; a write failure is logged and swallowed, never raised. `Settings.events_path` (`FSM_EVENTS_PATH`, default `var/events.jsonl`, empty = off; `Settings(...)` defaults to off so tests write nothing). Read by `evals/online.py` |
 | `context.py` | `Context`: settings + LLM client + cached schema; `connect()` opens a fresh read-only connection |
-| `nl2sql.py` | `recorded_questions(*dirs)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → (`cannot_answer` / clarification stop here) → guard → execute → ≤2 repairs → optional summary; returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
-| `rules.py` | `validate_rule()`, `evaluate_rule()` (discovery vs holdout scores), `propose_rule()` (LLM drafts a WHERE clause, validated with repairs, then scored) |
+| `nl2sql.py` | `recorded_questions(*dirs)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → (`cannot_answer` / clarification stop here) → guard → execute → ≤2 repairs → optional summary, its figures checked by `grounding.check_grounding` (`AskResult.grounding`); returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
+| `rules.py` | `validate_rule()`, `evaluate_rule()` (discovery vs holdout scores, warnings, verdict), `judge()` (the "Holds up" verdict), `propose_rule()` (LLM drafts a WHERE clause, validated with repairs, then scored) |
+| `grounding.py` | `check_grounding(text, rows, extra=)` → `Grounding{checked, ungrounded}`: figures in the summary that match no result value (as is, ×100, /100, rounded to the shown precision; the question, column names and row count count too; dates, years and whole numbers ≤ 12 skipped). Reported, never removed (T-65) |
 
 ## How a question flows
 
@@ -59,8 +60,14 @@ label join in `_LABEL_JOIN`. Window totals are cached per DB file version (`_db_
 (`warm_window_totals`, T-27), otherwise the first rule pays ~1.4 s. `base_rates(ctx)` gives the overall
 labelled fraud rate (`_OVERALL_CACHE`, over all of `fraud_labels`) plus the two window rates, all
 fractions; `ask()` puts them on `AskResult` (`base_rate`, `discovery_base_rate`, `holdout_base_rate`)
-when the answer is `ok`. Warnings flag < 30
-labelled alerts, > 50% unlabelled alerts, and holdout precision under half of discovery.
+when the answer is `ok`. Warnings flag a window where the rule flags **nothing** (then no other
+warning for that window), < 30 labelled alerts (`MIN_LABELLED_ALERTS`), > 50% unlabelled alerts,
+and holdout precision under half of discovery. **The verdict** (`judge`, on
+`RuleEvaluation.verdict`: `holds`, `label` "Holds up" / "Does not hold up", `reasons`) is the one
+judgement the API, the UI and the rule evals share (T-64): holdout keeps ≥ `RETENTION` (80%) of
+discovery precision **and** recall, holdout lift ≥ `MIN_LIFT` (2×), at least one holdout alert and
+one fraud caught. `reasons` lists the failed criteria, or the met ones when it holds. A heuristic
+to agree with the fraud team, not a statistical test.
 
 ## Prompt register
 

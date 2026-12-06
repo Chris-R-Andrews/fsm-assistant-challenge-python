@@ -29,17 +29,29 @@ describe('Rules', () => {
     expect(screen.getAllByText('Fraud', { selector: 'span', exact: true }).length).toBeGreaterThan(0)
   })
 
-  it('stamps "Does not hold up" for a rule whose holdout is weak', async () => {
+  it('stamps the API verdict "Does not hold up" with its reasons for a weak holdout', async () => {
+    // The judgement is the API's (rules.judge in the core, T-64); the page only shows it.
+    const reasons = ['Holdout precision 0.40% is under 80% of discovery 1.46%.']
     const weak = {
       ...fx.proposalRepaired.evaluation!,
       windows: fx.proposalRepaired.evaluation!.windows.map((w) =>
         w.name === 'holdout' ? { ...w, precision: 0.004, recall: 0.01, lift: 2.1 } : w,
       ),
+      verdict: { holds: false, label: 'Does not hold up' as const, reasons },
     }
     mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposalRepaired, evaluation: weak } } })
     renderApp(handoff)
-    expect(await screen.findByText('Does not hold up')).toBeInTheDocument()
+    expect(await screen.findByText('Does not hold up')).toHaveAttribute('title', reasons[0])
     expect(screen.queryByText('Holds up')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Reject rule' })).toBeInTheDocument()
+  })
+
+  it('shows the distinct warning for a rule that flags nothing', async () => {
+    mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposal, evaluation: fx.ruleFlagsNothing } } })
+    renderApp(handoff)
+    expect(await screen.findByText('Does not hold up')).toBeInTheDocument()
+    expect(screen.getByText(/flags no transactions in the holdout window/)).toBeInTheDocument()
+    expect(screen.queryByText(/precision is noisy/)).toBeNull()
   })
 
   it('edits the WHERE clause and re-scores through /api/rules/evaluate; shows an invalid-rule reason', async () => {

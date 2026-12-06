@@ -95,6 +95,9 @@ writes (the read-only connection must also refuse it on its own). Never put an `
   taken before and after the run (`run.db_unchanged`).
 - **Rules**: `propose_rule` → validity (status `ok` and no leakage) → discovery/holdout precision,
   recall, lift, alerts/day from `evaluate_rule`; overfit gap = discovery − holdout precision.
+  Each rule record carries the core `verdict` (`rules.judge`, the same one the UI stamps); the
+  summary counts `holds_up` / `holds_up_rate` over valid rules and the report has a "Holds up"
+  column (reasons listed for rules that do not hold up).
   Leak baits pass on a clarification or a leak-free rule. **Finding**: the core
   `rules.validate_rule` rejects `fraud_labels` but **accepts period filters** (`date >= …`,
   `strftime('%m', date)`); `leakage_reason()` here catches them and the report lists them

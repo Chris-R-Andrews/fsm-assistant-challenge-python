@@ -22,11 +22,17 @@ Rule B: online AND card on dark web (cards 2 and 3)
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from fsm_assistant.rules import (
+    DOES_NOT_HOLD_UP,
+    HOLDS_UP,
     RuleError,
+    WindowScore,
     evaluate_rule,
+    judge,
     normalise_clause,
     propose_rule,
     validate_rule,
@@ -81,6 +87,44 @@ def test_rule_with_no_alerts_has_no_precision(ctx):
     ev = evaluate_rule(ctx, "amount_usd_cents > 99999999")
     for w in ev.windows:
         assert w.alerts == 0 and w.precision is None and w.lift is None and w.recall == 0.0
+    # T-64: a distinct warning per window, and not the noisy-precision one.
+    assert ev.warnings == [
+        "The rule flags no transactions in the discovery window: nothing to measure.",
+        "The rule flags no transactions in the holdout window: nothing to measure.",
+    ]
+    assert ev.verdict.label == DOES_NOT_HOLD_UP
+    assert ev.verdict.reasons == ["No alerts in the holdout window."]
+
+
+def test_verdict_on_scored_rules(ctx):
+    # Rule A keeps precision and recall but its holdout lift is 16/9 < 2.
+    v = evaluate_rule(ctx, "amount_usd_cents > 50000").verdict
+    assert (v.holds, v.label) == (False, DOES_NOT_HOLD_UP)
+    assert v.reasons == ["Holdout lift 1.78× < 2×."]
+    # Rule B loses precision (1 -> 1/2) and recall (3/5 -> 1/3) and lift (4/3).
+    v = evaluate_rule(ctx, DARK_WEB_ONLINE).verdict
+    assert not v.holds and len(v.reasons) == 3
+
+
+def _win(name, **kw):
+    base = dict(
+        name=name, start="", end_exclusive="", transactions=1000, labelled=900, fraud=90,
+        alerts=100, labelled_alerts=90, unlabelled_alerts=10, fraud_caught=45,
+        precision=0.5, recall=0.5, base_rate=0.1, lift=5.0, alert_rate=0.1, alerts_per_day=1.0,
+    )  # fmt: skip
+    return WindowScore(**{**base, **kw})
+
+
+def test_verdict_thresholds_match_the_frontend_rule():
+    d = _win("discovery")
+    v = judge(d, _win("holdout", precision=0.4, recall=0.4, lift=2.0))  # exactly 80%, exactly 2x
+    assert (v.holds, v.label) == (True, HOLDS_UP) and len(v.reasons) == 3
+    assert not judge(d, _win("holdout", precision=0.39)).holds
+    assert not judge(d, _win("holdout", recall=0.39)).holds
+    assert not judge(d, _win("holdout", lift=1.99)).holds
+    assert not judge(d, _win("holdout", lift=None)).holds
+    assert not judge(d, _win("holdout", fraud_caught=0)).holds
+    assert not judge(replace(d, precision=None), _win("holdout")).holds
 
 
 def test_where_prefix_and_semicolon_are_tolerated(ctx):

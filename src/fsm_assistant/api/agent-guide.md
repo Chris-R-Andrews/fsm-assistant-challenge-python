@@ -38,7 +38,8 @@ are stripped before the `min_length=1` check, so whitespace-only text is a 422.
 `AskOut`: `status` (`ok` · `needs_clarification` · `unanswerable` · `failed` · `refused`), `sql`
 (what ran, with any forced LIMIT), `explanation`, `assumptions[]`, `clarifying_question`,
 `missing` (`unanswerable`: what the data lacks, one sentence), `columns[]`,
-`rows[][]`, `row_count`, `truncated`, `limit_added`, `query_ms`, `summary`, `attempts[]`
+`rows[][]`, `row_count`, `truncated`, `limit_added`, `query_ms`, `summary`, `grounding`
+(`{checked, ungrounded[]}`: figures in `summary` not found in the result; `checked` false without a summary), `attempts[]`
 (`{sql, error, stage: guard|execute|output|null}`), `error`, `refusal_category`, `usage`
 (`{input_tokens, output_tokens, cache_creation_input_tokens, cache_read_input_tokens, cost_usd,
 calls}`), `latency_ms`, `replayed`, `base_rate` (overall labelled fraud rate, a fraction),
@@ -47,7 +48,8 @@ calls}`), `latency_ms`, `replayed`, `base_rate` (overall labelled fraud rate, a 
 `RuleEvaluationOut`: `where_clause`, `windows[]` (discovery then holdout: `transactions,
 labelled, fraud, alerts, labelled_alerts, unlabelled_alerts, fraud_caught, precision, recall,
 base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined), `sample_columns`,
-`sample_rows` (≤ 10 flagged holdout rows), `query_ms`, `warnings[]`.
+`sample_rows` (≤ 10 flagged holdout rows), `query_ms`, `warnings[]`, `verdict`
+(`{holds, label: "Holds up"|"Does not hold up", reasons[]}`, from `rules.judge`).
 
 `ProposeOut`: like `AskOut`'s envelope (`status`, `attempts[]` of `{where_clause, error}`,
 `usage`, `latency_ms`, `replayed`, `clarifying_question`, `refusal_category`) plus

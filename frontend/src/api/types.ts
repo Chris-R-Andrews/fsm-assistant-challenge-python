@@ -68,6 +68,8 @@ export interface AskOut {
   limit_added: boolean
   query_ms: number | null
   summary: string | null
+  /** Figures in `summary` that match no value in the result; `checked` false when no summary. */
+  grounding: { checked: boolean; ungrounded: string[] }
   attempts: Attempt[]
   error: string | null
   refusal_category: string | null
@@ -116,6 +118,15 @@ export interface RuleEvaluation {
   sample_rows: Cell[][]
   query_ms: number
   warnings: string[]
+  /** The core's judgement (`rules.judge`; thresholds there); `reasons` say which criteria decided it. */
+  verdict: Verdict | null
+}
+
+export interface Verdict {
+  holds: boolean
+  label: 'Holds up' | 'Does not hold up'
+  /** The failed criteria, or the met ones when the rule holds up. */
+  reasons: string[]
 }
 
 export interface ProposeAttempt {

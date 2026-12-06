@@ -48,6 +48,19 @@ function Finding({ text }: { text: string }) {
   )
 }
 
+/** Whether every figure in the summary was found in the result (checked by the API, T-65). */
+function Grounding({ g }: { g: AskOut['grounding'] }) {
+  if (!g.checked) return null
+  const n = g.ungrounded.length
+  return (
+    <p className="m-0 text-[13px] text-ink3">
+      {n
+        ? `${plural(n, 'figure')} not found in the results: ${g.ungrounded.join(', ')}`
+        : 'All figures match the query results'}
+    </p>
+  )
+}
+
 const Sentence = ({ children }: { children: ReactNode }) => (
   <p className="m-0 font-serif text-[26px] leading-[1.35] [text-wrap:pretty]">{children}</p>
 )
@@ -300,6 +313,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
       <>
         <Meta r={r} />
         {empty ? <NoRows r={r} /> : text && <Finding text={text} />}
+        <Grounding g={r.grounding} />
         {!empty && shown && (
           <HeroChart data={shown} title={questionTitle(entry.question)} baseRate={r.base_rate} />
         )}

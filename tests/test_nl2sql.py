@@ -29,6 +29,7 @@ def test_happy_path(ctx):
     assert res.limit_added and res.sql.endswith("LIMIT 1000")
     assert len(res.attempts) == 1 and res.attempts[0].error is None
     assert res.summary and "Chip" in res.summary
+    assert res.grounding.checked and res.grounding.ungrounded == []
     assert res.usage.calls == 2  # generate + summarise
     assert res.usage.cost_usd > 0
 
@@ -52,6 +53,7 @@ def test_repair_after_sqlite_error(ctx):
     assert res.attempts[0].stage == "execute"
     assert "no such function" in res.attempts[0].error.lower()
     assert res.summary is None  # summarize=False
+    assert not res.grounding.checked
 
 
 def test_clarification_runs_no_sql(ctx):
@@ -191,3 +193,12 @@ def test_summary_replayed_flag_is_ored_in(ctx):
     res = ask(ctx, "how many?")
     assert res.summary == "26 rows."
     assert res.replayed
+
+
+def test_summary_figures_not_in_the_rows_are_flagged(ctx):
+    # T-65: a figure the rows do not hold is reported on the answer, not removed.
+    summary = {"summary": "26 transactions in total; 41.5% are fraud, about $1,234."}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([GOOD_SQL, summary]))
+    res = ask(ctx, "how many?")
+    assert res.grounding.checked
+    assert res.grounding.ungrounded == ["41.5", "1,234"]

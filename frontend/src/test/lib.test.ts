@@ -54,14 +54,18 @@ describe('text helpers', () => {
 })
 
 describe('judge', () => {
-  it('holds up the board example and not a weak rule', () => {
-    expect(judge(fx.ruleEvaluation)?.holds).toBe(true)
+  it('takes the stamp from the API verdict and writes the headline', () => {
+    expect(judge(fx.ruleEvaluation)).toMatchObject({ holds: true, label: 'Holds up' })
     const v = judge(fx.proposalRepaired.evaluation!)
     expect(v?.headline).toMatch(/precision/)
+    // The page never re-judges: a verdict that says no is shown as no.
+    const no = { holds: false, label: 'Does not hold up' as const, reasons: ['x'] }
+    expect(judge({ ...fx.ruleEvaluation, verdict: no })).toMatchObject({ holds: false, reasons: ['x'] })
+    expect(judge({ ...fx.ruleEvaluation, verdict: null })).toBeNull()
   })
-  it('does not hold up a rule with no alerts', () => {
-    const ev = { ...fx.ruleEvaluation, windows: fx.ruleEvaluation.windows.map((w) => (w.name === 'holdout' ? { ...w, alerts: 0, fraud_caught: 0, precision: null, recall: 0 } : w)) }
-    expect(judge(ev)).toMatchObject({ holds: false })
+  it('says "no alerts raised" for a rule that flags nothing in the holdout', () => {
+    const v = judge(fx.ruleFlagsNothing)
+    expect(v).toMatchObject({ holds: false, key: 'no alerts raised' })
   })
 })
 

@@ -63,6 +63,11 @@ class AttemptOut(BaseModel):
     stage: str | None = None
 
 
+class GroundingOut(BaseModel):
+    checked: bool = False
+    ungrounded: list[str] = []
+
+
 class AskOut(BaseModel):
     status: Status
     question: str
@@ -79,6 +84,7 @@ class AskOut(BaseModel):
     limit_added: bool = False
     query_ms: float | None = None
     summary: str | None = None
+    grounding: GroundingOut = GroundingOut()
     attempts: list[AttemptOut] = []
     error: str | None = None
     refusal_category: str | None = None
@@ -129,6 +135,12 @@ class WindowScoreOut(BaseModel):
     alerts_per_day: float
 
 
+class VerdictOut(BaseModel):
+    holds: bool
+    label: Literal["Holds up", "Does not hold up"]
+    reasons: list[str] = []
+
+
 class RuleEvaluationOut(BaseModel):
     where_clause: str
     windows: list[WindowScoreOut]
@@ -136,6 +148,7 @@ class RuleEvaluationOut(BaseModel):
     sample_rows: list[list[Any]] = []
     query_ms: float = 0.0
     warnings: list[str] = []
+    verdict: VerdictOut | None = None
 
 
 class ProposeIn(BaseModel):
