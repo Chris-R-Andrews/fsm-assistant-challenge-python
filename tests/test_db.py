@@ -132,3 +132,20 @@ def test_execute_still_reads_and_the_sandbox_is_lifted_after(fixture_db):
     assert execute(conn, q + "SELECT count(*), abs(-1) FROM n").rows == [[3, 1]]
     conn.execute("PRAGMA query_only")  # trusted code on the same connection still works
     conn.close()
+
+
+def test_execute_caps_value_size(fixture_db):
+    """No value over 1 MB: a huge printf yields NULL instead of ~1 GB; doubling a string errors."""
+    with closing(connect_ro(fixture_db)) as conn:
+        assert execute(conn, "SELECT length(printf('%0*d', 900000000, 1))").rows == [[None]]
+        doubling = (
+            "WITH RECURSIVE d(s, n) AS (SELECT 'x', 0 UNION ALL SELECT s || s, n + 1 FROM d "
+            "WHERE n < 40) SELECT max(length(s)) FROM d"
+        )
+        with pytest.raises(QueryError, match="too big"):
+            execute(conn, doubling)
+
+
+def test_execute_refuses_version_probes(fixture_db):
+    with closing(connect_ro(fixture_db)) as conn, pytest.raises(QueryError):
+        execute(conn, "SELECT sqlite_version()")

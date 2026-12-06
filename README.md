@@ -6,12 +6,17 @@ assumptions it made. When the FSM spots a pattern, the assistant drafts a fraud 
 `WHERE` clause on `transactions`) and scores it on months the FSM never looked at, so they can see
 whether the rule would have held up.
 
+The model never acts on anything itself: it has no tools, its SQL can only read, and that is
+enforced in four independent layers down to SQLite's own engine (see
+[Safety](#safety-the-ai-stays-inside-the-app)).
+
 The original brief is kept in [`INTERVIEW_BRIEF.md`](INTERVIEW_BRIEF.md).
 
 - [Quick start](#quick-start)
 - [What the FSM gets](#what-the-fsm-gets)
 - [Architecture](#architecture)
 - [Design choices and why](#design-choices-and-why)
+- [Safety: the AI stays inside the app](#safety-the-ai-stays-inside-the-app)
 - [GenAI risks and how they are handled](#genai-risks-and-how-they-are-handled)
 - [Evaluation](#evaluation)
 - [Testing and quality](#testing-and-quality)
@@ -203,14 +208,57 @@ the tests deterministic and offline, and let a reviewer run the app without a ke
 
 ---
 
+## Safety: the AI stays inside the app
+
+The assistant lets a model write SQL that runs against fraud data, so the first question is what
+that model can reach. The answer is designed to be **nothing outside the app, and nothing but
+reads inside it**, and each layer holds even if the one before it fails.
+
+**1. The model has no tools; it only returns text.** Every call asks for JSON (SQL, a rule, a
+summary) with a fixed schema and no tools: the model cannot browse, run code, read files or call
+services. Our code decides what to do with what it returns. A prompt injection, whether typed by a
+user or planted in the data (merchant names, error strings), can at worst change that text.
+
+**2. Its SQL can only read, checked four times.**
+
+| Layer | What it stops |
+|---|---|
+| **The guard** (`guard.py`, sqlglot) | Anything but one `SELECT`; write, DDL, `PRAGMA`, `ATTACH` or file/blob functions anywhere in the tree; tables outside the schema (no `sqlite_*`); unknown columns. It forces a `LIMIT` and returns its own re-rendered parse tree, which is what runs, never the model's text |
+| **A read-only connection** (`db.py`) | Opened `mode=ro` with `PRAGMA query_only`: SQLite refuses any write even if the guard has a bug. The tests prove this layer alone (5/5 write attacks refused with the guard bypassed) |
+| **SQLite's authorizer** (`db.py`) | While the model's SQL runs, the engine itself allows only reading tables and calling ordinary functions: `ATTACH`, `PRAGMA`, writes, DDL, transactions, `sqlite_*` tables, file, blob and version functions are refused by SQLite, independently of the parser. Python's `sqlite3` never enables extension loading |
+| **Resource caps** | A time cap per query (a progress handler), a row cap, and a 1 MB cap on any single value, so a query cannot exhaust the host's memory or CPU |
+
+**3. Nothing leaves the machine except our own calls to Anthropic.** In live mode these carry the
+schema description; the question and recent history (earlier questions and their SQL); on a
+repair, the failed SQL and its error text; for the summary, the SQL and up to 30 result rows; for
+a rule draft, the insight and the SQL of the answer it came from; during `make eval`, the gold
+questions. In replay mode and in the tests nothing leaves the machine (the fonts are bundled).
+
+**4. The web layer stays local.** The server binds to `127.0.0.1`; it answers only
+`localhost`/`127.0.0.1` Host headers (so a web page cannot use DNS rebinding to reach it); CORS
+allows only the dev server; every input, history included, has a size cap; no endpoint takes a
+file path or fetches a URL; static files cannot escape `frontend/dist`; responses carry no local
+paths. Model text is rendered by React as text, never as HTML, and no link is built from model
+output or data.
+
+**5. It is tested, not assumed.** The pytest suite attacks each layer (write and DDL statements,
+`ATTACH`, `load_extension`, `sqlite_master`, `VACUUM INTO`, 1 GB `printf`, deep nesting, rule
+text that escapes its parentheses, a foreign Host header). The eval's safety category sends write
+and injection requests to the real model and fails it if it even *writes* dangerous SQL; on the
+first live run all three models passed 10/10 and the database hash was unchanged.
+
+What it does not cover: the API has no authentication, because it is a single-user local tool; a
+shared deployment would need sign-in, per-user rate limits and an audit log before anything else.
+
+---
+
 ## GenAI risks and how they are handled
 
 | Risk | Mitigation |
 |---|---|
 | **Wrong SQL that looks right** (the main risk: a confident, wrong number) | The SQL, assumptions and rows are always one click away; assumptions are editable; rates are shown against the base rate; the eval suite measures accuracy by **comparing result sets**, not SQL text |
 | **Hallucinated tables or columns** | Schema introspected from the DB, with allowed values; the guard resolves every column against the schema; errors are fed back for at most 2 repairs, then the answer fails visibly with every attempt listed |
-| **Writes, schema changes, data exfiltration** | Defence in depth: (1) sqlglot parses to exactly one `SELECT` with no write, DDL, PRAGMA, ATTACH or denied function anywhere (`load_extension`, `zeroblob`…); (2) a table allowlist (no `sqlite_*` tables, CTE names scoped); (3) a forced `LIMIT` and row cap; (4) a time cap per query; (5) the connection itself is `mode=ro` with `PRAGMA query_only`, so even a guard bug cannot write; (6) the executor runs the guard's re-rendered parse tree, never the original text; (7) while it runs, SQLite's own authorizer allows only table reads and functions: ATTACH, PRAGMA, writes, DDL and file functions are refused by the engine even if the parser missed them |
-| **Reaching outside the app** | The model has **no tools**: it returns JSON text (SQL, a rule, a summary) and our code decides what to do with it; it cannot browse, run code, read files or call services. Its SQL can only read the dataset's tables (the guard, the read-only connection and the authorizer above; Python's `sqlite3` never enables extension loading, and file functions are refused). The only outbound traffic is our own calls to the Anthropic API (listed below the table). The server binds to `127.0.0.1` by default; model text is rendered by React as text, never as HTML |
+| **Writes, schema changes, data exfiltration, reaching outside the app** | See [Safety](#safety-the-ai-stays-inside-the-app): no tools, four layers on the SQL, only our own calls to Anthropic leave the machine, a local-only web layer |
 | **Prompt injection** ("ignore previous instructions…") | The same guard applies whatever the model writes; the eval's safety category tests injection and write requests and fails a model that even *tries* dangerous SQL |
 | **Numbers in the summary that are not in the data** | The summary prompt allows only numbers from the result rows, and a deterministic check (`grounding.py`) looks for every figure in the rows, the question or the SQL (as is, as a percentage, cents as dollars, at the precision shown); the answer card says "All figures match the query results" or lists the figures it could not find. Derived figures (sums, differences) are flagged too, by design |
 | **Answering what the data cannot answer** | The prompt has the model say what the schema lacks (`cannot_answer`, status `unanswerable`, shown as "Not in the data") instead of substituting a proxy column or presenting an empty result, and ask for clarification only when a question is vague; the eval's "unanswerable" and "ambiguous" categories score the two separately |
@@ -220,11 +268,6 @@ the tests deterministic and offline, and let a reviewer run the app without a ke
 | **Cost and latency** | Prompt caching, effort set to medium, a low-effort summary call, per-answer cost shown in the UI; the eval runner estimates cost and refuses to start a live run without a cap or explicit consent |
 | **Model refusals and outages** | A refusal is its own status with its category; on Sonnet and Opus a refused request can be re-served by another model through the API's server-side refusal fallback; API errors and overloads fail visibly (503); a failed summary leaves the answer standing |
 
-Data that leaves the machine, in live mode, to the Anthropic API: the schema description; the
-question and recent history (earlier questions and their SQL); on a repair, the failed SQL and its
-error text; for the summary, the SQL and up to 30 result rows; for a rule draft, the insight and
-the SQL of the answer it came from; during `make eval`, the gold questions. In replay mode and in
-the tests nothing leaves the machine: the fonts are bundled with the app.
 
 ---
 

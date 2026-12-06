@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ..config import Settings
 from ..context import Context
@@ -76,6 +77,7 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["*"],
     )
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(settings.allowed_hosts))
     app.state.ctx = ctx
     replaying = ctx.settings.llm_mode == "replay"
     events = EventLog(settings.events_path)
@@ -110,11 +112,16 @@ def create_app(
         try:
             with closing(ctx.connect()) as conn:
                 conn.execute("SELECT 1 FROM transactions LIMIT 1").fetchall()
-        except Exception as e:
-            db_ok, db_error = False, str(e)
+        except Exception as e:  # no local paths over HTTP (the 503 handler hides them too)
+            db_ok = False
+            db_error = (
+                "Database not found: run `make setup`."
+                if isinstance(e, DatabaseMissing)
+                else f"Database error: {type(e).__name__}."
+            )
         return {
             "status": "ok" if db_ok else "degraded",
-            "db_path": str(settings.db_path),
+            "db_path": settings.db_path.name,
             "db_ok": db_ok,
             "db_error": db_error,
             "llm_mode": settings.llm_mode,

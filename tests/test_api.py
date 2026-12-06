@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -287,3 +289,22 @@ def test_spa_never_shadows_api(spa_client):
 
 def test_no_spa_without_build(client):
     assert client.get("/rules").status_code == 404
+
+
+def test_foreign_host_header_is_refused(client):
+    """DNS rebinding: a page on evil.example rebound to 127.0.0.1 sends its own Host."""
+    assert client.get("/api/health", headers={"Host": "evil.example"}).status_code == 400
+
+
+def test_health_shows_no_local_paths(settings, tmp_path):
+    from dataclasses import replace
+
+    c = TestClient(create_app(replace(settings, db_path=tmp_path / "missing.db")))
+    body = c.get("/api/health").json()
+    assert str(tmp_path) not in json.dumps(body)
+
+
+def test_history_is_capped(client):
+    turn = {"question": "x" * 2001}
+    r = client.post("/api/ask", json={"question": "q", "history": [turn]})
+    assert r.status_code == 422

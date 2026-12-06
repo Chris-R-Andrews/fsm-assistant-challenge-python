@@ -46,8 +46,8 @@ Insight = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 
 
 class ContextTurnIn(BaseModel):
-    question: str
-    sql: str | None = None
+    question: str = Field(max_length=2000)  # history goes to the model: same caps as new input
+    sql: str | None = Field(default=None, max_length=20000)
 
 
 class AskIn(BaseModel):

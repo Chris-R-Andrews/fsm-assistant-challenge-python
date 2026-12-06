@@ -61,6 +61,9 @@ class Settings:
     max_repairs: int = 2  # repair attempts after the first generation
     events_path: Path | None = None  # usage event log (JSON lines); None = logging off
     cors_origins: tuple[str, ...] = ("http://localhost:5173", "http://127.0.0.1:5173")
+    # Host headers the API answers (DNS-rebinding guard: a web page that rebinds its own domain
+    # to 127.0.0.1 sends its own Host and is refused). Tests add TestClient's "testserver".
+    allowed_hosts: tuple[str, ...] = ("localhost", "127.0.0.1", "[::1]")
 
     def __post_init__(self) -> None:
         if self.llm_mode not in LLM_MODES:

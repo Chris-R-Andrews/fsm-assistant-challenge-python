@@ -41,6 +41,9 @@ class QueryResult:
     elapsed_ms: float
 
 
+MAX_VALUE_BYTES = 1_000_000
+
+
 def connect_ro(db_path: str | Path) -> sqlite3.Connection:
     """Open ``db_path`` read-only. Raises ``DatabaseMissing`` if it does not exist."""
     path = Path(db_path).resolve()
@@ -50,6 +53,9 @@ def connect_ro(db_path: str | Path) -> sqlite3.Connection:
     uri = f"file:{urllib.parse.quote(str(path))}?mode=ro"
     conn = sqlite3.connect(uri, uri=True, check_same_thread=False)
     conn.execute("PRAGMA query_only = ON")
+    # Memory cap: no string or blob over 1 MB (``printf('%0*d', 900000000, 1)`` is one function
+    # call the progress handler cannot interrupt, and would allocate ~1 GB).
+    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
     return conn
 
 
@@ -61,7 +67,19 @@ _ALLOWED_ACTIONS = frozenset(
     {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
 )
 _DENIED_FUNCTIONS = frozenset(
-    {"load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "zeroblob", "randomblob"}
+    {
+        "load_extension",
+        "readfile",
+        "writefile",
+        "edit",
+        "fts3_tokenizer",
+        "zeroblob",
+        "randomblob",
+        "sqlite_version",
+        "sqlite_source_id",
+        "sqlite_compileoption_get",
+        "sqlite_compileoption_used",
+    }
 )
 
 

@@ -11,7 +11,12 @@ errors to HTTP. No business logic lives here. The React app is built against the
 
 Run: `make api` (uvicorn `--reload` on :8000), or `make app` (builds the frontend, then serves it and
 the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
-(`http://localhost:5173`, `http://127.0.0.1:5173`).
+(`http://localhost:5173`, `http://127.0.0.1:5173`). `TrustedHostMiddleware` answers only the Host
+headers in `Settings.allowed_hosts` (`localhost`, `127.0.0.1`, `[::1]`; tests add `testserver`):
+a web page that rebinds its own domain to 127.0.0.1 (DNS rebinding) is refused with 400. Every
+input is size-capped, history turns included (2000-char question, 20000-char SQL), since history
+goes to the model. `/api/health` returns the database file name and a short error, never a local
+path.
 
 ## Endpoints
 
