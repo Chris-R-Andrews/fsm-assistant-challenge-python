@@ -72,11 +72,14 @@ base_rate, lift, alert_rate, alerts_per_day`; ratios are `null` when undefined),
   unreachable model.
 - **Usage events** (`fsm_assistant.events`, off when `FSM_EVENTS_PATH` is empty): `/api/ask` logs
   `answer_returned` (question, SQL, status, repairs = attempts − 1, latency, cost, model, row
-  count; never rows), `/api/query` with `from_sql` logs `sql_edited`, `/api/rules/evaluate` logs
+  count; never rows), `/api/query` with `from_sql` logs `sql_edited` (with `ok`, also when the guard or the database rejects it), `/api/rules/evaluate` logs
   `rule_evaluated`, `/api/rules/propose` logs `rule_proposed` (both with the holdout precision /
   recall / alerts), `/api/events` logs the browser's `rule_saved`. Every route reads the optional
   `X-FSM-Session` header (the browser's per-session UUID; absent = null). Logging runs after the
-  work and swallows its own failures. To log a new field, add it to `EVENT_FIELDS` in the core.
+  work and swallows its own failures. A 404/503 from `/api/ask` (`LLMError`, `DatabaseMissing`)
+  is caught in the endpoint, logged as `answer_returned` status `error` and re-raised. `/api/events`
+  rejects non-finite numbers with 422 `invalid_event` (checked in the route: FastAPI cannot encode
+  NaN into its own 422 body). To log a new field, add it to `EVENT_FIELDS` in the core.
 - `/api/query` is an addition beyond the original brief: it lets the FSM edit the generated
   SQL and rerun it, through the same guard.
 - Keep the response models in step with the core dataclasses (`AskResult`, `RuleEvaluation`,

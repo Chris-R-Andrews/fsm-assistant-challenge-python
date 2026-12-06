@@ -15,7 +15,7 @@ export interface SavedRule {
   savedAt: string
 }
 
-/** The rule book is stored in localStorage: there is no save endpoint; a new save is only reported as a usage event. */
+/** The rule book is stored in localStorage: there is no save endpoint; a save is also reported as a usage event. */
 export const RULEBOOK_KEY = 'fsm.rulebook.v1'
 
 export function loadRules(): SavedRule[] {
@@ -59,7 +59,8 @@ export function useRuleBook() {
       id: existing?.id ?? `r${Date.now().toString(36)}`,
       savedAt: new Date().toISOString(),
     }
-    if (!existing && r.status !== 'Rejected') {
+    // Every non-Rejected save is reported; the report counts distinct (session, clause).
+    if (r.status !== 'Rejected') {
       void api.logRuleSaved({
         where_clause: r.where,
         status: r.status,

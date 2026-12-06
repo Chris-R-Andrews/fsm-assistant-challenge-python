@@ -303,14 +303,15 @@ Offline accuracy shows the tool *can* be right; these show it *is* useful, measu
   number a Head of Fraud would care most about.
 - Clarification, refusal and repair rates and cost per session, watched for drift.
 
-The first four are logged and reported now. The API appends one JSON line per event to
+The first three, and the clarification, refusal and repair rates, are logged and reported now. The API appends one JSON line per event to
 `var/events.jsonl` (git-ignored; `FSM_EVENTS_PATH`, empty turns it off): answers, SQL edits, rule
-proposals, rule evaluations and saved rules, each with the browser's session id. Only questions,
-SQL, statuses, counts, latency, cost, model and a rule's clause with its holdout metrics are
-written, never result rows. `uv run python -m evals.online` turns the log into a Markdown report:
-rule acceptance, SQL edit rate (overall and per status), median time to first saved rule, the
+proposals, rule evaluations and saved rules, each with the browser's session id. The fields are
+the question, SQL, status, counts, latency, cost, model and a rule's clause with its holdout metrics.
+No result rows are logged, but the free-text fields (question, SQL, clause) are logged as
+typed and may contain whatever the user entered. `uv run python -m evals.online` turns the log into a Markdown report:
+rule acceptance (proposed rules that were saved, plus hand-written saves counted apart), SQL edit rate (overall and per status), median time to first saved rule, the
 clarification / unanswerable / refusal / failure rates, repair rate, median latency and cost per
-session. Post-deploy alert precision needs a deployment and is not measured in this prototype.
+session. Replayed demo sessions are excluded unless `--include-replay`. Post-deploy alert precision needs a deployment and is not measured in this prototype.
 
 ### Known limits of the evaluation
 
@@ -347,7 +348,7 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 - **No live run yet.** The model comparison and the default model wait on it, and the replay demo
   uses hand-written responses. The first live run also confirms that the API accepts structured
   output, adaptive thinking and the refusal fallback together, and that prompt caching takes effect.
-- **Online metrics are designed, not logged** (see above).
+- **Online metrics** are logged and reported locally (see above) but have not yet seen real use; post-deploy precision is not measured.
 - **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;
   a rule that reads `transactions` in a subquery can look outside its scoring window. Whether the
   core should refuse both is an open product decision.

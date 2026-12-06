@@ -57,7 +57,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
 - **Verdict rule** (`judge`): holds up when holdout precision and recall are each ≥ 80% of the
   discovery values and holdout lift ≥ 2 with at least one alert and one fraud caught. It is a
   UI heuristic, not a statistical test; the thresholds live at the top of `verdict.ts`.
-- **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause. A *new* non-Rejected clause also posts a `rule_saved` usage event (`POST /api/events`) from `useRuleBook().save`, for the online metrics; updates to an existing rule do not.
+- **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause. Every non-Rejected save also posts a `rule_saved` usage event (`POST /api/events`) from `useRuleBook().save`, for the online metrics; the report counts distinct (session, clause), so re-saves and delete-then-save do not inflate it. The session id falls back to a `Math.random` id where `crypto.randomUUID` is missing (plain http).
 - **Evals** → `GET /api/evals/latest` (newest `evals/results/*/summary.json`). A run renders
   as a report: stamp by mode ("Oracle run · no model called" dashed plum; "Live run · date";
   "Replay of a live run · date"), the recommendation (or the oracle pipeline-check line) as the

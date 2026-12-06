@@ -8,6 +8,7 @@ client are blocking).
 from __future__ import annotations
 
 import logging
+import math
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, closing
 from dataclasses import asdict
@@ -149,14 +150,21 @@ def create_app(
 
     @app.post("/api/ask", response_model=m.AskOut)
     def ask_endpoint(body: m.AskIn, session: Session = None) -> dict[str, Any]:
-        res = ask(
-            ctx,
-            body.question,
-            model=pick_model(body.model),
-            history=[ContextTurn(question=h.question, sql=h.sql) for h in body.history],
-            summarize=body.summarize,
-        )
-        # The question and SQL are logged; result rows never are.
+        model = pick_model(body.model)
+        try:
+            res = ask(
+                ctx,
+                body.question,
+                model=model,
+                history=[ContextTurn(question=h.question, sql=h.sql) for h in body.history],
+                summarize=body.summarize,
+            )
+        except (LLMError, DatabaseMissing):  # becomes a 404/503: still one answer, status "error"
+            events.log(
+                "answer_returned", session, question=body.question, status="error", model=model
+            )
+            raise
+        # The question and SQL are logged as typed (no result rows).
         events.log(
             "answer_returned",
             session,
@@ -175,9 +183,22 @@ def create_app(
     @app.post("/api/query", response_model=m.QueryOut)
     def query_endpoint(body: m.QueryIn, session: Session = None) -> dict[str, Any]:
         """Run SQL the FSM edited by hand — through the same guard and read-only executor."""
+
+        def edited(ok: bool, sql: str | None = None, row_count: int | None = None) -> None:
+            if body.from_sql:  # an edit of an answer's SQL (the "Run edited SQL" button)
+                events.log(
+                    "sql_edited",
+                    session,
+                    from_sql=body.from_sql,
+                    sql=sql,
+                    row_count=row_count,
+                    ok=ok,
+                )
+
         try:
             guarded = check_sql(body.sql, ctx.schema, max_rows=settings.max_rows)
         except GuardError as e:
+            edited(False)
             raise _error(400, "guard_rejected", e.reason) from e
         try:
             with closing(ctx.connect()) as conn:
@@ -188,17 +209,12 @@ def create_app(
                     timeout_s=settings.query_timeout_s,
                 )
         except QueryTimeout as e:
+            edited(False, guarded.sql)
             raise _error(408, "timeout", str(e)) from e
         except QueryError as e:
+            edited(False, guarded.sql)
             raise _error(400, "sqlite_error", str(e)) from e
-        if body.from_sql:  # an edit of an answer's SQL (the Explore "Run edited SQL" button)
-            events.log(
-                "sql_edited",
-                session,
-                from_sql=body.from_sql,
-                sql=guarded.sql,
-                row_count=qr.row_count,
-            )
+        edited(True, guarded.sql, qr.row_count)
         return {
             "sql": guarded.sql,
             "columns": qr.columns,
@@ -238,6 +254,7 @@ def create_app(
             latency_ms=res.latency_ms,
             cost_usd=res.usage.cost_usd,
             model=res.model,
+            replayed=res.replayed,
             **_holdout(res.evaluation),
         )
         return asdict(res)
@@ -245,7 +262,10 @@ def create_app(
     @app.post("/api/events", status_code=204)
     def client_event(body: m.EventIn, session: Session = None) -> None:
         """Events only the browser knows about (a rule saved to its localStorage rule book)."""
-        events.log(body.type, session, **body.model_dump(exclude={"type"}))
+        fields = body.model_dump(exclude={"type"})
+        if any(isinstance(v, float) and not math.isfinite(v) for v in fields.values()):
+            raise _error(422, "invalid_event", "Numbers must be finite.")
+        events.log(body.type, session, **fields)
 
     app.include_router(evals_router())  # before the SPA catch-all
 

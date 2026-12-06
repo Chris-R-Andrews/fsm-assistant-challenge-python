@@ -130,14 +130,25 @@ in `tests/test_events.py`.
 What the report computes (a session is the `X-FSM-Session` id; events without one share a
 "(no session)" bucket):
 
-- Rule acceptance = `rule_saved` events / `rule_proposed` events with status `ok`. The browser
-  reports a save once per new rule clause (an update of a saved rule, or a Rejected one, is not an
-  acceptance).
-- SQL edit rate = distinct `ok` answers (session + SQL) with a `sql_edited` event (its `from_sql`
-  is that answer's SQL) / `ok` answers; also tabulated per answer status.
-- Time to first saved rule = per session, first event to first `rule_saved`; median over sessions
-  that saved one.
-- Clarification / unanswerable / refusal / failure rate = answers with that status / answers.
+- Rule acceptance = distinct (session, clause) `rule_saved` that match an `ok` `rule_proposed`
+  clause of the same session / distinct ok proposals (clauses compared whitespace-insensitively).
+  The browser posts every non-Rejected save; re-saves collapse in the distinct count. Saves with
+  no matching proposal (hand-written or edited clauses) are reported apart as "rules saved
+  without a proposal".
+- SQL edit rate = distinct answers (session + SQL) with status `ok` that have a `sql_edited` event
+  (its `from_sql` is that answer's SQL; failed re-runs count too, `ok=false`) / distinct `ok`
+  answers; also tabulated per answer status. Answers without SQL count per event.
+- Time to first saved rule = per session, first `answer_returned` (the first question) to first
+  `rule_saved`; median over sessions that asked and saved. Median cost per session counts only
+  sessions with an answer or proposal.
+- Clarification / unanswerable / refusal / failure / error rate = answers with that status /
+  answers. `unanswerable` depends on the answer status added by T-56; until it exists it reads 0%.
+  `error` is a request that never got an answer (model unreachable or database missing: 404/503
+  from `/api/ask`, logged as `answer_returned` status `error`).
+- Replayed (recorded-demo) events, and every other event of a session containing one, are left
+  out unless `--include-replay`; the report header says how many were excluded.
+- Lines that parse but break the whitelist's types (or have a bad `ts`) are skipped and counted
+  as unreadable; a naive `ts` is read as UTC.
 - Repair rate = answers with `repairs > 0` / answers. Median latency over answers; cost per
   session sums answers and proposals, then the median across sessions.
 - Not measured: post-deploy alert precision (needs deployed rules), and the log has no

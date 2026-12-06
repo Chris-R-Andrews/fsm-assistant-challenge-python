@@ -35,7 +35,11 @@ export function sessionId(): string | null {
   try {
     let id = sessionStorage.getItem(SESSION_KEY)
     if (!id) {
-      id = crypto.randomUUID()
+      // randomUUID exists only in secure contexts (https / localhost); plain http needs a fallback
+      id =
+        typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
       sessionStorage.setItem(SESSION_KEY, id)
     }
     return id

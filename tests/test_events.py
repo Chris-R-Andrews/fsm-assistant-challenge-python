@@ -8,7 +8,7 @@ from dataclasses import replace
 import pytest
 from fastapi.testclient import TestClient
 
-from evals.online import compute, load_events, main, render
+from evals.online import _clean, compute, drop_replay, load_events, main, render
 from fsm_assistant.api import create_app
 from fsm_assistant.config import Settings
 from fsm_assistant.events import EventLog
@@ -186,9 +186,19 @@ EVENTS = [
     ),
     ev("04", "A", "sql_edited", from_sql="S1", sql="S1b"),
     ev("05", "A", "sql_edited", from_sql="S1", sql="S1c"),  # same answer edited twice: counts once
-    ev("06", "A", "rule_proposed", status="ok", cost_usd=0.3, latency_ms=100),
-    ev("07", "A", "rule_proposed", status="ok", cost_usd=0.1, latency_ms=100),
+    ev("06", "A", "rule_proposed", status="ok", where_clause="x > 1", cost_usd=0.3, latency_ms=100),
+    ev(
+        "07",
+        "A",
+        "rule_proposed",
+        status="ok",
+        where_clause="x  >  2",
+        cost_usd=0.1,
+        latency_ms=100,
+    ),
     ev("10", "A", "rule_saved", where_clause="x > 1", status="Candidate"),  # 10 min after start
+    ev("11", "A", "rule_saved", where_clause="x > 1", status="Draft"),  # re-save: counts once
+    ev("12", "A", "rule_saved", where_clause="hand > 9", status="Draft"),  # no proposal
     # session B: 1 refusal, 1 ok answer with the same SQL as A's (must not be confused), no save
     ev("00", "B", "answer_returned", status="refused", repairs=0, latency_ms=500, cost_usd=0.01),
     ev(
@@ -206,7 +216,7 @@ EVENTS = [
 
 
 def test_metrics_known_answers():
-    m = compute(EVENTS)
+    m = compute(clean(EVENTS))
     assert m["sessions"] == 2 and m["answers"] == 6 and m["proposals_ok"] == 2
     assert m["rule_acceptance"] == pytest.approx(1 / 2)
     assert m["sql_edit_rate"] == pytest.approx(1 / 3)  # 3 ok answers (A:S1, A:S2, B:S1), 1 edited
@@ -220,6 +230,7 @@ def test_metrics_known_answers():
     assert m["status_rates"] == {
         "needs_clarification": pytest.approx(1 / 6),
         "unanswerable": 0.0,
+        "error": 0.0,
         "refused": pytest.approx(1 / 6),
         "failed": pytest.approx(1 / 6),
     }
@@ -249,3 +260,93 @@ def test_report_with_no_events(tmp_path, capsys):
     assert "No events" in capsys.readouterr().out and not out.exists()
     (tmp_path / "empty.jsonl").write_text("")
     assert main(["--events", str(tmp_path / "empty.jsonl"), "--out", str(out)]) == 0
+
+
+def clean(events):
+    return [_clean(e) for e in events]
+
+
+def test_acceptance_is_tied_to_proposals():
+    m = compute(clean(EVENTS))
+    assert m["rule_acceptance"] == pytest.approx(1 / 2)  # x>1 accepted; x>2 not; B's was failed
+    assert m["rules_accepted"] == 1 and m["rules_saved_without_proposal"] == 1
+
+
+def test_unicode_line_separators_do_not_split_events(tmp_path):
+    path = tmp_path / "e.jsonl"
+    EventLog(path).log("answer_returned", "s", question="a\u2028b\u2029c\x85d", status="ok")
+    EventLog(path).log("answer_returned", "s", question="e", status="ok")
+    events, bad = load_events(path)
+    assert bad == 0 and len(events) == 2 and events[0]["question"] == "a\u2028b\u2029c\x85d"
+
+
+def test_malformed_but_parseable_lines_are_skipped(tmp_path):
+    good = ev("00", "A", "answer_returned", status="ok")
+    naive = {**good, "ts": "2026-12-01T10:05:00"}  # naive ts is read as UTC, not a crash
+    bad_lines = [
+        {**good, "type": ["x"]},
+        {**good, "type": "nope"},
+        {**good, "session_id": 5},
+        {**good, "repairs": "2"},
+        {**good, "cost_usd": "free"},
+        {**good, "ts": "yesterday"},
+        {"type": "answer_returned"},
+    ]
+    path = tmp_path / "e.jsonl"
+    path.write_text("\n".join(json.dumps(e) for e in [good, naive, *bad_lines]))
+    events, bad = load_events(path)
+    assert len(events) == 2 and bad == len(bad_lines)
+    compute(events)  # mixed naive and aware ts no longer crash
+
+
+def test_replayed_sessions_excluded_by_default(tmp_path):
+    es = [
+        ev("00", "R", "answer_returned", status="ok", replayed=True, sql="S"),
+        ev("01", "R", "rule_saved", where_clause="x", status="Draft"),
+        ev("02", "L", "answer_returned", status="ok", sql="T", replayed=False),
+    ]
+    assert [e["session_id"] for e in drop_replay(clean(es))] == ["L"]
+    path, out = tmp_path / "e.jsonl", tmp_path / "r.md"
+    path.write_text("\n".join(json.dumps(e) for e in es))
+    assert main(["--events", str(path), "--out", str(out)]) == 0
+    assert "2 replayed events excluded" in out.read_text()
+    assert main(["--events", str(path), "--out", str(out), "--include-replay"]) == 0
+    assert "3 events from 2 sessions" in out.read_text()
+
+
+def test_edit_rate_counts_distinct_answers_on_both_sides():
+    es = [
+        ev("00", "A", "answer_returned", status="ok", sql="S"),
+        ev("01", "A", "answer_returned", status="ok", sql="S"),  # asked twice: one answer
+        ev("02", "A", "sql_edited", from_sql="S", ok=False),
+        ev("03", "A", "sql_edited", from_sql="S", ok=True),
+    ]
+    m = compute(clean(es))
+    assert m["sql_edit_by_status"]["ok"]["answers"] == 1 and m["sql_edit_rate"] == 1.0
+
+
+def test_failed_requests_are_logged(logged):
+    client, path = logged
+    r = client.post(
+        "/api/query", json={"sql": "DELETE FROM transactions", "from_sql": "S"}, headers=SESSION
+    )
+    assert r.status_code == 400
+    r = client.post("/api/ask", json={"question": "never recorded zzz"}, headers=SESSION)
+    assert r.status_code == 404  # replay mode, no recording
+    edit, ans = read(path)
+    assert edit["type"] == "sql_edited" and edit["ok"] is False
+    assert ans["type"] == "answer_returned" and ans["status"] == "error"
+
+
+def test_events_endpoint_rejects_non_finite_numbers(logged):
+    client, path = logged
+    body = '{"type":"rule_saved","where_clause":"x > 1","status":"Draft","precision":NaN}'
+    r = client.post("/api/events", content=body, headers={"content-type": "application/json"})
+    assert r.status_code == 422 and not path.exists()
+
+
+def test_logger_drops_non_finite_and_escapes_non_ascii(tmp_path):
+    path = tmp_path / "e.jsonl"
+    EventLog(path).log("rule_saved", "s", where_clause="é\u2028", precision=float("inf"))
+    raw = path.read_text()
+    assert "\u2028" not in raw and "precision" not in raw and raw.count("\n") == 1

@@ -1,15 +1,19 @@
 """Append-only usage log: one JSON line per event, for the online metrics (``evals/online.py``).
 
-Privacy: only the whitelisted fields below are ever written, so result rows and personal data
-cannot leak in by accident (questions, SQL, statuses, counts, latency, cost, model, and a rule's
-clause with its holdout metrics). Logging never fails the caller: a write error is logged at
-warning level and swallowed. ``path=None`` turns it off.
+Privacy: only the whitelisted fields below are ever written, so result rows are never logged
+(statuses, counts, latency, cost, model, a rule's holdout metrics). The free-text fields
+(question, insight, SQL, rule clause) are logged exactly as typed and may contain whatever the
+user entered. Lines are written with ``ensure_ascii=True`` so a reader may split on ``\n`` only.
+Logging never fails the caller: a write error is logged at warning level and swallowed.
+``path=None`` turns it off. The file is never rotated (delete it to reset); appends are locked
+per process and rely on small single ``write`` appends being atomic across worker processes.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 from datetime import UTC, datetime
 from pathlib import Path
@@ -33,7 +37,7 @@ EVENT_FIELDS: dict[str, dict[str, Any]] = {
         "row_count": int,
         "replayed": bool,
     },
-    "sql_edited": {"from_sql": str, "sql": str, "row_count": int},
+    "sql_edited": {"from_sql": str, "sql": str, "row_count": int, "ok": bool},
     "rule_proposed": {
         "insight": str,
         "status": str,
@@ -42,6 +46,7 @@ EVENT_FIELDS: dict[str, dict[str, Any]] = {
         "latency_ms": _NUM,
         "cost_usd": _NUM,
         "model": str,
+        "replayed": bool,
         "precision": _NUM,
         "recall": _NUM,
         "alerts": int,
@@ -65,9 +70,11 @@ EVENT_FIELDS: dict[str, dict[str, Any]] = {
 CLIENT_EVENT_TYPES = ("rule_saved",)
 
 
-def _ok(value: Any, kind: Any) -> bool:
+def type_ok(value: Any, kind: Any) -> bool:
     if isinstance(value, bool):  # bool is an int: only accept it where bool is asked for
         return kind is bool
+    if isinstance(value, float) and not math.isfinite(value):
+        return False
     return isinstance(value, kind)
 
 
@@ -83,7 +90,7 @@ class EventLog:
         clean = {
             k: (v[:_MAX_TEXT] if isinstance(v, str) else v)
             for k, v in fields.items()
-            if k in allowed and v is not None and _ok(v, allowed[k])
+            if k in allowed and v is not None and type_ok(v, allowed[k])
         }
         event = {
             "ts": datetime.now(UTC).isoformat(timespec="milliseconds"),
@@ -95,6 +102,6 @@ class EventLog:
             with self._lock:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 with self.path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(event, ensure_ascii=False) + "\n")
+                    f.write(json.dumps(event, ensure_ascii=True) + "\n")
         except Exception as e:  # never fail a request over the log
             log.warning("event log write failed: %s", e)

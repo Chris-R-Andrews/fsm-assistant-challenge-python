@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { sessionId } from '../api/client'
 import * as fx from '../fixtures'
 import { calls, mockApi, renderApp } from './helpers'
 
@@ -43,7 +44,7 @@ describe('usage events', () => {
     expect(calls.find((c) => c.url === '/api/query')?.body).toEqual({ sql: 'SELECT 1', from_sql: fx.askRate.sql })
   })
 
-  it('posts a rule_saved event when a new rule is saved (once per rule, not for rejects)', async () => {
+  it('posts a rule_saved event when a new rule is saved (not for rejects)', async () => {
     mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposal, evaluation: fx.ruleEvaluation } } })
     renderApp(handoff)
     const user = userEvent.setup()
@@ -52,9 +53,14 @@ describe('usage events', () => {
     const ev = calls.find((c) => c.url === '/api/events')
     expect(ev?.body).toMatchObject({ type: 'rule_saved', status: 'Candidate', precision: 0.186869 })
     expect(ev?.headers['X-FSM-Session']).toBeTruthy()
-    // Saving the same clause again (now a draft) updates the rule book but is not a new save.
+    // Saving the same clause again is reported too (the report counts distinct clauses).
     await user.click(screen.getByRole('button', { name: 'Save as draft' }))
     await waitFor(() => expect(JSON.parse(localStorage.getItem('fsm.rulebook.v1')!)[0].status).toBe('Draft'))
-    expect(calls.filter((c) => c.url === '/api/events')).toHaveLength(1)
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/events')).toHaveLength(2))
+  })
+
+  it('falls back to a random id where crypto.randomUUID is missing (plain http)', async () => {
+    vi.stubGlobal('crypto', {})
+    expect(sessionId()).toMatch(/^[0-9a-z]+-[0-9a-z]+$/)
   })
 })
