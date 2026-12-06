@@ -214,8 +214,7 @@ Data that leaves the machine, in live mode, to the Anthropic API: the schema des
 question and recent history (earlier questions and their SQL); on a repair, the failed SQL and its
 error text; for the summary, the SQL and up to 30 result rows; for a rule draft, the insight and
 the SQL of the answer it came from; during `make eval`, the gold questions. In replay mode and in
-the tests the backend makes no network calls. The browser loads the fonts from Google Fonts in
-every mode.
+the tests nothing leaves the machine: the fonts are bundled with the app.
 
 ---
 
@@ -333,6 +332,7 @@ session. Post-deploy alert precision needs a deployment and is not measured in t
 | Frontend tests | `make web-test` | 42 Vitest + Testing Library tests: every answer state, rules flow, formatting |
 | Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
 | Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
+| CI | `.github/workflows/ci.yml` | all of the above on every push and pull request (GitHub Actions; no API key needed) |
 
 The whole codebase has been through a simplify pass and code reviews by fresh agents that had none
 of the implementer's context, and every change to `main` since gets the same. The last review of
