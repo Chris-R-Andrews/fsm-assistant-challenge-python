@@ -243,7 +243,7 @@ def test_replay_reads_the_demo_directory_after_the_test_one(settings, tmp_path):
     c = TestClient(create_app(s, frontend_dist=tmp_path / "no-dist"))
     assert question in c.get("/api/replay/questions").json()["questions"]
     body = c.post("/api/ask", json={"question": question}).json()
-    assert body["status"] == "ok" and body["replayed"]
+    assert body["status"] == "ok" and body["replayed"] and body["hand_authored"]
 
 
 def test_replay_questions_empty_outside_replay(settings):

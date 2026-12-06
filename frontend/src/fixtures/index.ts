@@ -119,6 +119,7 @@ export const askRate: AskOut = {
   usage,
   latency_ms: 4200,
   replayed: false,
+  hand_authored: false,
   base_rate: 0.001727,
   discovery_base_rate: 0.001711,
   holdout_base_rate: 0.001839,

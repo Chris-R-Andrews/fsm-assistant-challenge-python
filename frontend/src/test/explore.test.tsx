@@ -247,8 +247,17 @@ describe('Explore: answer states', () => {
     mockApi({ 'POST /api/ask': { body: fx.askReplayedTypes } })
     renderApp()
     await ask('How many transactions are there of each type?')
-    expect(await screen.findByText(/recorded response/)).toBeInTheDocument()
+    expect(await screen.findByText(/hand-authored demo response/)).toBeInTheDocument()
+    expect(screen.queryByText(/ · recorded response/)).toBeNull()
     expect(screen.getByText(/Chip is the most common type/)).toBeInTheDocument()
+  })
+
+  it('says "recorded response" only for a genuinely recorded replay', async () => {
+    mockApi({ 'POST /api/ask': { body: { ...fx.askReplayedTypes, hand_authored: false } } })
+    renderApp()
+    await ask('How many transactions are there of each type?')
+    expect(await screen.findByText(/ · recorded response/)).toBeInTheDocument()
+    expect(screen.queryByText(/hand-authored/)).toBeNull()
   })
 
   it('"Create a rule" leads to the Rules page with the insight', async () => {

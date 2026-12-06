@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
+HAND_AUTHORED = "hand-authored"  # fixture `source` for scripted (not recorded) responses
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Models that accept the server-side `fallbacks: "default"` parameter. Haiku has no server-side
 # fallback (a refusal there stays a refusal).
@@ -128,6 +129,7 @@ class LLMResult:
     usage: Usage
     latency_ms: float
     replayed: bool = False
+    hand_authored: bool = False  # replayed from a fixture whose ``source`` is "hand-authored"
 
     @property
     def refused(self) -> bool:
@@ -253,7 +255,7 @@ class LLMClient:
     backend: Backend | None = None
     effort: str = "medium"
     max_tokens: int = 16000
-    source_label: str = "recorded"  # written into record-mode files ("hand-authored" by scripts)
+    source_label: str = "recorded"  # written into record-mode files (HAND_AUTHORED by scripts)
     # Replay only: further directories searched after ``fixtures_dir`` (the keyless demo set).
     extra_fixtures_dirs: tuple[Path, ...] = ()
 
@@ -304,7 +306,7 @@ class LLMClient:
         )
         key = request_key(params)
         started = time.monotonic()
-        replayed = False
+        replayed = hand_authored = False
 
         if self.mode == "replay":
             assert self.fixtures_dir is not None
@@ -317,15 +319,19 @@ class LLMClient:
                     continue
             else:
                 raise NoRecording(key, self.fixtures_dir / name)
-            raw = json.loads(text)["response"]
+            doc = json.loads(text)
+            raw = doc["response"]
             replayed = True
+            hand_authored = doc.get("source") == HAND_AUTHORED
         else:
             assert self.backend is not None
             raw = self.backend(params)
             if self.mode == "record":
                 self._write(key, params, raw)
 
-        return self._to_result(raw, started, replayed, schema is not None)
+        result = self._to_result(raw, started, replayed, schema is not None)
+        result.hand_authored = hand_authored
+        return result
 
     def _write(self, key: str, params: dict[str, Any], raw: dict[str, Any]) -> None:
         assert self.fixtures_dir is not None

@@ -94,6 +94,7 @@ class RuleProposal:
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
     replayed: bool = False
+    hand_authored: bool = False
 
 
 def _ratio(num: int, den: int) -> float | None:
@@ -364,6 +365,7 @@ def propose_rule(
         )
         res.usage = res.usage + out.usage
         res.replayed = res.replayed or out.replayed
+        res.hand_authored = res.hand_authored or out.hand_authored
         if out.refused:
             res.refusal_category = out.refusal_category
             res.error = "Request declined by the model."

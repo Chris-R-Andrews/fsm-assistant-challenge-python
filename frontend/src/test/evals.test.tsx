@@ -4,19 +4,27 @@ import { evalsLatestLiveForTests, evalsLatestOracle } from '../fixtures/evals'
 import { mockApi, renderApp } from './helpers'
 
 describe('Evals page', () => {
-  it('shows the illustrative board, stamped, when no run exists (404)', async () => {
+  it('shows the captured oracle run, labelled, when no run exists (404)', async () => {
     mockApi({})
     renderApp('/evals')
-    expect(await screen.findByText('Illustrative · not yet run')).toBeInTheDocument()
-    expect(screen.getByText(/No eval run found/)).toBeInTheDocument()
+    expect(await screen.findByText('Captured oracle run · no model called')).toBeInTheDocument()
+    expect(screen.getByText(/No eval run was found on this server/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Pipeline check: 39 of 39')
     expect(screen.getByRole('button', { name: 'Run eval' })).toBeDisabled()
+  })
+
+  it('shows an error state, not data, when the API fails', async () => {
+    mockApi({ 'GET /api/evals/latest': { status: 500, body: { error: 'internal', reason: 'boom' } } })
+    renderApp('/evals')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load eval results')
+    expect(screen.queryByRole('img', { name: /Dot plot/ })).toBeNull()
   })
 
   it('shows an oracle run as a pipeline check, never as model results', async () => {
     mockApi({ 'GET /api/evals/latest': { body: evalsLatestOracle } })
     renderApp('/evals')
     expect(await screen.findByText('Oracle run · no model called')).toBeInTheDocument()
-    expect(screen.queryByText('Illustrative · not yet run')).toBeNull()
+    expect(screen.queryByText(/Captured oracle run/)).toBeNull()
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Pipeline check: 39 of 39 answerable questions match the reference.')
     expect(screen.getByText(/no model was called, so there is no recommendation/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Dot plot of accuracy by category for 1 model\. Counts and filters: Oracle \(reference SQL\) 100/ })).toBeInTheDocument()

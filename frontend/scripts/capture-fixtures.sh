@@ -16,7 +16,7 @@ post query_guard_rejected /api/query '{"sql":"DELETE FROM transactions"}'
 post query_ok /api/query '{"sql":"SELECT transaction_type, COUNT(*) AS n FROM transactions GROUP BY transaction_type"}'
 post rules_evaluate /api/rules/evaluate '{"where_clause":"merchant_id IN (SELECT id FROM merchants WHERE mcc IN (5045, 5712, 5094))"}'
 post rules_invalid /api/rules/evaluate '{"where_clause":"id IN (SELECT transaction_id FROM fraud_labels)"}'
-post rules_propose /api/rules/propose '{"insight":"Online payments on cards whose details were seen on the dark web look risky"}'
+post rules_propose /api/rules/propose '{"insight":"Large chip payments look risky"}'
 post rules_propose_repair /api/rules/propose '{"insight":"Large transactions are risky"}'
 curl -s "$api"/api/models > "$out/models.json"
 curl -s "$api"/api/health > "$out/health.json"

@@ -42,7 +42,10 @@ the canonical JSON of the full request body, model included):
 **Every fixture in this directory is hand-authored** (`"source": "hand-authored"`): there was
 no API key when they were made (TODO T-25). The responses are plausible model outputs and the
 usage numbers are placeholders — they test the workflow, not the model. Real recordings come
-from `FSM_LLM_MODE=record` with a key; they would be marked `"recorded"`.
+from `FSM_LLM_MODE=record` with a key; they would be marked `"recorded"`. The fixture's `source`
+is carried through replay: `LLMResult.hand_authored` → `AskResult`/`RuleProposal.hand_authored` →
+the API's `hand_authored` field, which the UI uses to say "hand-authored demo response" and "time
+and cost are placeholders" instead of "recorded response".
 
 ## The demo set (keyless demo, T-55)
 
@@ -89,4 +92,8 @@ None yet.
 
 ## Post-mortems
 
-None yet.
+- **A scripted rule must have signal on the real DB, not just the fixture DB** (T-62). The demo
+  "ok" proposal filtered on `cards.card_on_dark_web = 1`, which is 0 for every real card, so it
+  flagged nothing in the keyless demo. The scenario now uses `LARGE_CHIP` (chip, over $500: about
+  2.1% / 2.4% fraud vs a 0.18% base on `var/fsm.db`); `DARK_WEB_ONLINE` stays only as a
+  sub-query scoring case on the fixture DB. Check any new rule scenario with SQL on `var/fsm.db`.
