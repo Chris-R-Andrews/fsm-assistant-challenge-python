@@ -14,7 +14,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — deploy and manual steps
 
-- [ ] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Then: one live smoke call, the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05
+- [ ] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Spend approved by you 2026-12-06: up to $8 for the smoke call, live eval and re-recording. Then: one live smoke call, the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
 
