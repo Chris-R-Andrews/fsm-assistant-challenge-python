@@ -12,6 +12,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 - [ ] **T-32** Rule verdict thresholds — "Holds up" now means holdout precision and recall ≥ 80% of discovery, lift ≥ 2, ≥ 1 alert and ≥ 1 fraud caught (`frontend/src/lib/verdict.ts`); it passes the weak "over $500" rule at 9× lift — make it stricter? · frontend helper · added 2026-12-05
 
+- [ ] **T-78** Investigations design (T-73): (1) a separate Investigations page, or a drop-down under the title? (2) delete with Undo, or archive only? (3) should rules belong to an investigation (filter the rule book by it)? Drawn: page, delete + Undo, link shown but rule book shared · T-73 exploration, 2026-12-06 · added 2026-12-06
+
 ## Waiting on you — deploy and manual steps
 
 
@@ -37,7 +39,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 
 ### Frontend
-- [ ] **T-73** Investigations — no way to see past investigations or start a new one (only a page reload, which loses the old one). Design first (exploration artifact): saved investigation list, "New investigation" that clears the conversation context, reopen an old one · you, 2026-12-06 · added 2026-12-06
+- [ ] **T-73** Investigations — no way to see past investigations or start a new one (only a page reload, which loses the old one). Design published (exploration, not built): https://claude.ai/artifact/6BNZzwVj3cG2SZAXEA4LYk — an Investigations page, "New investigation" that saves the current one and starts with no history, reopen shows saved answers without re-running; build waits on T-78 · you, 2026-12-06 · added 2026-12-06
 - [ ] **T-76** Explained answers are not figure-checked: run `check_grounding` over an explanation with the schema and method notes as the allowed source (today prompt-only, said in the README) · review of T-74, 2026-12-06 · added 2026-12-06
 - [ ] **T-77** Spend leftovers: `make record-demo` and other scripts run with the event log off, so their cost (≈ $0.47 so far: two demo recordings + the first smoke test) is not in the all-time figure; log them to the usage log, or a small spend ledger. Organisation-wide spend (Usage and Cost Analytics API) needs an Admin API key · T-71, 2026-12-06 · added 2026-12-06
 

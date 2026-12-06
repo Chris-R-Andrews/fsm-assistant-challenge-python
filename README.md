@@ -444,7 +444,7 @@ production.
   log is a local JSONL file, and there is no sign-in. Two FSMs cannot share rules, and clearing
   the browser loses them.
 - **One investigation at a time.** Past questions stay in the page until it is reloaded; there
-  is no saved list of investigations and no "start a new one" (T-73, design not started).
+  is no saved list of investigations and no "start a new one" (T-73: designed, not built).
 - **Answers arrive in one piece.** A live answer takes about 3–12 s (median about 6 s over the
   answers logged so far; the eval's 2.6 s p50 leaves out the summary call), and the UI shows a
   working line, not progress.
