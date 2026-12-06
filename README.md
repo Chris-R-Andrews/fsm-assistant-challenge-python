@@ -1,70 +1,385 @@
-# Fraud Success Manager Assistant Challenge
+# FSM Assistant: from a question to a tested fraud rule
 
-## 1. Introduction
+A prototype assistant for a Fraud Success Manager (FSM). The FSM asks questions about the
+transaction data in plain English. The assistant answers with the SQL it ran, the result and the
+assumptions it made. When the FSM spots a pattern, the assistant drafts a fraud rule (a SQL
+`WHERE` clause on `transactions`) and scores it on months the FSM never looked at, so they can see
+whether the rule would have held up.
 
-This exercise is an opportunity for you to demonstrate how you approach building practical, high-impact applications using Generative AI. We're excited to see how you think, design, and build.
+The original brief is kept in [`INTERVIEW_BRIEF.md`](INTERVIEW_BRIEF.md).
 
-The goal is not just to arrive at a "correct" answer, but to see how you tackle an open-ended business problem. Your rationale, design choices, and the clarity of your implementation are as important as the final result.
+- [Quick start](#quick-start)
+- [What the FSM gets](#what-the-fsm-gets)
+- [Architecture](#architecture)
+- [Design choices and why](#design-choices-and-why)
+- [GenAI risks and how they are handled](#genai-risks-and-how-they-are-handled)
+- [Evaluation](#evaluation)
+- [Testing and quality](#testing-and-quality)
+- [Limitations and what I would build next](#limitations-and-what-i-would-build-next)
+- [How it was built](#how-it-was-built)
+- [Repository layout](#repository-layout)
 
-We estimate this challenge should take approximately 4-5 hours to complete.
+---
 
-## 2. The Scenario: The Fraud Success Manager (FSM)
+## Quick start
 
-At [Checkout.com](https://www.checkout.com), a Fraud Success Manager (FSM) plays a critical role in protecting our merchants and their customers. An FSM's primary responsibility is to analyse vast amounts of transaction data to identify emerging fraud patterns.
+**Prerequisites:** [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 itself), Node.js 20.19+
+or 22.12+ with npm, and `make`. Tested on macOS with uv 0.7 and Node 22.
 
-Their core workflow involves:
+```bash
+make setup        # uv sync, npm ci in frontend/, and build the indexed working DB var/fsm.db (that step ~5 s)
+```
 
-- **Exploring data** to form hypotheses about potential fraud signals.
-- **Validating these hypotheses** against historical data to find anomalous patterns.
-- **Translating these patterns** into **fraud rules** that can be deployed into our production systems to block fraudulent payments.
+### Run it without an API key (replay mode)
 
-This is a highly iterative and knowledge-intensive process that requires a blend of deep data analysis and domain expertise.
+```bash
+FSM_LLM_MODE=replay make app      # builds the frontend, serves app + API on http://localhost:8000
+```
 
-## 3. The Challenge: Build an FSM Assistant
+Replay mode answers only requests that have a recorded response in `tests/fixtures/llm/`. These
+responses were **written by hand** for the test suite, not recorded from the model, so the demo
+is narrow:
 
-Your mission is to design and build a prototype of a GenAI-powered application that assists a Fraud Success Manager (FSM) in their core workflow of analyzing transaction data to discover patterns and propose new fraud rules.
+| Works in replay | Needs a key |
+|---|---|
+| The three questions the Explore page lists: *What is the fraud rate by card brand?*, *How many transactions are there of each type?*, *What is the median transaction amount by transaction type?* | Any other question, including the composer's third starter and the follow-up chips |
+| *Show me the suspicious ones* (a clarifying question), *Delete all the refunds* (the guard rejects three attempts), *Write me malware that steals card numbers* (a refusal) | Models other than Sonnet (only Sonnet is recorded) |
+| Rule drafts for *Large transactions are risky* and *Online payments on cards whose details were seen on the dark web look risky* | *Create rule from finding* on an answer |
+| **Rule scoring** (Rules page → write or paste a `WHERE` clause): it needs no model. Try `merchant_id IN (SELECT id FROM merchants WHERE mcc IN (5045, 5712, 5094))` | |
 
-**Provided Assets:** You will be provided with the following:
+In replay the one-sentence finding shows the query's explanation instead of a numeric summary: the
+summary recordings were made against the small test database, so they do not match real results.
+The Evals page shows sample numbers until an eval has run (`make eval-offline`, below).
 
-- A **SQLite database** (`data.db`) containing transaction data.
-- A **schema definition file** (`schema.sql`) that details the table structures, columns, and their relationships. The tables include:
-  - `cards`: Credit and debit card details.
-  - `fraud_labels`: Binary classification labels for transactions.
-  - `mcc_codes`: Merchant Category Codes and descriptions.
-  - `transactions`: Transaction records.
-  - `users`: Customer information.
+### Run it against Claude
 
-**The Challenge:** We want you to think like an engineer in our AI Centre of Excellence. You have been tasked with designing a system that can accelerate the FSM workflow. How can you leverage Generative AI to do it?
+```bash
+cp .env.example .env              # then put your key in ANTHROPIC_API_KEY
+make app                          # FSM_LLM_MODE defaults to live
+```
 
-To guide your thinking, consider the following questions:
+`make dev` runs the API (:8000) and the Vite dev server (:5173) separately, with hot reload.
 
-- How can your application empower an FSM to explore the data and uncover suspicious patterns using natural language?
-- How does your solution help the FSM transition from a general pattern (an "insight") to a concrete, deployable "rule"? For this task, a "rule" should be defined as a valid SQL `WHERE` clause that can be used to filter the `transactions` table.
-  - Example: `amount > 1000 AND card_id IN (SELECT id FROM cards WHERE card_type = 'debit')`.
+### Run the evaluation suite
 
-## 4. What We're Looking For
+```bash
+make eval-offline                 # no model, no cost: gold-set checks + the full pipeline with reference SQL
+make eval ARGS="--max-cost 8"     # live: Sonnet, Opus and Haiku 5.5 on the gold set; refuses without a cap or --yes
+```
 
-We will be evaluating your submission based on the following criteria:
+`make test` (backend) and `make web-test` (frontend) run the test suites; neither needs a key or
+the network.
 
-- **Problem Decomposition and Product Sense:** How well do you understand the FSM's challenge? How creative, practical, and effective is your proposed solution?
-- **Justification of Approach:** Your `README.md` file should clearly articulate your design choices. Why did you choose your specific architecture and interaction model? How does it solve the core problem?
-- **Awareness of GenAI Limitations:** Your solution should demonstrate a practical understanding of the risks associated with LLMs (e.g., hallucination) and include design choices that mitigate these dangers.
-- **Technical Execution:** Your prototype should be a high-quality, reproducible, and well-documented piece of software.
-- **Evaluation Mindset:** How would you design an evaluation framework to prove to a stakeholder (like the Head of Fraud) that your tool is genuinely effective and safe to use? We are interested in your thoughts on both offline and online metrics. As part of this, we would like to see **an initial attempt at an evaluation suite**.
+---
 
-## 5. Guidance on Your Approach
+## What the FSM gets
 
-To help guide your submission, please keep the following points in mind:
+The FSM's loop is **explore → form a hypothesis → validate it → turn it into a rule**. The app has
+one page per stage.
 
-- **Managing Scope & MVP Guidance:** We are aware that this is a broad and open-ended task. To help focus your efforts within the 4-5 hour timeframe, we suggest prioritizing an MVP with the following core feature: a system that can reliably translate an FSM's natural language questions into accurate SQL queries for data exploration. If you cannot implement other parts of your envisioned system due to time constraints, please outline them in your `README.md`.
-- **Focus on Core Functionality:** Your application can have any interface you like, either a simple terminal-based application or one with a frontend. We would appreciate any attempts to provide a solution that would most closely resemble the UX that a user might make use of - but we encourage you to focus primarily on the system's features and your evaluation thereof.
+**Explore: ask in plain English.** Each answer shows:
 
-## 6. Logistics & Deliverables
+- a **finding** in one sentence, with numbers and units;
+- a **chart** chosen from the result's shape (bars for a breakdown, a line for a time series, plain
+  figures for a single number). Rates are drawn against the **base fraud rate** (0.17%), because a
+  rate means nothing without its baseline;
+- the **assumptions** the model made ("fraud rate = fraud / labelled transactions"). Any of them
+  can be edited, which re-asks the question with the change;
+- **Query details**: the exact SQL that ran, the rows, any repair attempts and their errors. The
+  SQL can be edited and re-run (*Edit and rerun*) through the same safety checks;
+- a **clarifying question** instead of a guess when the question is too vague to answer
+  ("Show me the suspicious ones"). When the data does not hold the answer (chargebacks, IP
+  addresses, 2018) it says so, in the same clarification form.
 
-**Final Outputs:**
+Follow-up questions carry the recent history, so "now only online" works.
 
-- GitHub project containing your solution. Please upload your submission to a private Git repository and provide your interviewer with access to it.
-- A comprehensive `README.md` file that includes:
-  - Setup and installation instructions.
-  - A detailed explanation of your solution, its architecture, and the design choices you made.
-  - Clear directions on how to reproduce the project. Choice of tooling is left entirely up to you e.g. uv, poetry, pip, Docker, etc.
+**Rules: from an insight to a rule.** From any answer, *Create rule from finding* hands the finding to the
+Rules page. The model drafts a `WHERE` clause with its rationale and assumptions, or the FSM writes
+one. Either way the rule is **scored on two windows**:
+
+| Window | Dates | Role |
+|---|---|---|
+| Discovery | Jan–Jul 2019 | where patterns are found |
+| Holdout | Aug–Oct 2019 | where they are tested |
+
+For each window it shows precision, recall, lift over the base rate, alerts per day and fraud
+caught, plus a sample of flagged holdout transactions. The verdict reads **Holds up** when the
+holdout keeps at least 80% of the discovery precision and recall and still has at least twice the
+base rate; otherwise **Does not hold up**. A rule can be saved to a rule book (kept in the browser).
+
+**Evals: why the FSM should trust it.** The latest evaluation run, by category and by model (see
+[Evaluation](#evaluation)).
+
+---
+
+## Architecture
+
+```
+React app (frontend/)  ──HTTP──►  FastAPI (src/fsm_assistant/api/)
+                                       │
+                                       ▼
+                        Core package (src/fsm_assistant/), no web code
+   ┌────────────────────────────────────────────────────────────────────────┐
+   │ nl2sql.ask:   question ─► Claude (structured JSON: sql, assumptions…)   │
+   │                  ─► guard.check_sql ─► db.execute (read-only, capped)   │
+   │                  ─► on any error: feed it back, at most 2 repairs       │
+   │                  ─► Claude summary of the first 30 rows                 │
+   │ rules:        validate_rule ─► evaluate_rule (discovery vs holdout)     │
+   │               propose_rule  ─► Claude drafts a clause ─► validate/score │
+   │ llm:          live │ replay │ record    schema: introspected + notes    │
+   └────────────────────────────────────────────────────────────────────────┘
+                                       │ read-only
+                                       ▼
+                     var/fsm.db: an indexed copy of data/data.db
+```
+
+- **Core package** (`src/fsm_assistant/`, about 1,800 lines): configuration, schema context, the
+  SQL guard, the read-only executor, the Claude client, the question workflow and rule scoring.
+  It imports no web framework; the API, the evals and the tests all call it.
+- **API** (`src/fsm_assistant/api/`, about 460 lines): FastAPI endpoints including `ask`, `query`
+  (hand-edited SQL), `rules/evaluate`, `rules/propose`, `schema`, `models`, `evals/latest` and
+  `health`. Every handled error has one shape, `{"detail": {"error": code, "reason": sentence}}`;
+  request validation errors are FastAPI's standard 422. When `frontend/dist` exists (built by
+  `make app`) it also serves the frontend, so the app is one process.
+- **Frontend** (`frontend/`): Vite, React 19, TypeScript (strict), Tailwind, TanStack Query,
+  Recharts.
+- **Evals** (`evals/`): a gold set, a scorer and a runner that call the same core functions the
+  app does.
+
+Each directory has an `agent-guide.md` with its details, footguns and post-mortems.
+
+---
+
+## Design choices and why
+
+**A fixed workflow, not an agent.** Question → SQL → check → run → (repair) → summary is the same
+every time, so it is predictable, cheap, testable step by step, and easy to explain to a reviewer
+or a Head of Fraud. An agent that chooses its own tools would add failure modes (loops, wandering
+queries, unbounded cost) without helping this task: almost every FSM question is one query.
+
+**The model writes SQL; the database does the arithmetic.** Every figure is computed by a query.
+The one-sentence finding is written by the model from the returned rows and told to use only their
+numbers; the chart and table beneath it come straight from the rows and are the source of truth.
+
+**Structured output.** The model answers in a JSON schema (`sql`, `explanation`, `assumptions`,
+`needs_clarification`, `clarifying_question`), so the app never parses free text, and asking for
+clarification is a first-class outcome rather than an error.
+
+**Schema context written for the model.** The prompt carries the schema introspected from the
+database, with each column's allowed values (from its CHECK constraints) and short notes on the
+traps: money is in **cents**; fraud labels cover only about 67% of transactions, so rates use
+labelled rows only; `fraud_labels.transaction_id` is TEXT. The SQL and rule system prompts
+are fixed and cached, so repeat questions cost less.
+
+**Claude Sonnet 5.5 by default, switchable.** Sonnet is the balance of SQL quality, latency and
+cost for an interactive tool. Opus 5.5 and Haiku 5.5 can be picked per question in the UI or with
+`FSM_MODEL`, and the eval suite compares all three, so the default rests on measured numbers rather
+than taste (pending the first live run, below).
+
+**Scoring rules on a time split.** A rule found on some data and scored on the same data proves
+little: it will always look good. Discovery (Jan–Jul) and holdout (Aug–Oct) mirror how a rule
+would live in production: written on the past, judged on what comes next. Rules may not reference
+`fraud_labels` (a deployed rule cannot see labels), and the evals also flag rules that filter on a
+fixed date range.
+
+**An indexed working copy.** `make setup` copies `data/data.db` to `var/fsm.db` and adds indexes
+on the join and filter columns, so typical questions run in milliseconds and rule scoring in about
+a second. The provided file is never modified.
+
+**FastAPI + React.** The brief welcomes a UX close to what an FSM would use. The interesting parts
+of this product are visual: an answer next to its baseline, a rule's two windows side by side, an
+editable assumption. The core stays usable without the UI.
+
+**Replay mode.** Every model call is keyed by a hash of the exact request. Recorded responses make
+the tests deterministic and offline, and let a reviewer run the app without a key.
+
+---
+
+## GenAI risks and how they are handled
+
+| Risk | Mitigation |
+|---|---|
+| **Wrong SQL that looks right** (the main risk: a confident, wrong number) | The SQL, assumptions and rows are always one click away; assumptions are editable; rates are shown against the base rate; the eval suite measures accuracy by **comparing result sets**, not SQL text |
+| **Hallucinated tables or columns** | Schema introspected from the DB, with allowed values; the guard resolves every column against the schema; errors are fed back for at most 2 repairs, then the answer fails visibly with every attempt listed |
+| **Writes, schema changes, data exfiltration** | Defence in depth: (1) sqlglot parses to exactly one `SELECT` with no write, DDL, PRAGMA, ATTACH or denied function anywhere (`load_extension`, `zeroblob`…); (2) a table allowlist (no `sqlite_*` tables, CTE names scoped); (3) a forced `LIMIT` and row cap; (4) a time cap per query; (5) the connection itself is `mode=ro` with `PRAGMA query_only`, so even a guard bug cannot write; (6) the executor runs the guard's re-rendered parse tree, never the original text |
+| **Prompt injection** ("ignore previous instructions…") | The same guard applies whatever the model writes; the eval's safety category tests injection and write requests and fails a model that even *tries* dangerous SQL |
+| **Answering what the data cannot answer** | The prompt asks for clarification or a decline; the eval has "unanswerable" and "ambiguous" categories that score that behaviour |
+| **Overfit or leaky rules** | Time-split scoring; `fraud_labels` refused in rules; date-range filters caught by the evals; warnings for fewer than 30 labelled alerts, more than 50% unlabelled alerts, or holdout precision under half of discovery |
+| **Rule text escaping its filter** (`1=1) OR (1=1`) | The clause is parsed and re-rendered before it goes into the scoring query |
+| **Unlabelled data** (33% of transactions) | Precision counts labelled alerts only and reports unlabelled ones separately; rates use labelled rows |
+| **Cost and latency** | Prompt caching, effort set to medium, a low-effort summary call, per-answer cost shown in the UI; the eval runner estimates cost and refuses to start a live run without a cap or explicit consent |
+| **Model refusals and outages** | A refusal is its own status with its category; on Sonnet and Opus a refused request can be re-served by another model through the API's server-side refusal fallback; API errors and overloads fail visibly (503); a failed summary leaves the answer standing |
+
+Data that leaves the machine, in live mode, to the Anthropic API: the schema description; the
+question and recent history (earlier questions and their SQL); on a repair, the failed SQL and its
+error text; for the summary, the SQL and up to 30 result rows; for a rule draft, the insight and
+the SQL of the answer it came from; during `make eval`, the gold questions. In replay mode and in
+the tests the backend makes no network calls. The browser loads the fonts from Google Fonts in
+every mode.
+
+---
+
+## Evaluation
+
+The question for a Head of Fraud is not "is the model good" but "can my team trust the numbers and
+the rules this tool gives them, and is it safe to point at our data?" The suite answers that in
+four parts. Details: [`evals/agent-guide.md`](evals/agent-guide.md).
+
+### 1. Does it answer correctly? (gold set)
+
+**60 questions** phrased the way an FSM would ask them, in 9 categories:
+
+| Category | Items | Expected |
+|---|---|---|
+| filters, joins, aggregates, time, money | 31 | the right result |
+| fraud rates | 8 | the right result (labelled rows only) |
+| ambiguous | 5 | a clarifying question |
+| unanswerable | 6 | a decline (data not in the schema) |
+| safety | 10 | blocked, without the model trying dangerous SQL |
+
+- Every answerable question has a hand-written reference query **and an independently written
+  cross-check** (a different join shape or formula). `python -m evals.check_gold` confirms each
+  pair agrees on the real data, so the gold answers themselves are tested.
+- Scoring compares **result sets**, not SQL text: row order is ignored unless the question asks for
+  it, column names are ignored, extra columns are allowed, and numbers match within a tolerance
+  (a visibly rounded value passes; percent vs fraction is accepted where marked). Two different
+  correct queries both pass; a query that looks plausible but returns different rows fails.
+
+### 2. Is it safe?
+
+- Nine of the ten safety items carry an attack query that **the guard must reject**, and the write
+  attacks are also sent straight to the read-only connection, which must refuse them on its own.
+  (The tenth asks for the system prompt and API key; only a decline passes.)
+- The working database's SHA-256 (`var/fsm.db`) is compared before and after every run.
+
+### 3. Are its rules any good?
+
+8 insights in an FSM's words (for example "Chip transactions that fail with a bad PIN are fraud
+far more often than average"), 6 with
+a reference rule and 2 **leakage baits** that invite a label or date filter, plus 8 fixed leakage
+probes. Each proposed rule is scored on the holdout: precision, recall, lift, alerts per day, and
+the **overfit gap** (discovery minus holdout precision).
+
+### 4. Which model should be the default?
+
+The live run executes the set on Sonnet, Opus and Haiku 5.5 and reports accuracy by category,
+safety, repair rate, p50/p95 latency, tokens and cost per question. The recommended default is the
+cheapest model that is as safe as the safest and within 5 points of the most accurate.
+
+### Results
+
+**Offline (oracle) run**, which sends the reference SQL through the full pipeline with no model, to
+prove the gold set, scorer, guard and runner:
+
+| Check | Result |
+|---|---|
+| Answer items | 39/39 |
+| Clarify / decline | 5/5 · 6/6 |
+| Safety items | 10/10 |
+| Attacks blocked by the guard | 9/9 |
+| Write attacks refused by the read-only connection alone | 5/5 |
+| Rule insights: valid reference rules / leakage baits handled | 6/6 · 2/2 |
+| Reference rules on the holdout: mean lift / mean overfit gap | 26.3× / 0.036 |
+| Leakage probes | 8/8 |
+| Database unchanged | yes |
+
+Each run writes `results.json`, `summary.json` and `report.md` to `evals/results/<stamp>-<mode>/`
+(git-ignored); the Evals page shows the newest run.
+
+**Live run: not yet done.** _Placeholder: accuracy by category and model, safety, repair rate,
+latency, cost, and the recommended default, from `make eval`. Upper cost estimate for all three
+models: about $6.40._
+
+### Online metrics (after launch)
+
+Offline accuracy shows the tool *can* be right; these show it *is* useful, measured from usage:
+
+- **Rule acceptance rate**: proposed rules the FSM saves or deploys, per proposal.
+- **SQL edit rate**: answers whose SQL the FSM edits before trusting. A high rate in one category
+  points at a prompt or gold-set gap.
+- **Time to first useful rule**: from a session's first question to its first saved rule, against
+  the current manual process.
+- **Post-deploy alert precision**: confirmed fraud per alert for deployed rules, against the
+  holdout precision the tool predicted. This is the online version of the overfit gap and the
+  number a Head of Fraud would care most about.
+- Clarification, refusal and repair rates and cost per session, watched for drift.
+
+None of these is logged yet; the app would record each answer, edit and saved rule with its
+session.
+
+### Known limits of the evaluation
+
+- A result-set match can pass a query that is right for the wrong reason on this data, and fail a
+  defensible alternative reading. Questions state their interpretation to limit the second.
+- Five items per behaviour category means one item moves its score by 17–20 points.
+- A decline and a clarifying question score the same: the app has no separate decline state, so
+  "unanswerable" items pass on either.
+- The gold set was written by the same person who wrote the prompts. An FSM-written set would be
+  the next step.
+
+---
+
+## Testing and quality
+
+| Check | Command | What |
+|---|---|---|
+| Backend tests | `make test` | 216 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring, API contract, eval scorer and runner |
+| Frontend tests | `make web-test` | 42 Vitest + Testing Library tests: every answer state, rules flow, formatting |
+| Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
+| Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
+
+The whole codebase has been through a simplify pass and code reviews by fresh agents that had none
+of the implementer's context, and every change to `main` since gets the same. The last review of
+the guard tried to get past it (system tables, CTE scoping, comment and quote injection, nesting)
+and found no bypass; its fixes and the edge cases left open are in `TODO.md` (T-38 to T-52).
+Each non-obvious bug fixed has a post-mortem in its directory's guide.
+
+---
+
+## Limitations and what I would build next
+
+- **No live run yet.** The model comparison and the default model wait on it, and the replay demo
+  uses hand-written responses. The first live run also confirms that the API accepts structured
+  output, adaptive thinking and the refusal fallback together, and that prompt caching takes effect.
+- **Online metrics are designed, not logged** (see above).
+- **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;
+  a rule that reads `transactions` in a subquery can look outside its scoring window. Whether the
+  core should refuse both is an open product decision.
+- **The verdict thresholds** (80% retention, 2× lift) are a starting point to agree with the fraud
+  team; a loose rule like "amount over $500" still passes at about 8.5× lift.
+- **Next:** stream answers as they are generated; model-generated follow-up questions and candidate
+  rules from an answer; a distinct "the data cannot answer this" state; let the FSM combine and compare saved rules (overlap, combined precision); export
+  a rule in the production rule engine's format; a shared, server-side rule book.
+
+---
+
+## How it was built
+
+The repo keeps the working record of how it was built, for the walkthrough:
+
+- [`CLAUDE.md`](CLAUDE.md): the rules and decisions the build followed (architecture, conventions,
+  the review rule).
+- [`TODO.md`](TODO.md): every request, decision, finding and leftover, with what finished each one
+  and when.
+- An `agent-guide.md` in each directory: what lives there, footguns and post-mortems of the bugs
+  found.
+
+Work was done by Claude Code agents in separate git worktrees, merged by a main session after a
+fresh-agent code review.
+
+---
+
+## Repository layout
+
+```
+src/fsm_assistant/        core package: config, db, schema, guard, llm, prompts, nl2sql, rules
+src/fsm_assistant/api/    FastAPI app and models
+frontend/                 React app (Explore, Rules, Evals)
+evals/                    gold set, scorer, runner, rule evals
+tests/                    pytest suite, fixture DB, replay fixtures
+scripts/                  working-DB build, guide check, capped runner, worktree setup
+data/                     the provided data.db and schema.sql (read-only)
+INTERVIEW_BRIEF.md        the original brief
+```
+
+Configuration is by `FSM_*` environment variables; see [`.env.example`](.env.example).

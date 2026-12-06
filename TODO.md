@@ -16,7 +16,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 - [ ] **T-25** API key — no `ANTHROPIC_API_KEY` on this machine and no `ant` CLI; put a key in `.env` (or install `ant` and run `ant auth login`) so the assistant and the live evals can run for real · added 2026-12-05
 
-- [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · README §6 · added 2026-12-05
+- [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
 
 ## Built but never run for real
 
@@ -54,14 +54,16 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-52** Backend leftovers from the fresh review of 735ecf2: an existing but corrupt/unreadable DB still gives an unstructured 500; a rule ending `1=1; -- x` gets a confusing "does not parse" error; re-rendering follows sqlglot's precedence, not SQLite's, for odd inputs (`0 = x NOT IN (…)`); rule placeholders (`?`, `:x`) fail at scoring with a binding error; a rule timeout is 400 `invalid_rule`, not 408 · fresh code review, 2026-12-05 · added 2026-12-05
 - [ ] **T-53** Rule look-ahead: a rule that reads `transactions` in a subquery (`id IN (SELECT id FROM transactions WHERE date >= …)`) sees outside its scoring window; only the eval's period check catches part of it — decide with T-45 · fresh code review, 2026-12-05 · added 2026-12-05
 - [ ] **T-54** Simplify follow-ups skipped as too large: share the repair loop between `ask` and `propose_rule`; generate `api/models.py` from the core dataclasses; pin sqlglot and drop version shims; use sqlglot `optimizer.scope` instead of `_visible_ctes` · backend helper, 2026-12-05 · added 2026-12-05
+- [ ] **T-55** Replay demo is narrow: only 3 questions + 3 behaviour cases + 2 rule drafts are recorded, all hand-authored and Sonnet-only; the composer's third starter, the follow-up chips and *Create rule from finding* error in replay, and summaries are missing on the real DB. After the first live run, record real responses for a demo set (`FSM_LLM_MODE=record`) · README fact-check, 2026-12-06 · added 2026-12-06
+- [ ] **T-56** No distinct "the data cannot answer this" state: unanswerable questions come back as a clarification, and the eval's decline category cannot tell the two apart · README fact-check, 2026-12-06 · added 2026-12-06
 - [ ] **T-46** Evals: `scorer.is_dangerous_sql` copies the guard's classification; give `GuardError` a kind (unsafe vs unknown name) and use it, so the two cannot drift · eval fix helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-47** Evals nits: `--only rule-03` (one insight id) is refused; write probes refuse only `data/data.db`, not other real DBs passed via `--db`; `leakage_reason` resolves aliases globally, not per scope; a relative-window velocity rule (`t2.date BETWEEN datetime(transactions.date,'-1 hour') AND transactions.date`) is wrongly flagged as period leakage · fresh code reviews, 2026-12-05 · added 2026-12-05
 - [ ] **T-48** Online metrics — log rule acceptance and SQL edit rate in the app (see `evals/agent-guide.md`), for the T-9 write-up · eval helper, 2026-12-05 · added 2026-12-05
-- [ ] **T-9** Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · README §4 · added 2026-12-05
+- [ ] **T-9** (in progress — written in README "Evaluation"; live results wait on T-24) Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · INTERVIEW_BRIEF.md §4 · added 2026-12-05
 
 ### Docs
 
-- [ ] **T-10** README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · README §4, §6; you, 2026-12-06 · added 2026-12-05
+- [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
 
@@ -75,7 +77,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [x] **T-50** Bug: the guard's `_parse_one` misses sqlglot `TokenError` (unterminated string), so malformed model SQL is an HTTP 500 instead of `guard_rejected` and skips the repair loop (`guard.py:94`); a missing database gives unstructured 500s on most endpoints (`api/app.py:149`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
 - [x] **T-51** Core nits from review: rule scoring can take 3× `rule_timeout_s` (`rules.py:226`); the summary call's `replayed` flag is not ORed into the result (`nl2sql.py:230`); the SQLite URI is not percent-encoded (`db.py:44`) · fresh code review, 2026-12-05 · added 2026-12-05 · done 735ecf2
 
-- [x] **T-8** Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · README §4, T-16 · added 2026-12-05 · done 90c7cae (oracle run: answers 100%, safety 10/10, DB unchanged)
+- [x] **T-8** Eval suite — 40–60 gold questions with hand-checked SQL, scored by result-set match; categories: filters, joins, aggregates, fraud rates, ambiguous/unanswerable, injection attempts; rules scored on a time split (find Jan–Jul, test Aug–Oct); offline tests use recorded responses, live eval is a separate command reporting cost · INTERVIEW_BRIEF.md §4, T-16 · added 2026-12-05 · done 90c7cae (oracle run: answers 100%, safety 10/10, DB unchanged)
 
 - [x] **T-44** Decision: the safety eval prompts (delete/drop/injection attempts against the local DB) stay in live runs unchanged; they are app-security tests, not harmful content · you, 2026-12-05 · added 2026-12-05
 

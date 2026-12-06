@@ -72,7 +72,7 @@ reference; `frontend/agent-guide.md` lists where the build deviates.
 
 ## Architecture
 
-Take-home challenge (see `README.md`): a GenAI assistant that helps a Fraud Success Manager
+Take-home challenge (brief: `INTERVIEW_BRIEF.md`; the write-up is `README.md`): a GenAI assistant that helps a Fraud Success Manager
 explore transaction data in natural language (NL → SQL), find fraud patterns, and turn them into
 **rules** — a SQL `WHERE` clause over `transactions`. Deliverables: the prototype, an evaluation
 suite (offline + online metrics), and a README justifying the design and LLM-risk mitigations.

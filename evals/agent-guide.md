@@ -130,7 +130,7 @@ Offline accuracy says the tool *can* be right; these say it *is* useful, measure
   holdout precision the tool predicted (the online version of the overfit gap).
 - Plus clarification rate, refusal rate, repair rate and cost per session, watched for drift.
 
-The full write-up belongs in the README (later item).
+The write-up for reviewers is in the root `README.md` ("Evaluation").
 
 ## Things to know before editing
 

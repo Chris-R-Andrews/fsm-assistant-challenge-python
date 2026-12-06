@@ -26,7 +26,7 @@ schema. Everything the assistant queries comes from here. Treat both files as **
   database file"; use `sqlite3 "file:data/data.db?immutable=1"` (or `mode=ro`). In Python:
   `sqlite3.connect("file:data/data.db?mode=ro", uri=True)`. Generated SQL must never be able to
   write here.
-- **`merchants` and `merchant_locations` exist but the README's table list omits them.** The
+- **`merchants` and `merchant_locations` exist but the brief's table list (`INTERVIEW_BRIEF.md`) omits them.** The
   schema file is the source of truth.
 - **Money is in integer cents** (`amount_usd_cents`, `credit_limit_usd_cents`, income/debt
   columns). A rule like "amount > 1000" from a user means dollars → `amount_usd_cents > 100000`.
