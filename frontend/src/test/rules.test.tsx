@@ -11,6 +11,13 @@ const handoff = {
 }
 
 describe('Rules', () => {
+  it('re-reads the all-time spend after a rule proposal', async () => {
+    mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposal, evaluation: fx.ruleEvaluation, where_clause: fx.ruleEvaluation.where_clause } } })
+    renderApp(handoff)
+    expect(await screen.findByText('Holds up')).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/spend').length).toBe(2))
+  })
+
   it('proposes from the hand-off and gives the verdict first: a "Holds up" stamp, slope chart, three figures', async () => {
     mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposal, evaluation: fx.ruleEvaluation, where_clause: fx.ruleEvaluation.where_clause } } })
     renderApp(handoff)

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
   useCallback,
@@ -40,6 +40,7 @@ const HISTORY_TURNS = 5
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<Entry[]>([])
+  const queryClient = useQueryClient()
   const [picked, setPicked] = useState<string | null>(null)
   const ref = useRef<Entry[]>([])
   ref.current = entries
@@ -65,6 +66,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try {
         const result = await api.ask({ question: q, model, history })
         patch(id, { state: 'done', result })
+        void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       } catch (e) {
         patch(id, {
           state: 'error',
@@ -72,7 +74,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         })
       }
     },
-    [model, patch],
+    [model, patch, queryClient],
   )
 
   const value = useMemo<SessionValue>(

@@ -31,8 +31,9 @@ from ..llm import MODELS, LLMError, NoRecording, recorded_models
 from ..nl2sql import ContextTurn, ask, recorded_questions
 from ..rules import RuleError, evaluate_rule, propose_rule, warm_window_totals
 from ..schema import schema_as_dict
+from ..spend import all_time
 from . import models as m
-from .evals import evals_router
+from .evals import evals_router, results_dir
 
 log = logging.getLogger(__name__)
 
@@ -161,6 +162,12 @@ def create_app(
         if settings.llm_mode != "replay":
             return {"questions": []}
         return {"questions": recorded_questions(*settings.replay_dirs)}
+
+    @app.get("/api/spend", response_model=m.SpendOut)
+    def spend() -> dict[str, Any]:
+        """All-time model spend on this machine: live answers and rules, plus live eval runs."""
+        s = all_time(settings.events_path, results_dir())
+        return {**asdict(s), "total_usd": s.total_usd}
 
     @app.post("/api/ask", response_model=m.AskOut)
     def ask_endpoint(body: m.AskIn, session: Session = None) -> dict[str, Any]:

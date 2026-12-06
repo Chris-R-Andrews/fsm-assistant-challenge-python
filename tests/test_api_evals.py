@@ -72,3 +72,18 @@ def test_latest_returns_newest_summary_without_items(client, results):
 def test_latest_falls_back_to_any_mode_without_a_live_run(client, results):
     _write(results, "20261205T000000Z-oracle", "oracle", 2_000)
     assert client.get("/api/evals/latest").json()["run"]["mode"] == "oracle"
+
+
+def test_spend_adds_live_eval_runs_and_has_no_paths(client, results):
+    d = results / "r-live"
+    d.mkdir()
+    doc = {
+        "run": {"mode": "live", "started_at": "2026-12-06T09:16:17+00:00", "out": "/home/x"},
+        "summary": {"models": [{"cost_total_usd": 0.4}, {"cost_total_usd": 0.29}]},
+    }
+    (d / "summary.json").write_text(json.dumps(doc))
+    body = client.get("/api/spend").json()
+    assert body["evals_usd"] == pytest.approx(0.69) and body["eval_runs"] == 1
+    assert body["total_usd"] == pytest.approx(body["app_usd"] + 0.69)
+    assert body["since"] == "2026-12-06T09:16:17+00:00"
+    assert set(body) == {"total_usd", "app_usd", "app_calls", "evals_usd", "eval_runs", "since"}

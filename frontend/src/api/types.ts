@@ -153,6 +153,18 @@ export interface ProposeOut {
   hand_authored: boolean
 }
 
+/** `GET /api/spend`: all-time model spend on this machine (event log + live eval runs). */
+export interface Spend {
+  total_usd: number
+  app_usd: number
+  /** Live answers and rule proposals with a cost. */
+  app_calls: number
+  evals_usd: number
+  eval_runs: number
+  /** Earliest timestamp counted (ISO 8601); null when nothing was spent. */
+  since: string | null
+}
+
 /** `GET /api/replay/questions`: recorded questions (replay mode); empty otherwise. */
 export interface ReplayQuestions {
   questions: string[]

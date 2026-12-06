@@ -194,6 +194,15 @@ class ReplayQuestionsOut(BaseModel):
     questions: list[str] = []
 
 
+class SpendOut(BaseModel):
+    total_usd: float
+    app_usd: float
+    app_calls: int
+    evals_usd: float
+    eval_runs: int
+    since: str | None = None
+
+
 class ErrorOut(BaseModel):
     """Body of every 4xx/5xx from this API: ``{"detail": {"error": ..., "reason": ...}}``."""
 

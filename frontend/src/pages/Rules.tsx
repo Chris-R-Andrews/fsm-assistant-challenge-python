@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, errorReason } from '../api/client'
@@ -57,6 +57,7 @@ export default function Rules() {
   const [draftWhere, setDraftWhere] = useState('')
   const [tab, setTab] = useState<'score' | 'match'>('score')
   const contextSql = handoff.contextSql ?? null
+  const queryClient = useQueryClient()
 
   const evaluate = useMutation({
     mutationFn: (where: string) => api.evaluateRule(where),
@@ -71,6 +72,7 @@ export default function Rules() {
   const propose = useMutation({
     mutationFn: (insight: string) => api.proposeRule({ insight, model, context_sql: contextSql }),
     onSuccess: (p, insight) => {
+      void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       setProposed(p)
       if (p.status === 'ok' && p.where_clause) {
         setRule({

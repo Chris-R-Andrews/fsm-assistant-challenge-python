@@ -100,7 +100,13 @@ one page per stage.
 - a **clarifying question** instead of a guess when the question is too vague to answer
   ("Show me the suspicious ones");
 - a **"Not in the data"** answer when the database cannot hold the answer (chargebacks, IP
-  addresses, 2018): it names what is missing and runs no SQL.
+  addresses, 2018): it names what is missing and runs no SQL;
+- an **explanation** when the question is about the data or the method rather than the figures
+  ("What's the difference between the discovery and holdout windows?"): answered in words, no SQL.
+
+The header shows the cost of this session and the **all-time spend** on this machine (live
+answers and rules from the usage log, plus live eval runs). The Anthropic API has no endpoint
+for the remaining credit balance; organisation-wide cost needs an Admin API key.
 
 Follow-up questions carry the recent history, so "now only online" works.
 

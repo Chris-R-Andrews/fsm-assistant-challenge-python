@@ -12,6 +12,15 @@ async function ask(question: string) {
 }
 
 describe('Explore: an answered rate question', () => {
+  it('shows the all-time spend next to the session cost, re-read after each answer', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askRate } })
+    renderApp()
+    const total = await screen.findByText('All time $0.73')
+    expect(total).toHaveAttribute('title', expect.stringContaining('live eval runs (1) $0.69'))
+    await ask(fx.askRate.question)
+    await waitFor(() => expect(calls.filter((c) => c.url.endsWith('/api/spend')).length).toBe(2))
+  })
+
   it('leads with the finding, draws the bar list with a base-rate line, and shows assumptions', async () => {
     mockApi({ 'POST /api/ask': { body: fx.askRate } })
     renderApp()

@@ -6,7 +6,7 @@
 // HAND-WRITTEN = built here because the backend cannot produce them in replay mode.
 // Re-capture with scripts in frontend/agent-guide.md ("Re-capturing fixtures").
 
-import type { AskOut, Health, Models, ProposeOut, QueryOut, ReplayQuestions, RuleEvaluation, Schema } from '../api/types'
+import type { AskOut, Health, Models, ProposeOut, QueryOut, ReplayQuestions, RuleEvaluation, Schema, Spend } from '../api/types'
 import askClarify from './raw/ask_clarify.json'
 import askHappy from './raw/ask_happy.json'
 import askNoRecording from './raw/ask_no_recording.json'
@@ -70,6 +70,15 @@ export const schemaOut = schema as Schema
 
 // ---- hand-written ----------------------------------------------------------------------------
 export const healthLive: Health = { ...healthReplay, llm_mode: 'live' }
+/** HAND-WRITTEN. All-time spend: the first live eval plus a few live answers. */
+export const spendOut: Spend = {
+  total_usd: 0.7312,
+  app_usd: 0.0452,
+  app_calls: 9,
+  evals_usd: 0.686,
+  eval_runs: 1,
+  since: '2026-12-06T09:16:17+00:00',
+}
 
 /** HAND-WRITTEN. 503 body when no API key is set in live mode. */
 export const errLlmUnavailable = {

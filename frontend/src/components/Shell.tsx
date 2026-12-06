@@ -15,6 +15,8 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 export function Shell() {
   const health = useQuery({ queryKey: ['health'], queryFn: api.health, retry: false })
   const { costUsd, questions } = useSession()
+  // Invalidated after each answer (lib/session) and rule proposal (pages/Rules), not on a timer.
+  const spend = useQuery({ queryKey: ['spend'], queryFn: api.spend, retry: false })
   const { rules } = useRuleBook()
   const mode = health.data?.llm_mode
   const replay = mode === 'replay'
@@ -51,6 +53,13 @@ export function Shell() {
             Session {fmtCost(costUsd)} · {plural(questions, 'question')}
             {rules.length > 0 && `, ${plural(rules.length, 'rule')}`}
           </span>
+          {spend.data && (
+            <span
+              title={`Live answers and rules (${spend.data.app_calls}) ${fmtCost(spend.data.app_usd)} + live eval runs (${spend.data.eval_runs}) ${fmtCost(spend.data.evals_usd)}, on this machine. Not counted: demo recordings and scripts. The API does not report the account balance.`}
+            >
+              All time {fmtCost(spend.data.total_usd)}
+            </span>
+          )}
         </div>
       </header>
 

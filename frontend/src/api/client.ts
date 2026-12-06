@@ -1,14 +1,15 @@
 import type {
   AskOut,
   AskRequest,
+  EvalsLatest,
   Health,
   Models,
   ProposeOut,
   QueryOut,
-  Schema,
-  RuleEvaluation,
   ReplayQuestions,
-  EvalsLatest,
+  RuleEvaluation,
+  Schema,
+  Spend,
 } from './types'
 
 /** An HTTP error from the API, normalised to `{error, reason}`. */
@@ -95,6 +96,7 @@ export const api = {
   models: () => request<Models>('/api/models'),
   replayQuestions: () => request<ReplayQuestions>('/api/replay/questions'),
   evalsLatest: () => request<EvalsLatest>('/api/evals/latest'),
+  spend: () => request<Spend>('/api/spend'),
   ask: (req: AskRequest) => post<AskOut>('/api/ask', req),
   /** `fromSql` is the answer's SQL being edited, so the server can log the edit. */
   query: (sql: string, fromSql?: string) =>
