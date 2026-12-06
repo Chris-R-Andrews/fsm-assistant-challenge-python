@@ -58,9 +58,9 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-54** Simplify follow-ups skipped as too large: share the repair loop between `ask` and `propose_rule`; generate `api/models.py` from the core dataclasses; pin sqlglot and drop version shims; use sqlglot `optimizer.scope` instead of `_visible_ctes` · backend helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-55** (in progress — helper: hand-authored demo set, accepted by you 2026-12-06) Replay demo is narrow: only 3 questions + 3 behaviour cases + 2 rule drafts are recorded, all hand-authored and Sonnet-only; the composer's third starter, the follow-up chips and *Create rule from finding* error in replay, and summaries are missing on the real DB. After the first live run, record real responses for a demo set (`FSM_LLM_MODE=record`) · README fact-check, 2026-12-06 · added 2026-12-06
 - [ ] **T-56** (in progress — helper, with T-55) No distinct "the data cannot answer this" state: unanswerable questions come back as a clarification, and the eval's decline category cannot tell the two apart · README fact-check, 2026-12-06 · added 2026-12-06
+- [ ] **T-59** Online metrics leftovers: post-deploy alert precision needs deployed rules (not measurable here); sessions are per browser tab, so a rule proposed in one tab and saved in another counts as saved without a proposal; the log has no rotation · metrics reviews, 2026-12-06 · added 2026-12-06
 - [ ] **T-46** Evals: `scorer.is_dangerous_sql` copies the guard's classification; give `GuardError` a kind (unsafe vs unknown name) and use it, so the two cannot drift · eval fix helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-47** Evals nits: `--only rule-03` (one insight id) is refused; write probes refuse only `data/data.db`, not other real DBs passed via `--db`; `leakage_reason` resolves aliases globally, not per scope; a relative-window velocity rule (`t2.date BETWEEN datetime(transactions.date,'-1 hour') AND transactions.date`) is wrongly flagged as period leakage · fresh code reviews, 2026-12-05 · added 2026-12-05
-- [ ] **T-48** (in progress — helper: event log + metrics script) Online metrics — log rule acceptance and SQL edit rate in the app (see `evals/agent-guide.md`), for the T-9 write-up · eval helper, 2026-12-05 · added 2026-12-05
 - [ ] **T-9** (in progress — written in README "Evaluation"; live results wait on T-24) Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · INTERVIEW_BRIEF.md §4 · added 2026-12-05
 
 ### Docs
@@ -68,6 +68,8 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
 ## Done
+
+- [x] **T-48** Online metrics — log rule acceptance and SQL edit rate in the app (see `evals/agent-guide.md`), for the T-9 write-up · eval helper, 2026-12-05 · added 2026-12-05 · done e9eae16: `var/events.jsonl` + `python -m evals.online`; tested offline only — real use waits on a live session
 
 - [x] **T-58** Self-host the fonts (Newsreader, Public Sans, JetBrains Mono) instead of Google Fonts, so replay mode makes no outbound call · review, accepted by you 2026-12-06 · added 2026-12-06 · done: bundled via @fontsource (OFL-1.1, no install scripts, npm audit 0); checked in the browser: no outside requests
 
