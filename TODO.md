@@ -35,11 +35,15 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 
 ### Assistant (MVP)
+- [ ] **T-64** Rules — warn when a rule flags no transactions; move the "Holds up" verdict (80% retention, 2× lift) into `rules.py` so API and rule evals share it (in progress — helper) · you, 2026-12-06
+- [ ] **T-65** Summaries — check every number in a summary appears in the result rows (rounding allowed); show the result on the answer card (in progress — helper) · you, 2026-12-06
 
 
 
 
 ### Frontend
+- [ ] **T-61** Evals page — drop the invented `EVAL_REPORT` numbers; show the captured oracle run or an empty state (in progress — helper) · you, 2026-12-06
+- [ ] **T-62** Replay labels — say "hand-authored demo response" and "placeholder" time/cost, not "recorded", when the fixture is hand-authored; replace the dark-web demo rule (column is all 0) (in progress — helper) · you, 2026-12-06
 
 
 - [ ] **T-36** Phone-width rough edges — slope chart labels ~9 px at 375 px; replay banner with its question list is tall on phone; bar-chart category labels truncate; Evals page not checked at phone width · polish helper · added 2026-12-05
@@ -63,6 +67,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-9** (in progress — written in README "Evaluation"; live results wait on T-24) Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · INTERVIEW_BRIEF.md §4 · added 2026-12-05
 
 ### Docs
+- [ ] **T-63** README — fix the unanswerable-state contradictions (line 94, line 363) and the stale line counts · you, 2026-12-06
 
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05
 
