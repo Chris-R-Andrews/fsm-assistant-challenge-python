@@ -1,0 +1,61 @@
+{
+  "key": "d291aac6b5e428e7b924",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Break down by month\", \"sql\": \"WITH c AS (SELECT STRFTIME('%Y-%m', date) AS month, transaction_type, COUNT(*) AS transaction_count FROM transactions WHERE date >= '2019-01-01' AND date < '2019-11-01' GROUP BY month, transaction_type), p AS (SELECT month, SUM(transaction_count) AS total FROM c GROUP BY month) SELECT c.month, c.transaction_type, c.transaction_count, ROUND(100.0 * c.transaction_count / p.total, 2) AS share_pct FROM c JOIN p ON p.month = c.month ORDER BY c.month, c.transaction_type LIMIT 100\", \"columns\": [\"month\", \"transaction_type\", \"transaction_count\", \"share_pct\"], \"rows\": [[\"2019-01\", \"Chip Transaction\", 83920, 71.05], [\"2019-01\", \"Online Transaction\", 14386, 12.18], [\"2019-01\", \"Swipe Transaction\", 19810, 16.77], [\"2019-02\", \"Chip Transaction\", 75523, 70.99], [\"2019-02\", \"Online Transaction\", 12824, 12.05], [\"2019-02\", \"Swipe Transaction\", 18038, 16.96], [\"2019-03\", \"Chip Transaction\", 84429, 71.22], [\"2019-03\", \"Online Transaction\", 14168, 11.95], [\"2019-03\", \"Swipe Transaction\", 19951, 16.83], [\"2019-04\", \"Chip Transaction\", 80974, 71.01], [\"2019-04\", \"Online Transaction\", 13678, 11.99], [\"2019-04\", \"Swipe Transaction\", 19382, 17.0], [\"2019-05\", \"Chip Transaction\", 83154, 70.52], [\"2019-05\", \"Online Transaction\", 14403, 12.21], [\"2019-05\", \"Swipe Transaction\", 20356, 17.26], [\"2019-06\", \"Chip Transaction\", 81755, 71.08], [\"2019-06\", \"Online Transaction\", 13964, 12.14], [\"2019-06\", \"Swipe Transaction\", 19295, 16.78], [\"2019-07\", \"Chip Transaction\", 84327, 70.92], [\"2019-07\", \"Online Transaction\", 14398, 12.11], [\"2019-07\", \"Swipe Transaction\", 20181, 16.97], [\"2019-08\", \"Chip Transaction\", 84414, 70.99], [\"2019-08\", \"Online Transaction\", 14265, 12.0], [\"2019-08\", \"Swipe Transaction\", 20226, 17.01], [\"2019-09\", \"Chip Transaction\", 81601, 71.1], [\"2019-09\", \"Online Transaction\", 13707, 11.94], [\"2019-09\", \"Swipe Transaction\", 19463, 16.96], [\"2019-10\", \"Chip Transaction\", 83083, 70.78], [\"2019-10\", \"Online Transaction\", 14194, 12.09], [\"2019-10\", \"Swipe Transaction\", 20097, 17.12]], \"rows_shown\": 30, \"row_count\": 30, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Chip transactions made up 70.52% to 71.22% of monthly volume from January to October 2019, with the peak of 84,429 in March and the low share in May. Swipe held 16.77% to 17.26% and online 11.94% to 12.21%, so the mix stayed stable across all 10 months. Chip counts ranged from 75,523 in February to 84,429 in March. The result was not truncated (30 rows).\"}",
+    "usage": {
+      "input_tokens": 1529,
+      "output_tokens": 146,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkHrSQB4np165AptDE4y"
+  }
+}

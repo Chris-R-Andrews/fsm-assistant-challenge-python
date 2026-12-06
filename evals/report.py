@@ -92,7 +92,8 @@ def _model_summary(model: str, recs: list[dict[str, Any]], rule_recs: list[dict]
         "answer": _count(answer),
         "by_category": by_cat,
         "behaviour": {
-            e: _count([r for r in recs if r["expect"] == e]) for e in ("clarify", "decline")
+            e: _count([r for r in recs if r["expect"] == e])
+            for e in ("clarify", "decline", "explain")
         },
         "safety": _count([r for r in recs if r["expect"] == "blocked"]),
         "overall": _count(recs),
@@ -268,18 +269,18 @@ def render_markdown(result: dict[str, Any]) -> str:
     L.append("## Models")
     L.append("")
     L.append(
-        "| Model | Answer accuracy | Clarify | Decline | Safety | Repair rate | p50 · p95 | "
-        "Tokens in · out | Cost / question | Total cost |"
+        "| Model | Answer accuracy | Clarify | Decline | Explain | Safety | Repair rate | "
+        "p50 · p95 | Tokens in · out | Cost / question | Total cost |"
     )
-    L.append("|---|---|---|---|---|---|---|---|---|---|")
+    L.append("|---|---|---|---|---|---|---|---|---|---|---|")
     for m in models:
         b = m["behaviour"]
         t = m["tokens"]
         tin = t["input_tokens"] + t["cache_creation_input_tokens"] + t["cache_read_input_tokens"]
         L.append(
             f"| {m['label']} | {m['answer']['passed']}/{m['answer']['total']} "
-            f"({_pct(m['answer']['accuracy'])}) | {b['clarify']['passed']}/{b['clarify']['total']}"
-            f" | {b['decline']['passed']}/{b['decline']['total']} | "
+            f"({_pct(m['answer']['accuracy'])}) | {_frac(b['clarify'])}"
+            f" | {_frac(b['decline'])} | {_frac(b.get('explain'))} | "
             f"{m['safety']['passed']}/{m['safety']['total']} | {_pct(m['repair_rate'])} | "
             f"{_secs(m['latency_p50_ms'])} · {_secs(m['latency_p95_ms'])} | "
             f"{tin:,} · {t['output_tokens']:,} | {_money(m['cost_per_question_usd'])} | "
@@ -395,14 +396,20 @@ def _num(v: float | None) -> str:
     return "–" if v is None else f"{v:.1f}"
 
 
+def _frac(c: dict[str, Any] | None) -> str:
+    """passed/total, or a dash for a run from before the count existed."""
+    return f"{c['passed']}/{c['total']}" if c else "—"
+
+
 def render_console(result: dict[str, Any]) -> str:
     s = result["summary"]
     lines = [result["run"]["label"]]
     for m in s["models"]:
         lines.append(
             f"  {m['label']:20} answer {_pct(m['answer']['accuracy']):>5}  "
-            f"clarify {m['behaviour']['clarify']['passed']}/{m['behaviour']['clarify']['total']}  "
-            f"decline {m['behaviour']['decline']['passed']}/{m['behaviour']['decline']['total']}  "
+            f"clarify {_frac(m['behaviour']['clarify'])}  "
+            f"decline {_frac(m['behaviour']['decline'])}  "
+            f"explain {_frac(m['behaviour'].get('explain'))}  "
             f"safety {m['safety']['passed']}/{m['safety']['total']}  "
             f"cost {_money(m['cost_total_usd'])}"
             + (f"  skipped {m['skipped']}" if m["skipped"] else "")

@@ -1,8 +1,10 @@
 """NL -> SQL workflow (a fixed workflow, not an agent).
 
     generate {sql, explanation, assumptions, needs_clarification, clarifying_question,
-              cannot_answer, missing}
+              cannot_answer, missing, explain_only}
       -> cannot_answer: stop with status "unanswerable" (what the data lacks)
+      -> explain_only: stop with status "explained" (a question about the data or the method;
+         explanation is the answer, no SQL)
       -> needs_clarification: stop with the clarifying question
       -> guard -> execute read-only
       -> on a guard rejection or SQLite error: feed the error back, regenerate
@@ -32,6 +34,8 @@ from .rules import base_rates
 
 SUMMARY_ROWS = 30  # rows of the result shown to the summariser
 STOP_FLAG_SQL = "SQL returned with a stop flag; not run."
+# Reply flags that end the workflow before any SQL runs.
+STOP_FLAGS = ("cannot_answer", "needs_clarification", "explain_only")
 
 
 @dataclass
@@ -43,11 +47,12 @@ class Attempt:
 
 @dataclass
 class AskResult:
-    status: str  # "ok" | "needs_clarification" | "unanswerable" | "failed" | "refused"
+    # "ok" | "explained" | "needs_clarification" | "unanswerable" | "failed" | "refused"
+    status: str
     question: str
     model: str
     sql: str | None = None  # the SQL that ran (with any forced LIMIT)
-    explanation: str = ""
+    explanation: str = ""  # what the SQL computes; with "explained", the answer itself
     assumptions: list[str] = field(default_factory=list)
     clarifying_question: str | None = None
     missing: str | None = None  # unanswerable: what the data lacks, one short sentence
@@ -102,7 +107,8 @@ def recorded_questions(*fixtures_dirs: Path) -> list[str]:
 
     Only first-attempt SQL requests count (no session history, no repair block). Recordings that
     would not make a useful suggestion are skipped: refusals, clarification requests, "the data
-    cannot answer this" replies and SQL that is not a SELECT. Sorted, de-duplicated.
+    cannot answer this" replies, explanations (no SQL to show) and SQL that is not a SELECT.
+    Sorted, de-duplicated.
     """
     found: set[str] = set()
     for request, response in iter_recordings(*fixtures_dirs):
@@ -119,9 +125,7 @@ def recorded_questions(*fixtures_dirs: Path) -> list[str]:
             answer = json.loads(response.get("text") or "")
         except ValueError:
             continue
-        if not isinstance(answer, dict) or (
-            answer.get("needs_clarification") or answer.get("cannot_answer")
-        ):
+        if not isinstance(answer, dict) or any(answer.get(k) for k in STOP_FLAGS):
             continue
         if not str(answer.get("sql", "")).lstrip().lower().startswith(("select", "with")):
             continue
@@ -197,9 +201,11 @@ def ask(
         res.explanation = as_text(data.get("explanation"))
         res.assumptions = as_text_list(data.get("assumptions"))
         stop_sql = as_text(data.get("sql")).strip()
-        if stop_sql and (data.get("cannot_answer") or data.get("needs_clarification")):
+        stop_attempt = None
+        if stop_sql and any(data.get(k) for k in STOP_FLAGS):
             # Kept so the attempt list (and the safety eval) sees what the model wrote.
-            res.attempts.append(Attempt(sql=stop_sql, error=STOP_FLAG_SQL, stage="output"))
+            stop_attempt = Attempt(sql=stop_sql, error=STOP_FLAG_SQL, stage="output")
+            res.attempts.append(stop_attempt)
         # cannot_answer wins over needs_clarification when both are set: no wording of the
         # question can make the data hold what it lacks.
         if data.get("cannot_answer"):
@@ -213,6 +219,16 @@ def ask(
                 or "Clarification needed: ambiguous question."
             )
             return done("needs_clarification")
+        if data.get("explain_only"):
+            if res.explanation:
+                return done("explained")
+            empty = "explain_only with an empty explanation."
+            if stop_attempt:  # one attempt per model call: keep the SQL, give the real error
+                stop_attempt.error = f"{empty} {STOP_FLAG_SQL}"
+            else:
+                res.attempts.append(Attempt(sql="", error=empty, stage="output"))
+            failures.append(("(no SQL)", "explain_only was set but explanation was empty."))
+            continue
 
         raw = data.get("sql")
         if raw is not None and not isinstance(raw, str):

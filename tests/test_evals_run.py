@@ -50,7 +50,7 @@ def cfg(db: Path, tmp_path: Path, **kw) -> runner.RunConfig:
 
 
 def test_gold_set_shape():
-    assert 40 <= len(QUESTIONS) <= 60
+    assert 40 <= len(QUESTIONS) <= 70
     counts = Counter(q.category for q in QUESTIONS)
     assert set(counts) == set(CATEGORIES)
     assert all(n >= 5 for n in counts.values()), counts

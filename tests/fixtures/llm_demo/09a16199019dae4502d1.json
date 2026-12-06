@@ -1,0 +1,61 @@
+{
+  "key": "09a16199019dae4502d1",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Does it hold in Aug–Oct?\", \"sql\": \"WITH t AS (SELECT transaction_type, CASE WHEN date >= '2019-08-01' THEN 'Aug-Oct' ELSE 'Jan-Jul' END AS period FROM transactions WHERE date >= '2019-01-01' AND date < '2019-11-01'), c AS (SELECT period, transaction_type, COUNT(*) AS transaction_count FROM t GROUP BY period, transaction_type), p AS (SELECT period, SUM(transaction_count) AS total FROM c GROUP BY period) SELECT c.period, c.transaction_type, c.transaction_count, ROUND(100.0 * c.transaction_count / p.total, 2) AS share_pct FROM c JOIN p ON p.period = c.period ORDER BY c.transaction_type, c.period LIMIT 100\", \"columns\": [\"period\", \"transaction_type\", \"transaction_count\", \"share_pct\"], \"rows\": [[\"Aug-Oct\", \"Chip Transaction\", 249098, 70.96], [\"Jan-Jul\", \"Chip Transaction\", 574082, 70.97], [\"Aug-Oct\", \"Online Transaction\", 42166, 12.01], [\"Jan-Jul\", \"Online Transaction\", 97821, 12.09], [\"Aug-Oct\", \"Swipe Transaction\", 59786, 17.03], [\"Jan-Jul\", \"Swipe Transaction\", 137013, 16.94]], \"rows_shown\": 6, \"row_count\": 6, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Transaction type mix in Aug–Oct is nearly identical to Jan–Jul. Chip Transactions are 70.96% (249,098) vs 70.97% (574,082), Online Transactions 12.01% (42,166) vs 12.09% (97,821), and Swipe Transactions 17.03% (59,786) vs 16.94% (137,013). Share differences are under 0.1 percentage points for every type. The result is complete (6 rows, not truncated).\"}",
+    "usage": {
+      "input_tokens": 1006,
+      "output_tokens": 164,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkHpxBkqNPMiLqsPvNML"
+  }
+}

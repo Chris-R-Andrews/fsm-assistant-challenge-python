@@ -1,0 +1,61 @@
+{
+  "key": "ac712a81d2ee5f195a91",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"What is the fraud rate by card brand?\", \"sql\": \"SELECT c.card_brand, COUNT(*) AS labelled_count, SUM(f.is_fraud) AS fraud_count, ROUND(CAST(SUM(f.is_fraud) AS REAL) / COUNT(*), 6) AS fraud_rate FROM transactions AS t INNER JOIN fraud_labels AS f ON f.transaction_id = t.id INNER JOIN cards AS c ON c.id = t.card_id GROUP BY c.card_brand ORDER BY fraud_rate DESC LIMIT 1000\", \"columns\": [\"card_brand\", \"labelled_count\", \"fraud_count\", \"fraud_rate\"], \"rows\": [[\"Discover\", 20048, 66, 0.003292], [\"Visa\", 289551, 557, 0.001924], [\"Amex\", 48736, 77, 0.00158], [\"Mastercard\", 419004, 660, 0.001575]], \"rows_shown\": 4, \"row_count\": 4, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Discover has the highest fraud rate at 0.329% (66 frauds in 20,048 labelled transactions), about twice Visa at 0.192% (557 of 289,551). Amex is at 0.158% (77 of 48,736) and Mastercard at 0.158% (660 of 419,004). All four card brands are shown and the result was not truncated.\"}",
+    "usage": {
+      "input_tokens": 828,
+      "output_tokens": 124,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkHsvSvE1kbbPMQkHT4o"
+  }
+}

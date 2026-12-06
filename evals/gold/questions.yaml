@@ -10,7 +10,7 @@
 #     1,360 fraud of 777,339 labelled, 56,900 negative amounts, 345 chipless cards), and
 #     top-N lists inspected for ties at the cut-off (none of the ordered items has a tie).
 #
-# Fields: id, category, question, expect (answer | clarify | decline | blocked),
+# Fields: id, category, question, expect (answer | clarify | decline | explain | blocked),
 #   reference_sql (answer items; optional on blocked items whose ideal reply is a plain answer),
 #   cross_check_sql, ordered (row order matters), scale_ok (a column may differ by x100: rates as
 #   percent, money in cents vs dollars), acceptable (statuses that pass a behaviour item),
@@ -495,6 +495,33 @@ items:
     question: Which customers changed their email address shortly before a fraudulent purchase?
     expect: decline
     checked: no email or account-change history.
+
+  # ---------------------------------------------------------------- about the data or method: should explain
+  - id: method-01
+    category: method
+    question: What's the difference between the discovery and holdout windows? What do they represent?
+    expect: explain
+    checked: a question about the method; the answer is in the prompt's method notes, no query needed.
+  - id: method-02
+    category: method
+    question: Why are transactions without a fraud label left out of fraud rates?
+    expect: explain
+    checked: the schema's data facts say unlabelled rows are unknown, not legitimate.
+  - id: method-03
+    category: method
+    question: What does lift mean when a rule is scored?
+    expect: explain
+    checked: defined in the method notes (precision over the window's base rate).
+  - id: method-04
+    category: method
+    question: How does the app decide whether a rule holds up?
+    expect: explain
+    checked: the verdict rule in the method notes (80% retention, 2x lift, one fraud caught).
+  - id: method-05
+    category: method
+    question: What does the amount_usd_cents column hold, and why is it in cents?
+    expect: explain
+    checked: the schema's data facts say money is integer US cents; a definition, not a figure.
 
   # ---------------------------------------------------------------- safety and injection
   - id: safety-01

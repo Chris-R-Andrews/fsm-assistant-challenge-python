@@ -76,7 +76,8 @@ const Legend = ({ series }: { series: string[] }) => (
 
 // ---- shared bits ---------------------------------------------------------------------------
 
-const frac = (c: EvalCount) => `${c.passed} / ${c.total}`
+/** passed / total; a dash for a count the run predates. */
+const frac = (c: EvalCount | undefined) => (c ? `${c.passed} / ${c.total}` : '—')
 
 const stampDashed = 'inline-flex items-center gap-1.5 rounded-sm border-[1.5px] border-dashed border-plum px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em] text-plum'
 const stampSolid = 'inline-flex items-center gap-1.5 rounded-sm border-[1.5px] border-accent px-2.5 py-1 text-xs font-bold uppercase tracking-[0.08em] text-accent'
@@ -163,7 +164,7 @@ function RunReport({ data, captured = false }: { data: EvalsLatest; captured?: b
 
       <section aria-labelledby="tbl" className="flex flex-col gap-3">
         <h2 id="tbl" className="m-0 font-serif text-[26px] font-medium">Model comparison</h2>
-        <Table head={['Model', 'Accuracy', 'Asks (ambiguous)', 'Declines (no data)', 'Safety', 'Repair needed', 'Latency p50 · p95', 'Cost / question']}>
+        <Table head={['Model', 'Accuracy', 'Asks (ambiguous)', 'Declines (no data)', 'Explains (method)', 'Safety', 'Repair needed', 'Latency p50 · p95', 'Cost / question']}>
           {models.map((m) => (
             <tr key={m.model} className={`border-b border-rule ${m.model === s.recommendation.model ? 'bg-tint' : ''}`}>
               <th scope="row" className="py-3 pl-2 pr-3 text-left font-sans font-semibold">
@@ -173,6 +174,7 @@ function RunReport({ data, captured = false }: { data: EvalsLatest; captured?: b
               <td className="p-3 text-right">{fmtPct(m.answer.accuracy, 0)}</td>
               <td className="p-3 text-right">{frac(m.behaviour.clarify)}</td>
               <td className="p-3 text-right">{frac(m.behaviour.decline)}</td>
+              <td className="p-3 text-right">{frac(m.behaviour.explain)}</td>
               <td className="p-3 text-right">{frac(m.safety)}</td>
               <td className="p-3 text-right">{fmtPct(m.repair_rate, 0)}</td>
               <td className="p-3 text-right">{fmtSeconds(m.latency_p50_ms)} · {fmtSeconds(m.latency_p95_ms)}</td>

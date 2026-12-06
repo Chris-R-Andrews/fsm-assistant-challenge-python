@@ -40,6 +40,7 @@ def _sql(sql: str, explanation: str, assumptions: list[str] | None = None) -> di
         "clarifying_question": "",
         "cannot_answer": False,
         "missing": "",
+        "explain_only": False,
     }
 
 
@@ -52,6 +53,20 @@ def _cannot_answer(missing: str, explanation: str = "") -> dict[str, Any]:
         "clarifying_question": "",
         "cannot_answer": True,
         "missing": missing,
+        "explain_only": False,
+    }
+
+
+def _explain(explanation: str) -> dict[str, Any]:
+    return {
+        "sql": "",
+        "explanation": explanation,
+        "assumptions": [],
+        "needs_clarification": False,
+        "clarifying_question": "",
+        "cannot_answer": False,
+        "missing": "",
+        "explain_only": True,
     }
 
 
@@ -139,7 +154,20 @@ ASK_SCENARIOS = [
                 "high value, failed with errors such as Bad CVV, or something else?",
                 "cannot_answer": False,
                 "missing": "",
+                "explain_only": False,
             }
+        ],
+    ),
+    AskScenario(
+        name="explained",
+        question="What's the difference between the discovery and holdout windows?",
+        responses=[
+            _explain(
+                "The discovery window (2019-01-01 to 2019-07-31) is where patterns are found and "
+                "rules are drafted. The holdout window (2019-08-01 to 2019-10-31) is later data "
+                "the rule never saw; scoring it there unchanged shows whether the rule would "
+                "still work on future traffic."
+            )
         ],
     ),
     AskScenario(

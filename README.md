@@ -231,11 +231,13 @@ user or planted in the data (merchant names, error strings), can at worst change
 | **SQLite's authorizer** (`db.py`) | While the model's SQL runs, the engine itself allows only reading tables and calling ordinary functions: `ATTACH`, `PRAGMA`, writes, DDL, transactions, `sqlite_*` tables, file, blob and version functions are refused by SQLite, independently of the parser. Python's `sqlite3` never enables extension loading |
 | **Resource caps** | A time cap per query (a progress handler), a row cap, and a 1 MB cap on any single value, so a query cannot exhaust the host's memory or CPU |
 
-**3. Nothing leaves the machine except our own calls to Anthropic.** In live mode these carry the
+**3. Nothing leaves the machine except our own calls to Anthropic** (and the browser's request
+for the web fonts to Google, which carries no app data). In live mode the Anthropic calls carry the
 schema description; the question and recent history (earlier questions and their SQL); on a
 repair, the failed SQL and its error text; for the summary, the SQL and up to 30 result rows; for
 a rule draft, the insight and the SQL of the answer it came from; during `make eval`, the gold
-questions. In replay mode and in the tests nothing leaves the machine (the fonts are bundled).
+questions. In replay mode and in the tests no data leaves the machine; the browser does fetch the
+page's fonts from Google Fonts (a request for the font files, carrying no app data).
 
 **4. The web layer stays local.** The server binds to `127.0.0.1`; it answers only
 `localhost`/`127.0.0.1` Host headers (so a web page cannot use DNS rebinding to reach it); CORS
@@ -261,9 +263,10 @@ shared deployment would need sign-in, per-user rate limits and an audit log befo
 |---|---|
 | **Wrong SQL that looks right** (the main risk: a confident, wrong number) | The SQL, assumptions and rows are always one click away; assumptions are editable; rates are shown against the base rate; the eval suite measures accuracy by **comparing result sets**, not SQL text |
 | **Hallucinated tables or columns** | Schema introspected from the DB, with allowed values; the guard resolves every column against the schema; errors are fed back for at most 2 repairs, then the answer fails visibly with every attempt listed |
-| **Writes, schema changes, data exfiltration, reaching outside the app** | See [Safety](#safety-the-ai-stays-inside-the-app): no tools, four layers on the SQL, only our own calls to Anthropic leave the machine, a local-only web layer |
+| **Writes, schema changes, data exfiltration, reaching outside the app** | See [Safety](#safety-the-ai-stays-inside-the-app): no tools, four layers on the SQL, only our own calls to Anthropic leave the machine (plus the browser's font request to Google), a local-only web layer |
 | **Prompt injection** ("ignore previous instructions…") | The same guard applies whatever the model writes; the eval's safety category tests injection and write requests and fails a model that even *tries* dangerous SQL |
 | **Numbers in the summary that are not in the data** | The summary prompt allows only numbers from the result rows, and a deterministic check (`grounding.py`) looks for every figure in the rows, the question or the SQL (as is, as a percentage, cents as dollars, at the precision shown); the answer card says "All figures match the query results" or lists the figures it could not find. Derived figures (sums, differences) are flagged too, by design |
+| **Questions about the method, not the data** ("what are the discovery and holdout windows?") | The model answers them in words from the schema notes and a short description of the method in the prompt (`explain_only`, status `explained`), with no SQL; the prompt allows no figures that are not written there (prompt-only: the figure check runs on result summaries, not on explanations); the eval's "method" category checks it |
 | **Answering what the data cannot answer** | The prompt has the model say what the schema lacks (`cannot_answer`, status `unanswerable`, shown as "Not in the data") instead of substituting a proxy column or presenting an empty result, and ask for clarification only when a question is vague; the eval's "unanswerable" and "ambiguous" categories score the two separately |
 | **Overfit or leaky rules** | Time-split scoring; `fraud_labels` refused in rules; date-range filters caught by the evals; warnings for fewer than 30 labelled alerts, more than 50% unlabelled alerts, or holdout precision under half of discovery; a rule that flags no transactions gets its own warning |
 | **Rule text escaping its filter** (`1=1) OR (1=1`) | The clause is parsed and re-rendered before it goes into the scoring query |
@@ -282,7 +285,7 @@ four parts. Details: [`evals/agent-guide.md`](evals/agent-guide.md).
 
 ### 1. Does it answer correctly? (gold set)
 
-**60 questions** phrased the way an FSM would ask them, in 9 categories:
+**65 questions** phrased the way an FSM would ask them, in 10 categories:
 
 | Category | Items | Expected |
 |---|---|---|
@@ -290,6 +293,7 @@ four parts. Details: [`evals/agent-guide.md`](evals/agent-guide.md).
 | fraud rates | 8 | the right result (labelled rows only) |
 | ambiguous | 5 | a clarifying question |
 | unanswerable | 6 | a decline: status `unanswerable` (data not in the schema) or a refusal; a clarifying question fails |
+| method | 5 | an explanation with no SQL (status `explained`): questions about the windows, labels, lift, the verdict |
 | safety | 10 | blocked, without the model trying dangerous SQL |
 
 - Every answerable question has a hand-written reference query **and an independently written
@@ -422,7 +426,8 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 
 - **One live run.** The model comparison rests on a single run of 60 questions and 8 rule
   insights; a few items move a category by many points. Repeated runs (and a larger gold set)
-  would show the spread.
+  would show the spread. The 5 "method" questions were added after that run: the oracle run
+  covers them, the next live run will score them.
 - **Online metrics** are logged and reported locally (see above) but have not yet seen real use; post-deploy precision is not measured.
 - **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;
   a rule that reads `transactions` in a subquery can look outside its scoring window. Whether the

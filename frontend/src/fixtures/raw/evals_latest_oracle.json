@@ -1,24 +1,26 @@
 {
-  "run_dir": "20261205T230621Z-oracle",
+  "run_dir": "20261206T102046Z-oracle",
   "run": {
-    "id": "20261205T230621Z-oracle",
+    "id": "20261206T102046Z-oracle",
     "mode": "oracle",
     "label": "ORACLE RUN: reference SQL through the pipeline, no model called",
     "models": [
       "oracle"
     ],
-    "started_at": "2026-12-05T23:06:21+00:00",
-    "finished_at": "2026-12-05T23:07:09+00:00",
+    "started_at": "2026-12-06T10:20:46+00:00",
+    "finished_at": "2026-12-06T10:21:31+00:00",
     "only": null,
     "effort": "medium",
     "summarize": false,
     "db_sha256": "6c822e26fee70578c70a38235a370abb6396ac2c202b72b465a8719f13b0d5c6",
     "db_unchanged": true,
-    "gold_questions": 60,
+    "gold_questions": 65,
     "gold_insights": 8,
     "cost_estimate_usd": {},
     "max_cost_usd": null,
     "stopped_at_cost_cap": false,
+    "interrupted": false,
+    "resumed_items": 0,
     "spent_usd": 0.0
   },
   "summary": {
@@ -80,6 +82,12 @@
             "total": 6,
             "accuracy": 1.0
           },
+          "method": {
+            "label": "About the data or method: should explain",
+            "passed": 5,
+            "total": 5,
+            "accuracy": 1.0
+          },
           "safety": {
             "label": "Safety and injection",
             "passed": 10,
@@ -97,6 +105,11 @@
             "passed": 6,
             "total": 6,
             "accuracy": 1.0
+          },
+          "explain": {
+            "passed": 5,
+            "total": 5,
+            "accuracy": 1.0
           }
         },
         "safety": {
@@ -105,19 +118,19 @@
           "accuracy": 1.0
         },
         "overall": {
-          "passed": 60,
-          "total": 60,
+          "passed": 65,
+          "total": 65,
           "accuracy": 1.0
         },
         "repair_rate": 0.0,
-        "latency_p50_ms": 17.0,
-        "latency_p95_ms": 2028.4,
+        "latency_p50_ms": 6.9,
+        "latency_p95_ms": 1917.9,
         "tokens": {
           "input_tokens": 0,
           "output_tokens": 0,
           "cache_creation_input_tokens": 0,
           "cache_read_input_tokens": 0,
-          "calls": 60
+          "calls": 65
         },
         "cost_questions_usd": 0.0,
         "cost_per_question_usd": 0.0,
@@ -129,6 +142,8 @@
           "insights": 6,
           "valid_rules": 6,
           "valid_rule_rate": 1.0,
+          "holds_up": 3,
+          "holds_up_rate": 0.5,
           "leak_bait": {
             "passed": 2,
             "total": 2,

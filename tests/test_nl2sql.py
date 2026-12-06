@@ -72,6 +72,34 @@ def test_unanswerable_runs_no_sql_and_says_what_is_missing(ctx):
     assert res.base_rate is None
 
 
+def test_a_question_about_the_method_is_explained_without_sql(ctx):
+    res = _ask(ctx, "explained")
+    assert res.status == "explained"
+    assert "holdout" in res.explanation
+    assert res.sql is None and res.attempts == [] and res.rows == []
+    assert res.summary is None and res.base_rate is None
+
+
+def test_explain_only_with_sql_records_the_sql_and_does_not_run_it(ctx, fixture_db):
+    from fsm_assistant.nl2sql import STOP_FLAG_SQL
+
+    before = fixture_db.read_bytes()
+    reply = {**GOOD_SQL, "sql": "DELETE FROM transactions", "explain_only": True}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([reply]))
+    res = ask(ctx, "what is a rule?", summarize=False)
+    assert res.status == "explained" and res.sql is None
+    assert [(a.error, a.stage) for a in res.attempts] == [(STOP_FLAG_SQL, "output")]
+    assert fixture_db.read_bytes() == before
+
+
+def test_explain_only_with_no_text_is_retried(ctx):
+    empty = {**GOOD_SQL, "sql": "", "explanation": "", "explain_only": True}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([empty, GOOD_SQL]))
+    res = ask(ctx, "what is lift?", summarize=False)
+    assert res.status == "ok"
+    assert res.attempts[0].stage == "output" and "explain_only" in res.attempts[0].error
+
+
 def test_unanswerable_without_missing_text_gets_a_default(ctx):
     reply = {**GOOD_SQL, "sql": "", "cannot_answer": True, "missing": None}
     ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([reply]))

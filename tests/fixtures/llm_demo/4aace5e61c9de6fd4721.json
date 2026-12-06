@@ -68,13 +68,13 @@
     "model": "claude-sonnet-5-5",
     "stop_reason": "end_turn",
     "stop_details": null,
-    "text": "{\"where_clause\":\"transaction_type = 'Chip Transaction' AND amount_usd_cents >= 50000\",\"rationale\":\"Large chip-present payments can indicate counterfeit or cloned-card use, or compromised terminals, where fraudsters cash out high values. The rule may over-flag legitimate big-ticket purchases such as electronics, travel or furniture made in person by genuine cardholders.\",\"assumptions\":[\"'Large' means $500 or more (50000 cents); the threshold is a judgement call and should be tuned.\",\"'Chip payments' means transaction_type = 'Chip Transaction'.\",\"Refunds (negative amounts) are excluded by the positive amount threshold.\",\"Fraud rates are measured on labelled transactions only; unlabelled transactions are treated as unknown.\"],\"needs_clarification\":false,\"clarifying_question\":\"\"}",
+    "text": "{\"where_clause\":\"transaction_type = 'Chip Transaction' AND amount_usd_cents >= 50000\",\"rationale\":\"Large chip-present payments are unusual relative to typical card spend, and fraudsters using cloned or stolen cards may attempt high-value purchases. The rule may over-flag legitimate big-ticket purchases such as electronics, travel or furniture, which are common for high-income customers.\",\"assumptions\":[\"'Large' means an amount of $500 or more (50000 cents).\",\"'Chip payments' means transaction_type = 'Chip Transaction'.\",\"Refunds (negative amounts) are excluded by the positive threshold.\",\"Fraud rates are evaluated on labelled transactions only; unlabelled rows are treated as unknown.\"],\"needs_clarification\":false,\"clarifying_question\":\"\"}",
     "usage": {
       "input_tokens": 19,
-      "output_tokens": 285,
+      "output_tokens": 273,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 2365
     },
-    "request_id": "req_011ChkGT5zLAgXbF2VEozbCy"
+    "request_id": "req_011ChkJ3dqKAJJsySyQG7SiU"
   }
 }

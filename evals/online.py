@@ -22,7 +22,7 @@ from fsm_assistant.events import EVENT_FIELDS, type_ok
 DEFAULT_EVENTS = REPO_ROOT / "var" / "events.jsonl"
 DEFAULT_OUT = REPO_ROOT / "var" / "online-report.md"
 # "unanswerable": the data cannot answer the question (T-56).
-RATE_STATUSES = ("needs_clarification", "unanswerable", "refused", "failed", "error")
+RATE_STATUSES = ("explained", "needs_clarification", "unanswerable", "refused", "failed", "error")
 NO_SESSION = "(no session)"
 
 

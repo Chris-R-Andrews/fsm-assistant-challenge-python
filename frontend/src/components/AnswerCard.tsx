@@ -227,6 +227,23 @@ function Refused({ r }: { r: AskOut }) {
   )
 }
 
+/** A question about the data or the method: answered from the schema notes, no SQL. */
+function Explained({ r }: { r: AskOut }) {
+  const label = useModelLabel(r.model)
+  return (
+    <>
+      <p className="m-0 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-ink2">
+        <CheckIcon className="text-accent" />
+        <span>
+          About the data and method · no SQL run · answered in {fmtSeconds(r.latency_ms)} · {label}
+          {r.replayed && (r.hand_authored ? ' · hand-authored demo response' : ' · recorded response')}
+        </span>
+      </p>
+      <Finding text={r.explanation} />
+    </>
+  )
+}
+
 function Unanswerable({ r }: { r: AskOut }) {
   return (
     <>
@@ -304,6 +321,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     if (!r) return null
     if (r.status === 'needs_clarification') return <Clarify entry={entry} r={r} />
     if (r.status === 'unanswerable') return <Unanswerable r={r} />
+    if (r.status === 'explained') return <Explained r={r} />
     if (r.status === 'refused') return <Refused r={r} />
     if (r.status === 'failed') return <Stopped entry={entry} r={r} />
     // ok

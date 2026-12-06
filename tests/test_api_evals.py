@@ -29,7 +29,12 @@ def _write(root: Path, name: str, mode: str, mtime: float) -> None:
     d = root / name
     d.mkdir()
     doc = {
-        "run": {"mode": mode, "label": f"{mode} run", "db_path": "/home/someone/var/fsm.db"},
+        "run": {
+            "mode": mode,
+            "label": f"{mode} run",
+            "db_path": "/home/someone/var/fsm.db",
+            "out": "/home/someone/evals/results/x",
+        },
         "summary": {"models": [{"model": mode}]},
         "items": [{"id": "big list, not returned"}],
     }
@@ -58,7 +63,7 @@ def test_latest_returns_newest_summary_without_items(client, results):
     oracle = client.get("/api/evals/latest", params={"mode": "oracle"}).json()
     assert oracle["run_dir"] == "20261205T000000Z-oracle"
     assert "items" not in body
-    assert "db_path" not in body["run"]  # no local filesystem paths over HTTP
+    assert "db_path" not in body["run"] and "out" not in body["run"]  # no local paths
 
     live = client.get("/api/evals/latest", params={"mode": "live"}).json()
     assert live["run_dir"] == "20261201T000000Z-live"

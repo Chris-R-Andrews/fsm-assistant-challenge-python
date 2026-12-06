@@ -172,6 +172,16 @@ describe('Explore: answer states', () => {
     expect(screen.queryByText('Create a rule')).toBeNull()
   })
 
+  it('answers a question about the method as an explanation, not a refusal', async () => {
+    mockApi({ 'POST /api/ask': { body: fx.askExplained } })
+    renderApp()
+    await ask(fx.askExplained.question)
+    expect(await screen.findByText(/About the data and method · no SQL run/)).toBeInTheDocument()
+    expect(screen.getByText(/2019-08-01 to 2019-10-31/)).toBeInTheDocument()
+    expect(screen.queryByText(/Not in the data/)).toBeNull()
+    expect(screen.queryByText('Create a rule')).toBeNull()
+  })
+
   it('shows what the data lacks for an unanswerable question, with no answer box', async () => {
     mockApi({ 'POST /api/ask': { body: fx.askUnanswerable } })
     renderApp()

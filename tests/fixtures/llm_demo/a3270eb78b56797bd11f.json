@@ -1,0 +1,61 @@
+{
+  "key": "a3270eb78b56797bd11f",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Break down by month\", \"sql\": \"SELECT STRFTIME('%Y-%m', t.date) AS month, mc.mcc, mc.description, COUNT(*) AS labelled_count, SUM(fl.is_fraud) AS fraud_count, ROUND(100.0 * SUM(fl.is_fraud) / COUNT(*), 3) AS fraud_rate_pct FROM transactions AS t INNER JOIN fraud_labels AS fl ON fl.transaction_id = t.id INNER JOIN merchants AS m ON m.id = t.merchant_id INNER JOIN mcc_codes AS mc ON mc.mcc = m.mcc WHERE t.date >= '2019-01-01' AND t.date < '2019-11-01' AND mc.mcc IN (SELECT mcc FROM (SELECT mc2.mcc AS mcc FROM transactions AS t2 INNER JOIN fraud_labels AS fl2 ON fl2.transaction_id = t2.id INNER JOIN merchants AS m2 ON m2.id = t2.merchant_id INNER JOIN mcc_codes AS mc2 ON mc2.mcc = m2.mcc WHERE t2.date >= '2019-01-01' AND t2.date < '2019-08-01' GROUP BY mc2.mcc ORDER BY 100.0 * SUM(fl2.is_fraud) / COUNT(*) DESC, COUNT(*) DESC LIMIT 5)) GROUP BY month, mc.mcc, mc.description ORDER BY mc.mcc, month LIMIT 100\", \"columns\": [\"month\", \"mcc\", \"description\", \"labelled_count\", \"fraud_count\", \"fraud_rate_pct\"], \"rows\": [[\"2019-01\", 3005, \"Miscellaneous Metal Fabrication\", 4, 1, 25.0], [\"2019-02\", 3005, \"Miscellaneous Metal Fabrication\", 2, 0, 0.0], [\"2019-03\", 3005, \"Miscellaneous Metal Fabrication\", 1, 0, 0.0], [\"2019-04\", 3005, \"Miscellaneous Metal Fabrication\", 2, 0, 0.0], [\"2019-05\", 3005, \"Miscellaneous Metal Fabrication\", 6, 2, 33.333], [\"2019-06\", 3005, \"Miscellaneous Metal Fabrication\", 4, 0, 0.0], [\"2019-07\", 3005, \"Miscellaneous Metal Fabrication\", 1, 0, 0.0], [\"2019-08\", 3005, \"Miscellaneous Metal Fabrication\", 2, 0, 0.0], [\"2019-10\", 3005, \"Miscellaneous Metal Fabrication\", 1, 0, 0.0], [\"2019-01\", 3006, \"Miscellaneous Fabricated Metal Products\", 3, 2, 66.667], [\"2019-03\", 3006, \"Miscellaneous Fabricated Metal Products\", 1, 0, 0.0], [\"2019-04\", 3006, \"Miscellaneous Fabricated Metal Products\", 2, 0, 0.0], [\"2019-05\", 3006, \"Miscellaneous Fabricated Metal Products\", 2, 0, 0.0], [\"2019-06\", 3006, \"Miscellaneous Fabricated Metal Products\", 2, 0, 0.0], [\"2019-08\", 3006, \"Miscellaneous Fabricated Metal Products\", 2, 1, 50.0], [\"2019-01\", 5045, \"Computers, Computer Peripheral Equipment\", 22, 3, 13.636], [\"2019-02\", 5045, \"Computers, Computer Peripheral Equipment\", 11, 3, 27.273], [\"2019-03\", 5045, \"Computers, Computer Peripheral Equipment\", 20, 4, 20.0], [\"2019-04\", 5045, \"Computers, Computer Peripheral Equipment\", 22, 3, 13.636], [\"2019-05\", 5045, \"Computers, Computer Peripheral Equipment\", 21, 6, 28.571], [\"2019-06\", 5045, \"Computers, Computer Peripheral Equipment\", 14, 3, 21.429], [\"2019-07\", 5045, \"Computers, Computer Peripheral Equipment\", 20, 4, 20.0], [\"2019-08\", 5045, \"Computers, Computer Peripheral Equipment\", 17, 4, 23.529], [\"2019-09\", 5045, \"Computers, Computer Peripheral Equipment\", 11, 4, 36.364], [\"2019-10\", 5045, \"Computers, Computer Peripheral Equipment\", 23, 6, 26.087], [\"2019-01\", 5712, \"Furniture, Home Furnishings, and Equipment Stores\", 23, 0, 0.0], [\"2019-02\", 5712, \"Furniture, Home Furnishings, and Equipment Stores\", 22, 3, 13.636], [\"2019-03\", 5712, \"Furniture, Home Furnishings, and Equipment Stores\", 34, 5, 14.706], [\"2019-04\", 5712, \"Furniture, Home Furnishings, and Equipment Stores\", 19, 5, 26.316], [\"2019-05\", 5712, \"Furniture, Home Furnishings, and Equipment Stores\", 23, 4, 17.391]], \"rows_shown\": 30, \"row_count\": 44, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"MCC 5045 (Computers, Computer Peripheral Equipment) has the largest volume and a steady fraud rate, ranging from 13.636% (Jan, Apr) to 36.364% (Sep, 11 labelled transactions), with 6 frauds in both May and Oct. Small MCCs are volatile: 3006 hit 66.667% in Jan (2 of 3) and 3005 hit 33.333% in May (2 of 6), but both have 1 to 6 labelled transactions per month. The result is incomplete: only 30 of 44 rows are shown, so MCC 5712 stops at May and a fifth MCC's later months are missing, even though the result is flagged as not truncated.\"}",
+    "usage": {
+      "input_tokens": 2323,
+      "output_tokens": 240,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkHzvtttnxTJT6MWjJ5A"
+  }
+}

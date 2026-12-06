@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-Status = Literal["ok", "needs_clarification", "unanswerable", "failed", "refused"]
+Status = Literal["ok", "explained", "needs_clarification", "unanswerable", "failed", "refused"]
 
 
 class UsageOut(BaseModel):

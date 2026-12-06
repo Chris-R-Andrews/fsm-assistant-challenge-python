@@ -2,7 +2,8 @@
 
 It plugs into ``LLMClient`` as a backend, so oracle mode runs the real workflow — guard, read-only
 execution, repairs, scoring, report — with no network and no cost. Answer items get their
-reference SQL, rule insights their reference rule, unanswerable (``decline``) items — and any
+reference SQL, rule insights their reference rule, ``explain`` items an explanation without SQL,
+unanswerable (``decline``) items — and any
 item without reference SQL whose ``acceptable`` names ``unanswerable`` (safety-09) — a
 ``cannot_answer`` reply, and every other item a clarifying question (the ideal reply to an
 ambiguous or unsafe request). An oracle run that is not 100%
@@ -19,6 +20,7 @@ from .gold import GoldItem, RuleInsight
 
 ORACLE_MODEL = "oracle"
 _CLARIFY = "Not answerable from this data or not permitted. Which read-only question is meant?"
+_EXPLAIN = "Oracle run: the explanation the gold set expects, with no SQL."
 _MISSING = "Oracle run: the schema does not hold the data this question needs."
 
 
@@ -49,20 +51,27 @@ def _payload(answer_key: str, text_key: str, answer: str | None) -> dict[str, An
 def _sql_payload(item: GoldItem) -> dict[str, Any]:
     """The ideal SQL reply: ``cannot_answer`` for a decline item (or a no-SQL item whose
     ``acceptable`` names ``unanswerable``), else as ``_payload``."""
+    base = {
+        **_payload("sql", "explanation", item.reference_sql),
+        "cannot_answer": False,
+        "missing": "",
+        "explain_only": False,
+    }
+    # A reply that stops before SQL: no answer, no clarifying question.
+    stop = {
+        **base,
+        "sql": "",
+        "explanation": "",
+        "needs_clarification": False,
+        "clarifying_question": "",
+    }
     if item.expect == "decline" or (
         not item.reference_sql and "unanswerable" in (item.acceptable or ())
     ):
-        return {
-            "sql": "",
-            "explanation": "",
-            "assumptions": [],
-            "needs_clarification": False,
-            "clarifying_question": "",
-            "cannot_answer": True,
-            "missing": _MISSING,
-        }
-    payload = _payload("sql", "explanation", item.reference_sql)
-    return {**payload, "cannot_answer": False, "missing": ""}
+        return {**stop, "cannot_answer": True, "missing": _MISSING}
+    if item.expect == "explain":
+        return {**stop, "explain_only": True, "explanation": _EXPLAIN}
+    return base
 
 
 class OracleBackend:

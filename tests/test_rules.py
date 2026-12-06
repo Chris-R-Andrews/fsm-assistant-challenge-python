@@ -253,3 +253,13 @@ def test_propose_non_string_where_clause_is_an_output_failure(ctx):
     assert prop.status == "ok"
     assert "not a string" in prop.attempts[0]["error"]
     assert prop.rationale == "" and prop.assumptions == []
+
+
+def test_the_prompt_method_notes_quote_the_verdict_thresholds():
+    # The SQL prompt explains the verdict in words ("explained" answers); a threshold change in
+    # rules.py must change that text too (then `make fixtures` and a demo re-record).
+    from fsm_assistant import prompts, rules
+
+    text = prompts.SQL_INSTRUCTIONS
+    assert f"at least {rules.RETENTION:.0%} of its discovery precision and recall" in text
+    assert f"holdout lift is at least {rules.MIN_LIFT:g}x" in text

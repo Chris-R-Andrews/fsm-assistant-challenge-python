@@ -1,0 +1,61 @@
+{
+  "key": "78772caba7367c22f18a",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Break down by month\", \"sql\": \"WITH base AS (SELECT t.date, fl.is_fraud, mc.mcc, mc.description FROM transactions AS t INNER JOIN fraud_labels AS fl ON fl.transaction_id = t.id INNER JOIN merchants AS m ON m.id = t.merchant_id INNER JOIN mcc_codes AS mc ON mc.mcc = m.mcc WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01'), top_cats AS (SELECT mcc FROM base GROUP BY mcc ORDER BY 1.0 * SUM(is_fraud) / COUNT(*) DESC, COUNT(*) DESC LIMIT 10) SELECT mcc, description, STRFTIME('%Y-%m', date) AS month, COUNT(*) AS labelled_count, SUM(is_fraud) AS fraud_count, ROUND(100.0 * SUM(is_fraud) / COUNT(*), 3) AS fraud_rate_pct FROM base WHERE mcc IN (SELECT mcc FROM top_cats) GROUP BY mcc, description, month ORDER BY mcc, month LIMIT 100\", \"columns\": [\"mcc\", \"description\", \"month\", \"labelled_count\", \"fraud_count\", \"fraud_rate_pct\"], \"rows\": [[3005, \"Miscellaneous Metal Fabrication\", \"2019-01\", 4, 1, 25.0], [3005, \"Miscellaneous Metal Fabrication\", \"2019-02\", 2, 0, 0.0], [3005, \"Miscellaneous Metal Fabrication\", \"2019-03\", 1, 0, 0.0], [3005, \"Miscellaneous Metal Fabrication\", \"2019-04\", 2, 0, 0.0], [3005, \"Miscellaneous Metal Fabrication\", \"2019-05\", 6, 2, 33.333], [3005, \"Miscellaneous Metal Fabrication\", \"2019-06\", 4, 0, 0.0], [3005, \"Miscellaneous Metal Fabrication\", \"2019-07\", 1, 0, 0.0], [3006, \"Miscellaneous Fabricated Metal Products\", \"2019-01\", 3, 2, 66.667], [3006, \"Miscellaneous Fabricated Metal Products\", \"2019-03\", 1, 0, 0.0], [3006, \"Miscellaneous Fabricated Metal Products\", \"2019-04\", 2, 0, 0.0], [3006, \"Miscellaneous Fabricated Metal Products\", \"2019-05\", 2, 0, 0.0], [3006, \"Miscellaneous Fabricated Metal Products\", \"2019-06\", 2, 0, 0.0], [3008, \"Steel Drums and Barrels\", \"2019-01\", 2, 0, 0.0], [3008, \"Steel Drums and Barrels\", \"2019-02\", 4, 1, 25.0], [3008, \"Steel Drums and Barrels\", \"2019-03\", 1, 0, 0.0], [3008, \"Steel Drums and Barrels\", \"2019-04\", 1, 0, 0.0], [3008, \"Steel Drums and Barrels\", \"2019-05\", 4, 0, 0.0], [3008, \"Steel Drums and Barrels\", \"2019-06\", 3, 1, 33.333], [3008, \"Steel Drums and Barrels\", \"2019-07\", 1, 0, 0.0], [3009, \"Fabricated Structural Metal Products\", \"2019-01\", 2, 0, 0.0], [3009, \"Fabricated Structural Metal Products\", \"2019-02\", 5, 1, 20.0], [3009, \"Fabricated Structural Metal Products\", \"2019-03\", 2, 0, 0.0], [3009, \"Fabricated Structural Metal Products\", \"2019-04\", 4, 1, 25.0], [3009, \"Fabricated Structural Metal Products\", \"2019-05\", 6, 0, 0.0], [3009, \"Fabricated Structural Metal Products\", \"2019-06\", 1, 0, 0.0], [3009, \"Fabricated Structural Metal Products\", \"2019-07\", 1, 0, 0.0], [3144, \"Floor Covering Stores\", \"2019-01\", 1, 0, 0.0], [3144, \"Floor Covering Stores\", \"2019-02\", 2, 0, 0.0], [3144, \"Floor Covering Stores\", \"2019-03\", 3, 0, 0.0], [3144, \"Floor Covering Stores\", \"2019-05\", 3, 1, 33.333]], \"rows_shown\": 30, \"row_count\": 66, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"Monthly volumes are very small, with 1 to 6 labelled transactions per category-month, so the fraud rates swing widely. The highest rate is 66.667% (2 of 3) for MCC 3006 in 2019-01, followed by 33.333% for MCC 3005 in 2019-05 (2 of 6), MCC 3008 in 2019-06 (1 of 3) and MCC 3144 in 2019-05 (1 of 3). Only 30 of 66 rows are shown, so the figures cover MCCs 3005, 3006, 3008, 3009 and 3144 only, even though the result is flagged as not truncated.\"}",
+    "usage": {
+      "input_tokens": 2055,
+      "output_tokens": 219,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkHyV2NpiDCWC71Xs6PG"
+  }
+}

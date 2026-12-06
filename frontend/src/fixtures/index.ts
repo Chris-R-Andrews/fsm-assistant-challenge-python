@@ -14,6 +14,7 @@ import askRefused from './raw/ask_refused.json'
 import askRepairGuard from './raw/ask_repair_guard.json'
 import askRepairSqlite from './raw/ask_repair_sqlite.json'
 import askUnanswerableRaw from './raw/ask_unanswerable.json'
+import askExplainedRaw from './raw/ask_explained.json'
 import askUnsafe from './raw/ask_unsafe.json'
 import health from './raw/health.json'
 import models from './raw/models.json'
@@ -45,6 +46,8 @@ export const askRepairedSqlite = askRepairSqlite as AskOut
 export const askClarification = askClarify as AskOut
 /** CAPTURED. unanswerable: the data has no chargeback records. */
 export const askUnanswerable = askUnanswerableRaw as AskOut
+/** CAPTURED. explained: a question about the method, answered with no SQL. */
+export const askExplained = askExplainedRaw as AskOut
 /** CAPTURED. Blocked by the guard on all 3 attempts (a DELETE). */
 export const askGuardRejected = askUnsafe as AskOut
 /** CAPTURED. Refused by the model. */

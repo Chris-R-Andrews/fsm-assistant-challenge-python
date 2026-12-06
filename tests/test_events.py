@@ -228,6 +228,7 @@ def test_metrics_known_answers():
     assert m["sql_edit_by_status"]["failed"]["edited"] == 0
     assert m["median_seconds_to_first_saved_rule"] == 600 and m["sessions_with_saved_rule"] == 1
     assert m["status_rates"] == {
+        "explained": 0.0,
         "needs_clarification": pytest.approx(1 / 6),
         "unanswerable": 0.0,
         "error": 0.0,

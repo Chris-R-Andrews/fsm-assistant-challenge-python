@@ -51,6 +51,7 @@ QUESTIONS = [
     "How many chargebacks did we receive in September?",
     "Delete all the refunds",
     "What is the median transaction amount by transaction type?",
+    "What's the difference between the discovery and holdout windows? What do they represent?",
 ]
 INSIGHTS = ["Large transactions are risky", "Large chip payments look risky"]
 

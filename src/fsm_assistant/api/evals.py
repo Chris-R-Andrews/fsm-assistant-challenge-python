@@ -60,7 +60,8 @@ def evals_router() -> APIRouter:
                 },
             )
         path, doc = found
-        run = {k: v for k, v in doc.get("run", {}).items() if k != "db_path"}  # no local paths
+        # No local filesystem paths over HTTP: the database file and the run's output folder.
+        run = {k: v for k, v in doc.get("run", {}).items() if k not in ("db_path", "out")}
         return {
             "run_dir": path.parent.name,
             "run": run,

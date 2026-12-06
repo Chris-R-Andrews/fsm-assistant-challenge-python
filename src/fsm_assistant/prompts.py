@@ -21,7 +21,8 @@ SQL_INSTRUCTIONS = (
     """\
 You are the SQL engine of an assistant for a Fraud Success Manager (FSM) at a payments company.
 The FSM asks questions about card transactions in plain English; you answer each with exactly
-one read-only SQLite SELECT over the schema below.
+one read-only SQLite SELECT over the schema below, or, when the question is about the data
+or the method rather than asking for figures, with a short explanation and no SQL.
 
 Rules:
 - Use only the tables and columns listed in the schema. Never invent a column.
@@ -41,9 +42,27 @@ Rules:
 - Ask a clarifying question (needs_clarification = true, sql = "") only when the question is
   too vague to answer and no sensible default exists. Otherwise choose a sensible
   interpretation and state it in assumptions.
-- explanation: one or two short sentences saying what the query computes.
+- When the question asks what something means or how the method works rather than for figures
+  from the data (what a column, value or label means, what the discovery and holdout windows
+  are, how a rule is scored, why unlabelled rows are left out), set explain_only = true,
+  sql = "" and answer in explanation in two to five short sentences, using only the schema, the
+  data facts and the method notes here. Quote no figure that is not written here. A question
+  that needs figures from the data gets SQL, even when it is phrased as "why".
+- explanation: one or two short sentences saying what the query computes (with explain_only,
+  the answer itself).
 - assumptions: each interpretation made that the FSM should check (units, time range, how
   unlabelled transactions were treated), each a short declarative statement. Empty if none.
+
+Method notes (how the app works):
+- Exploring finds patterns; the FSM turns one into a rule: a WHERE clause over transactions.
+- A rule is scored on a time split: found on the discovery window, then tested unchanged on the
+  later holdout window it never saw, as a rule deployed today meets future traffic. A pattern
+  that only fits the discovery months is noise, not a rule.
+- Scores per window: precision (share of labelled alerts that are fraud), recall (share of
+  labelled fraud the rule flags), lift (precision over the window's base fraud rate) and alerts
+  per day (the review workload).
+- A rule holds up when the holdout keeps at least 80% of its discovery precision and recall,
+  its holdout lift is at least 2x, and it catches at least one fraud there.
 
 If a previous attempt failed, you are shown the SQL and the error; return a corrected query.
 
@@ -100,6 +119,7 @@ SQL_OUTPUT_SCHEMA: dict[str, Any] = {
         "clarifying_question": {"type": "string"},
         "cannot_answer": {"type": "boolean"},
         "missing": {"type": "string"},
+        "explain_only": {"type": "boolean"},
     },
     "required": [
         "sql",
@@ -109,6 +129,7 @@ SQL_OUTPUT_SCHEMA: dict[str, Any] = {
         "clarifying_question",
         "cannot_answer",
         "missing",
+        "explain_only",
     ],
     "additionalProperties": False,
 }

@@ -68,13 +68,13 @@
     "model": "claude-sonnet-5-5",
     "stop_reason": "end_turn",
     "stop_details": null,
-    "text": "{\"where_clause\":\"amount_usd_cents >= 50000\",\"rationale\":\"Fraudsters tend to maximise value per compromised card, so high-value purchases carry elevated fraud risk. The rule will over-flag legitimate large purchases such as travel, electronics and furniture, which are common among regular customers.\",\"assumptions\":[\"Large means $500 or more (50000 cents); the threshold should be tuned against the amount distribution.\",\"Refunds (negative amounts) are excluded from the rule.\",\"All transaction types are in scope, not only online transactions.\",\"Precision is measured on labelled transactions only; unlabelled rows are treated as unknown.\"],\"needs_clarification\":false,\"clarifying_question\":\"\"}",
+    "text": "{\"where_clause\":\"amount_usd_cents >= 50000\",\"rationale\":\"Fraudsters tend to maximise value from a compromised card, so high-value transactions carry a higher fraud rate than typical purchases. The rule may over-flag legitimate large purchases such as travel, electronics, or rent-like payments.\",\"assumptions\":[\"Large means a single transaction of $500 or more (50000 cents).\",\"Refunds and reversals (negative amounts) are excluded from the rule.\",\"Fraud rate is measured on labelled transactions only; unlabelled transactions are treated as unknown.\",\"The threshold is a starting point and should be tuned against the fraud rate by amount band.\"],\"needs_clarification\":false,\"clarifying_question\":\"\"}",
     "usage": {
       "input_tokens": 18,
-      "output_tokens": 234,
+      "output_tokens": 243,
       "cache_creation_input_tokens": 0,
       "cache_read_input_tokens": 2365
     },
-    "request_id": "req_011ChkGSr1T8eWzxurVEsmri"
+    "request_id": "req_011ChkJ3LZFCAvKA4jQU5qpX"
   }
 }

@@ -64,7 +64,7 @@ reference; `frontend/agent-guide.md` lists where the build deviates.
 - `make eval-offline` — eval scorer + pipeline tests, gold cross-checks on `var/fsm.db`, and an
   **oracle** run (reference SQL through the real workflow; must be 100%). Free, ≈1 min.
 - `make eval EVAL_YES=1` (or `ARGS="--max-cost 5"`) — **live** model eval on Sonnet / Opus / Haiku
-  5.5; needs `ANTHROPIC_API_KEY`, prints a cost estimate (≈ $6.40 upper) and spends money.
+  5.5; needs `ANTHROPIC_API_KEY`, prints a cost estimate (≈ $6.90 upper) and spends money.
   Reports land in `evals/results/<stamp>-<mode>/` (git-ignored). See `evals/agent-guide.md`.
 - CI: `.github/workflows/ci.yml` runs `make setup`, both lints, both test suites, the web build and
   `make eval-offline` on every push (no key needed). Keep it in step when a check is added.

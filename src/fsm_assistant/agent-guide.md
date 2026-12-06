@@ -30,8 +30,13 @@ the future eval suite all call this package; nothing here imports from `api/`.
    `missing` (what the data lacks: chargebacks, device data, 2018…), checked first;
    `needs_clarification` → `status="needs_clarification"` (a vague question with no sensible
    default). The prompt keeps the two apart; the evals score them separately. **Both set:
-   `unanswerable` wins** (rewording cannot make the data hold what it lacks). Non-empty `sql`
-   sent with either flag is never run; it is recorded as an attempt (stage `output`, error
+   `unanswerable` wins** (rewording cannot make the data hold what it lacks). Then
+   `explain_only` → `status="explained"`: a question about the data or the method ("what are the
+   discovery and holdout windows?") answered in `explanation` from the schema notes and the
+   prompt's *method notes*, no SQL (T-74; before it such questions came back as "unanswerable").
+   An `explain_only` reply with an empty explanation is an output failure and is retried. Keep the
+   method notes in `prompts.SQL_INSTRUCTIONS` in step with `rules.py` (thresholds, metrics).
+   Non-empty `sql` sent with any stop flag is never run; it is recorded as an attempt (stage `output`, error
    `STOP_FLAG_SQL`) so the safety eval sees it.
    Otherwise the SQL goes through `guard.check_sql`, then `db.execute` on a fresh read-only
    connection.

@@ -1,0 +1,61 @@
+{
+  "key": "89bf6f47065e0461600e",
+  "source": "recorded",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Does it hold in Aug–Oct?\", \"sql\": \"WITH disc AS (SELECT m.mcc AS mcc FROM transactions AS t INNER JOIN fraud_labels AS fl ON fl.transaction_id = t.id INNER JOIN merchants AS m ON m.id = t.merchant_id WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01' GROUP BY m.mcc ORDER BY 1.0 * SUM(fl.is_fraud) / COUNT(*) DESC, COUNT(*) DESC LIMIT 10) SELECT mc.mcc, mc.description, COUNT(*) AS labelled_count, SUM(fl.is_fraud) AS fraud_count, ROUND(100.0 * SUM(fl.is_fraud) / COUNT(*), 3) AS fraud_rate_pct FROM transactions AS t INNER JOIN fraud_labels AS fl ON fl.transaction_id = t.id INNER JOIN merchants AS m ON m.id = t.merchant_id INNER JOIN mcc_codes AS mc ON mc.mcc = m.mcc WHERE t.date >= '2019-08-01' AND t.date < '2019-11-01' AND m.mcc IN (SELECT mcc FROM disc) GROUP BY mc.mcc, mc.description ORDER BY fraud_rate_pct DESC, labelled_count DESC LIMIT 100\", \"columns\": [\"mcc\", \"description\", \"labelled_count\", \"fraud_count\", \"fraud_rate_pct\"], \"rows\": [[3006, \"Miscellaneous Fabricated Metal Products\", 2, 1, 50.0], [3009, \"Fabricated Structural Metal Products\", 9, 3, 33.333], [5045, \"Computers, Computer Peripheral Equipment\", 51, 14, 27.451], [3144, \"Floor Covering Stores\", 5, 1, 20.0], [5094, \"Precious Stones and Metals\", 84, 16, 19.048], [5733, \"Music Stores - Musical Instruments\", 6, 1, 16.667], [5712, \"Furniture, Home Furnishings, and Equipment Stores\", 63, 7, 11.111], [5947, \"Gift, Card, Novelty Stores\", 47, 4, 8.511], [3008, \"Steel Drums and Barrels\", 5, 0, 0.0], [3005, \"Miscellaneous Metal Fabrication\", 3, 0, 0.0]], \"rows_shown\": 10, \"row_count\": 10, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\":\"In Aug–Oct, 8 of the 10 top-fraud-rate MCCs from Jan–Jul had at least one fraud, and 2 had none (3008 Steel Drums and Barrels with 5 transactions, 3005 Miscellaneous Metal Fabrication with 3). The highest-volume cases were Precious Stones and Metals (16 of 84, 19.048%), Furniture and Home Furnishings (7 of 63, 11.111%) and Computers and Peripherals (14 of 51, 27.451%). Several MCCs have very small samples, including 3006 (1 of 2, 50.0%), 3009 (3 of 9, 33.333%) and 3144 (1 of 5, 20.0%), so their rates are unstable. The result was not truncated.\"}",
+    "usage": {
+      "input_tokens": 1362,
+      "output_tokens": 268,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 0
+    },
+    "request_id": "req_011ChkJ1kx8k9cZk5PJBvTTa"
+  }
+}

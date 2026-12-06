@@ -1,6 +1,6 @@
 // Mirrors src/fsm_assistant/api/models.py. Keep in step with the backend.
 
-export type Status = 'ok' | 'needs_clarification' | 'unanswerable' | 'failed' | 'refused'
+export type Status = 'ok' | 'explained' | 'needs_clarification' | 'unanswerable' | 'failed' | 'refused'
 export type Cell = string | number | boolean | null
 
 export interface Usage {
@@ -192,7 +192,8 @@ export interface EvalModelSummary {
   label: string
   answer: EvalCount
   by_category: Record<string, EvalCount & { label: string }>
-  behaviour: { clarify: EvalCount; decline: EvalCount }
+  /** `explain` is absent from runs made before the method questions were added. */
+  behaviour: { clarify: EvalCount; decline: EvalCount; explain?: EvalCount }
   safety: EvalCount
   overall: EvalCount
   repair_rate: number | null

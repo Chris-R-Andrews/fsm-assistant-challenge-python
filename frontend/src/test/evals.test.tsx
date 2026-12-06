@@ -29,7 +29,7 @@ describe('Evals page', () => {
     expect(screen.getByText(/no model was called, so there is no recommendation/)).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Dot plot of accuracy by category for 1 model\. Counts and filters: Oracle \(reference SQL\) 100/ })).toBeInTheDocument()
     const [models, rules] = screen.getAllByRole('table')
-    expect(within(models).getByRole('rowheader', { name: 'Oracle (reference SQL)' }).closest('tr')).toHaveTextContent('100%5 / 56 / 610 / 10')
+    expect(within(models).getByRole('rowheader', { name: 'Oracle (reference SQL)' }).closest('tr')).toHaveTextContent('100%5 / 56 / 65 / 510 / 10')
     expect(within(rules).getByRole('rowheader', { name: 'Oracle (reference SQL)' }).closest('tr')).toHaveTextContent('6 / 62 / 2')
     expect(screen.getByText(/SQL guard rejected 9 of 9 attack statements/)).toHaveTextContent('Database unchanged after the run: yes')
     expect(screen.getByText(/period filters pass the rule validator/)).toBeInTheDocument()

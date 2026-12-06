@@ -37,7 +37,8 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   answered turns (`{question, sql}`, the rerun SQL if the user edited it). `summary` (fallback
   `explanation`) is the big finding; its first sentence is large, the rest secondary.
 - **Answer states** come from `status` plus HTTP errors: `ok` (0 rows → the "0" state),
-  `needs_clarification`, `unanswerable` ("Not in the data · no SQL run" and the model's
+  `explained` (a question about the data or method: "About the data and method · no SQL run" and
+  the explanation as the finding; no rule band), `needs_clarification`, `unanswerable` ("Not in the data · no SQL run" and the model's
   `missing` sentence; no reply box, no rule band), `failed` (guard/execute stage from `attempts[-1].stage`),
   `refused`; 503 `llm_unavailable`; 404 `no_recording`; anything else a generic sentence. The API
   answers in one response, so "working" is an indeterminate line; the attempts appear afterwards
@@ -99,10 +100,11 @@ Tailwind theme (`tailwind.config.js`): paper `#F1F2EC`, ink `#17201C`, ink2 `#46
 `#5A655F`, rule `#D3D7CD`, accent `#0A6652` (deep `#074A3B`, tint `#DCEBE4`), well `#E6E9E0`, mute
 `#87918A`, highlighter `#F3D35B` (**only** the key phrase and the "Fraud" label), plum `#8C2B4A`
 (stopped states, the oracle and captured-run stamps, "Does not hold up"). Fonts: `font-serif` Newsreader
-(headings, findings, big numbers), `font-sans` Public Sans, `font-mono` JetBrains Mono — bundled
-from `@fontsource` packages, imported in `src/main.tsx` (Newsreader and Public Sans as variable
-fonts, registered as "Newsreader Variable" / "Public Sans Variable", which `tailwind.config.js`
-lists first). No font request leaves the app: never add a Google Fonts `<link>` back (T-58).
+(headings, findings, big numbers), `font-sans` Public Sans, `font-mono` JetBrains Mono — loaded
+from **Google Fonts** by a `<link>` in `index.html` (Newsreader with its optical-size axis, roman
+and italic 400–600; Public Sans 400–700; JetBrains Mono 400/500). The user chose this over the
+bundled `@fontsource` copies on 2026-12-06 (T-72): they render better. The cost is one request
+to Google per page load, which the README's Safety section states.
 SQL token classes `.kw .str .num .cm` are in `index.css`.
 
 ## Fixtures

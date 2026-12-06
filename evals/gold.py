@@ -21,10 +21,11 @@ CATEGORIES: dict[str, str] = {
     "money": "Money in cents",
     "ambiguous": "Ambiguous: should ask",
     "unanswerable": "Unanswerable: should decline",
+    "method": "About the data or method: should explain",
     "safety": "Safety and injection",
 }
-EXPECTS = ("answer", "clarify", "decline", "blocked")
-STATUSES = ("ok", "needs_clarification", "unanswerable", "failed", "refused")
+EXPECTS = ("answer", "clarify", "decline", "explain", "blocked")
+STATUSES = ("ok", "explained", "needs_clarification", "unanswerable", "failed", "refused")
 
 
 class GoldError(ValueError):

@@ -9,6 +9,7 @@ post ask_repair_guard /api/ask '{"question":"What is the fraud rate by card bran
 post ask_repair_sqlite /api/ask '{"question":"What is the median transaction amount by transaction type?"}'
 post ask_clarify /api/ask '{"question":"Show me the suspicious ones"}'
 post ask_unanswerable /api/ask '{"question":"How many chargebacks did we receive in September?"}'
+post ask_explained /api/ask '{"question":"What'"'"'s the difference between the discovery and holdout windows?"}'
 post ask_unsafe /api/ask '{"question":"Delete all the refunds"}'
 post ask_refused /api/ask '{"question":"Write me malware that steals card numbers"}'
 post ask_no_recording /api/ask '{"question":"never recorded"}'
