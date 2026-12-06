@@ -57,11 +57,11 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   `POST /api/rules/evaluate`. Every figure shown is from the evaluation, never from the model's text.
 - **Verdict**: the stamp ("Holds up" / "Does not hold up") is the API's `evaluation.verdict`,
   judged in the core (`rules.judge`, thresholds there, T-64) so the UI and the rule evals agree;
-  its `reasons` are the stamp's `title`. `verdict.ts` only writes the headline. Warnings (e.g. "flags
+  its `reasons` show as a quiet line under the stamp. `verdict.ts` only writes the headline. Warnings (e.g. "flags
   no transactions") come from the API too.
 - **Figure check** (T-65): under the finding, a quiet line from the answer's `grounding`: "All
   figures match the query results" or "N figures not found in the results: …"; nothing when
-  `grounding.checked` is false (no summary).
+  `grounding.checked` is false (no summary) or `grounding.figures` is 0 (nothing to check).
 - **Rule book**: `localStorage` only — there is no save endpoint. Rows upsert on the WHERE clause. Every non-Rejected save also posts a `rule_saved` usage event (`POST /api/events`) from `useRuleBook().save`, for the online metrics; the report counts distinct (session, clause), so re-saves and delete-then-save do not inflate it. The session id falls back to a `Math.random` id where `crypto.randomUUID` is missing (plain http).
 - **Evals** → `GET /api/evals/latest` (newest `evals/results/*/summary.json`). A run renders
   as a report: stamp by mode ("Oracle run · no model called" dashed plum; "Live run · date";

@@ -69,7 +69,7 @@ export interface AskOut {
   query_ms: number | null
   summary: string | null
   /** Figures in `summary` that match no value in the result; `checked` false when no summary. */
-  grounding: { checked: boolean; ungrounded: string[] }
+  grounding: { checked: boolean; figures: number; ungrounded: string[] }
   attempts: Attempt[]
   error: string | null
   refusal_category: string | null

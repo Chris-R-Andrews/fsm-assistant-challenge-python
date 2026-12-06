@@ -42,7 +42,8 @@ describe('Rules', () => {
     }
     mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposalRepaired, evaluation: weak } } })
     renderApp(handoff)
-    expect(await screen.findByText('Does not hold up')).toHaveAttribute('title', reasons[0])
+    expect(await screen.findByText('Does not hold up')).toBeInTheDocument()
+    expect(screen.getByText(reasons[0])).toBeInTheDocument()
     expect(screen.queryByText('Holds up')).toBeNull()
     expect(screen.getByRole('button', { name: 'Reject rule' })).toBeInTheDocument()
   })

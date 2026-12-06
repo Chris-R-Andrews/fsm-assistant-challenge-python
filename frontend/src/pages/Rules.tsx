@@ -308,7 +308,6 @@ export default function Rules() {
             <section aria-labelledby="verdict" className="flex flex-col gap-6">
               <div className="flex flex-col gap-2">
                 <span
-                  title={verdict.reasons.join(' ')}
                   className={`inline-flex items-center gap-1.5 self-start rounded-sm px-2.5 py-1 text-xs font-semibold uppercase tracking-[0.06em] text-white ${verdict.holds ? 'bg-accent' : 'bg-plum'}`}
                 >
                   {verdict.holds ? <CheckIcon size={14} /> : <CrossIcon size={14} />}
@@ -317,6 +316,7 @@ export default function Rules() {
                 <h2 id="verdict" className="m-0 font-serif text-[34px] font-normal leading-[1.25] tracking-[-0.01em] [text-wrap:pretty] max-sm:text-[26px]">
                   <HeadlineWithMark text={verdict.headline} mark={verdict.key} />
                 </h2>
+                <p className="m-0 text-[13px] text-ink3">{verdict.reasons.join(' ')}</p>
                 {ev.warnings.map((w) => <p key={w} className="m-0 text-[13px] text-plum">{w}</p>)}
               </div>
 

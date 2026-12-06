@@ -50,7 +50,7 @@ function Finding({ text }: { text: string }) {
 
 /** Whether every figure in the summary was found in the result (checked by the API, T-65). */
 function Grounding({ g }: { g: AskOut['grounding'] }) {
-  if (!g.checked) return null
+  if (!g.checked || !g.figures) return null
   const n = g.ungrounded.length
   return (
     <p className="m-0 text-[13px] text-ink3">

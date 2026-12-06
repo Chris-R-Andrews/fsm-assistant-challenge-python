@@ -65,6 +65,7 @@ class AttemptOut(BaseModel):
 
 class GroundingOut(BaseModel):
     checked: bool = False
+    figures: int = 0
     ungrounded: list[str] = []
 
 

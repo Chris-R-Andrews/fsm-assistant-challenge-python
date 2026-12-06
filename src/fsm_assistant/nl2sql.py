@@ -268,7 +268,7 @@ def ask(
             except LLMError:
                 res.summary = None  # the answer stands without a summary
             res.grounding = check_grounding(
-                res.summary, res.rows, extra=[question, *res.columns, res.row_count]
+                res.summary, res.rows, extra=[question, res.sql, *res.columns, res.row_count]
             )
         try:
             rates = base_rates(ctx)

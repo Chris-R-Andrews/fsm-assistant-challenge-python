@@ -114,7 +114,7 @@ export const askRate: AskOut = {
   summary:
     'Three categories stand far above the rest: computer equipment, furniture and precious metals have 12–20% fraud against a base rate of 0.17%. Together they hold 76 of the discovery window’s 928 fraud cases from only 527 labelled transactions.',
   // As the API's check reports it: the base rate and the sums are not in the rows.
-  grounding: { checked: true, ungrounded: ['0.17', '76', '928', '527'] },
+  grounding: { checked: true, figures: 5, ungrounded: ['0.17', '76', '928', '527'] },
   attempts: [{ sql: 'SELECT …', error: null, stage: null }],
   error: null,
   refusal_category: null,
@@ -148,7 +148,7 @@ export const askNoRows: AskOut = {
   rows: [],
   row_count: 0,
   summary: 'No rows matched. The $1,000 filter is not the cause: no labelled online transaction is fraud at any amount.',
-  grounding: { checked: true, ungrounded: [] },
+  grounding: { checked: true, figures: 1, ungrounded: [] },
   query_ms: 3400,
   latency_ms: 3400,
 }
@@ -159,7 +159,7 @@ export const askReasked: AskOut = {
   question: askRate.question,
   assumptions: ['the window is Aug 1 – Oct 31, 2019', ...askRate.assumptions.slice(1)],
   summary: 'Aug–Oct: the same three categories still lead, at 9–14% fraud.',
-  grounding: { checked: true, ungrounded: [] },
+  grounding: { checked: true, figures: 1, ungrounded: [] },
 }
 
 /** HAND-WRITTEN (warnings and verdict as `rules.evaluate_rule` gives them). A rule that flags nothing. */

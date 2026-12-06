@@ -69,7 +69,8 @@ def test_ask_ok(client):
     assert body["row_count"] == 3
     assert body["usage"]["calls"] == 2
     assert body["attempts"][0]["error"] is None
-    assert body["grounding"] == {"checked": True, "ungrounded": []}
+    g = body["grounding"]
+    assert g["checked"] and g["ungrounded"] == []
 
 
 def test_ask_clarification(client):

@@ -75,3 +75,25 @@ def test_ungrounded_figures_are_listed_once_in_order():
 def test_no_text_is_not_checked():
     assert not check_grounding(None, BRANDS).checked
     assert not check_grounding("", BRANDS).checked
+
+
+def test_scaled_figures_match_at_their_shown_precision():
+    rows = [[2_512_345, 1_480]]
+    assert check_grounding("Fraud losses were $2.5M on 1.5k alerts.", rows).ungrounded == []
+    assert check_grounding("Losses were $3.1 million.", rows).ungrounded == ["3.1 million"]
+
+
+def test_days_of_the_month_and_comma_counts():
+    g = check_grounding("From Aug 1 to Oct 31 there were 2,000 alerts.", [[1999]])
+    assert g.ungrounded == ["2,000"]  # a comma-grouped count is not a year; "31" is a day
+    assert g.figures == 1
+
+
+def test_figures_from_the_sql_are_allowed():
+    sql = "SELECT COUNT(*) FROM transactions WHERE amount_usd_cents > 50000"
+    assert check_grounding("Fraud over $500: 26 cases.", [[26]], extra=[sql]).ungrounded == []
+
+
+def test_a_summary_without_figures_counts_none():
+    g = check_grounding("No fraud in any category.", [[1]])
+    assert g.checked and g.figures == 0

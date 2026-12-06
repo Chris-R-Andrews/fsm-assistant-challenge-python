@@ -133,10 +133,13 @@ def judge(discovery: WindowScore, holdout: WindowScore) -> Verdict:
     for metric in ("precision", "recall"):
         d, h = getattr(discovery, metric), getattr(holdout, metric)
         kept = d is not None and h is not None and h >= RETENTION * d
-        verb = "keeps" if kept else "is under"
-        checks.append(
-            (kept, f"Holdout {metric} {_pct(h)} {verb} {RETENTION:.0%} of discovery {_pct(d)}.")
-        )
+        if d is None or h is None:
+            gone = "discovery" if d is None else "holdout"
+            text = f"No {metric} in the {gone} window to compare."
+        else:
+            verb = "is at least" if kept else "is under"
+            text = f"Holdout {metric} {_pct(h)} {verb} {RETENTION:.0%} of discovery {_pct(d)}."
+        checks.append((kept, text))
     lift = holdout.lift or 0
     ok = lift >= MIN_LIFT
     checks.append((ok, f"Holdout lift {lift:.2f}× {'≥' if ok else '<'} {MIN_LIFT:g}×."))

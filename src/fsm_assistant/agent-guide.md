@@ -16,7 +16,7 @@ the future eval suite all call this package; nothing here imports from `api/`.
 | `context.py` | `Context`: settings + LLM client + cached schema; `connect()` opens a fresh read-only connection |
 | `nl2sql.py` | `recorded_questions(*dirs)` (questions with a replay recording, parsed from the recorded requests), `ask()` — generate → (`cannot_answer` / clarification stop here) → guard → execute → ≤2 repairs → optional summary, its figures checked by `grounding.check_grounding` (`AskResult.grounding`); returns `AskResult` (never raises for model/SQL failures; `status` says what happened) |
 | `rules.py` | `validate_rule()`, `evaluate_rule()` (discovery vs holdout scores, warnings, verdict), `judge()` (the "Holds up" verdict), `propose_rule()` (LLM drafts a WHERE clause, validated with repairs, then scored) |
-| `grounding.py` | `check_grounding(text, rows, extra=)` → `Grounding{checked, ungrounded}`: figures in the summary that match no result value (as is, ×100, /100, rounded to the shown precision; the question, column names and row count count too; dates, years and whole numbers ≤ 12 skipped). Reported, never removed (T-65) |
+| `grounding.py` | `check_grounding(text, rows, extra=)` → `Grounding{checked, figures, ungrounded}`: figures in the summary (scaled ones like `1.2k`, `$2.5M` included) that match no result value (as is, ×100, /100, rounded to the shown precision; the question, the SQL, column names and row count count too; dates, days of the month, comma-free years and whole numbers ≤ 12 skipped). Derived figures (sums, differences) are reported by design; a coincidental match passes. Reported, never removed (T-65) |
 
 ## How a question flows
 
