@@ -53,6 +53,28 @@ def connect_ro(db_path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+# SQLite's own sandbox for untrusted SQL (independent of the sqlglot guard): while ``execute``
+# runs, the engine allows only reading tables and calling functions. ATTACH, PRAGMA, writes,
+# DDL, transactions and anything else are refused by SQLite itself, as are the functions below
+# and the ``sqlite_*`` internal tables. Python's sqlite3 also never enables extension loading.
+_ALLOWED_ACTIONS = frozenset(
+    {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE}
+)
+_DENIED_FUNCTIONS = frozenset(
+    {"load_extension", "readfile", "writefile", "edit", "fts3_tokenizer", "zeroblob", "randomblob"}
+)
+
+
+def _authorize(action: int, arg1: str | None, arg2: str | None, *_: Any) -> int:
+    if action not in _ALLOWED_ACTIONS:
+        return sqlite3.SQLITE_DENY
+    if action == sqlite3.SQLITE_FUNCTION and (arg2 or "").lower() in _DENIED_FUNCTIONS:
+        return sqlite3.SQLITE_DENY
+    if action == sqlite3.SQLITE_READ and (arg1 or "").lower().startswith("sqlite_"):
+        return sqlite3.SQLITE_DENY
+    return sqlite3.SQLITE_OK
+
+
 def _jsonable(value: Any) -> Any:
     if isinstance(value, bytes | bytearray | memoryview):
         return bytes(value).hex()
@@ -70,7 +92,8 @@ def execute(
     """Run one statement with a time cap; return at most ``max_rows`` rows.
 
     Raises ``QueryTimeout`` past the cap and ``QueryError`` for any SQLite error (including
-    attempted writes, which ``query_only`` turns into "attempt to write a readonly database").
+    attempted writes, which ``query_only`` turns into "attempt to write a readonly database",
+    and anything but reading tables, which the authorizer refuses: "not authorized").
     """
     started = time.monotonic()
     deadline = started + timeout_s
@@ -79,6 +102,7 @@ def execute(
         return 1 if time.monotonic() > deadline else 0
 
     conn.set_progress_handler(_progress, _PROGRESS_STEPS)
+    conn.set_authorizer(_authorize)
     try:
         cur = conn.execute(sql, params)
         columns = [d[0] for d in cur.description] if cur.description else []
@@ -92,6 +116,7 @@ def execute(
         raise QueryError(str(e)) from e
     finally:
         conn.set_progress_handler(None, 0)
+        conn.set_authorizer(None)
 
     truncated = len(fetched) > max_rows
     rows = [[_jsonable(v) for v in r] for r in fetched[:max_rows]]

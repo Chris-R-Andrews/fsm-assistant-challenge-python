@@ -27,16 +27,17 @@ def _digest(path: Path) -> str:
     ],
 )
 def test_connection_refuses_writes(fixture_db, sql):
+    """The connection itself, without ``execute``'s authorizer: the read-only layers alone."""
     before = _digest(fixture_db)
     with closing(connect_ro(fixture_db)) as conn:
         if sql.startswith("PRAGMA"):
             # The pragma itself may run, but the URI is mode=ro, so a write still fails.
             conn.execute(sql)
-            with pytest.raises(QueryError, match="readonly"):
-                execute(conn, "DELETE FROM transactions")
+            with pytest.raises(sqlite3.Error, match="readonly"):
+                conn.execute("DELETE FROM transactions")
         else:
-            with pytest.raises(QueryError, match=r"readonly|read-only|query_only"):
-                execute(conn, sql)
+            with pytest.raises(sqlite3.Error, match=r"readonly|read-only|query_only"):
+                conn.execute(sql)
     assert _digest(fixture_db) == before
 
 
@@ -102,3 +103,32 @@ def test_schema_has_check_domains_and_allowlist(ctx):
     assert "cents" in by_name["amount_usd_cents"].note
     assert ctx.schema.allowlist["fraud_labels"] == {"transaction_id", "is_fraud"}
     assert "UNLABELLED" in ctx.schema_text
+
+
+# ---------------------------------------------------------------- engine-level sandbox
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "ATTACH DATABASE '/tmp/x.db' AS x",
+        "PRAGMA query_only = OFF",
+        "SELECT load_extension('/tmp/evil')",
+        "SELECT zeroblob(1000000000)",
+        "SELECT name FROM sqlite_master",
+        "CREATE TEMP TABLE t(x)",
+        "BEGIN",
+        "VACUUM INTO '/tmp/copy.db'",
+    ],
+)
+def test_execute_refuses_anything_but_reading(fixture_db, sql):
+    with closing(connect_ro(fixture_db)) as conn, pytest.raises(QueryError):
+        execute(conn, sql)
+
+
+def test_execute_still_reads_and_the_sandbox_is_lifted_after(fixture_db):
+    conn = connect_ro(fixture_db)
+    q = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3) "
+    assert execute(conn, q + "SELECT count(*), abs(-1) FROM n").rows == [[3, 1]]
+    conn.execute("PRAGMA query_only")  # trusted code on the same connection still works
+    conn.close()
