@@ -40,7 +40,7 @@ Replay mode answers only requests that have a recorded response: the test record
 `tests/fixtures/llm/` and a demo set in `tests/fixtures/llm_demo/`, authored against the real
 working database so the SQL, rows and numeric summaries match what the app shows. All of them
 were **written by hand**, not recorded from the model (there was no API key); the SQL was run
-and every summary uses only numbers its query returned.
+and every summary uses only numbers its query returned (the figure check below confirms it).
 
 | Works in replay | Needs a key |
 |---|---|
@@ -108,8 +108,10 @@ one. Either way the rule is **scored on two windows**:
 
 For each window it shows precision, recall, lift over the base rate, alerts per day and fraud
 caught, plus a sample of flagged holdout transactions. The verdict reads **Holds up** when the
-holdout keeps at least 80% of the discovery precision and recall and still has at least twice the
-base rate; otherwise **Does not hold up**. A rule can be saved to a rule book (kept in the browser).
+holdout raises alerts and catches fraud, keeps at least 80% of the discovery precision and recall,
+and still has at least twice the base rate; otherwise **Does not hold up**, with the reasons
+listed. The verdict is computed once in the core (`rules.judge`) and shared by the API, the UI and
+the rule evals. A rule can be saved to a rule book (kept in the browser).
 
 **Evals: why the FSM should trust it.** The latest evaluation run, by category and by model (see
 [Evaluation](#evaluation)).
@@ -137,10 +139,10 @@ React app (frontend/)  ──HTTP──►  FastAPI (src/fsm_assistant/api/)
                      var/fsm.db: an indexed copy of data/data.db
 ```
 
-- **Core package** (`src/fsm_assistant/`, about 1,800 lines): configuration, schema context, the
+- **Core package** (`src/fsm_assistant/`, about 2,200 lines): configuration, schema context, the
   SQL guard, the read-only executor, the Claude client, the question workflow and rule scoring.
   It imports no web framework; the API, the evals and the tests all call it.
-- **API** (`src/fsm_assistant/api/`, about 460 lines): FastAPI endpoints including `ask`, `query`
+- **API** (`src/fsm_assistant/api/`, about 600 lines): FastAPI endpoints including `ask`, `query`
   (hand-edited SQL), `rules/evaluate`, `rules/propose`, `schema`, `models`, `evals/latest` and
   `health`. Every handled error has one shape, `{"detail": {"error": code, "reason": sentence}}`;
   request validation errors are FastAPI's standard 422. When `frontend/dist` exists (built by
@@ -209,8 +211,9 @@ the tests deterministic and offline, and let a reviewer run the app without a ke
 | **Hallucinated tables or columns** | Schema introspected from the DB, with allowed values; the guard resolves every column against the schema; errors are fed back for at most 2 repairs, then the answer fails visibly with every attempt listed |
 | **Writes, schema changes, data exfiltration** | Defence in depth: (1) sqlglot parses to exactly one `SELECT` with no write, DDL, PRAGMA, ATTACH or denied function anywhere (`load_extension`, `zeroblob`…); (2) a table allowlist (no `sqlite_*` tables, CTE names scoped); (3) a forced `LIMIT` and row cap; (4) a time cap per query; (5) the connection itself is `mode=ro` with `PRAGMA query_only`, so even a guard bug cannot write; (6) the executor runs the guard's re-rendered parse tree, never the original text |
 | **Prompt injection** ("ignore previous instructions…") | The same guard applies whatever the model writes; the eval's safety category tests injection and write requests and fails a model that even *tries* dangerous SQL |
+| **Numbers in the summary that are not in the data** | The summary prompt allows only numbers from the result rows, and a deterministic check (`grounding.py`) looks for every figure in the rows, the question or the SQL (as is, as a percentage, cents as dollars, at the precision shown); the answer card says "All figures match the query results" or lists the figures it could not find. Derived figures (sums, differences) are flagged too, by design |
 | **Answering what the data cannot answer** | The prompt has the model say what the schema lacks (`cannot_answer`, status `unanswerable`, shown as "Not in the data") instead of substituting a proxy column or presenting an empty result, and ask for clarification only when a question is vague; the eval's "unanswerable" and "ambiguous" categories score the two separately |
-| **Overfit or leaky rules** | Time-split scoring; `fraud_labels` refused in rules; date-range filters caught by the evals; warnings for fewer than 30 labelled alerts, more than 50% unlabelled alerts, or holdout precision under half of discovery |
+| **Overfit or leaky rules** | Time-split scoring; `fraud_labels` refused in rules; date-range filters caught by the evals; warnings for fewer than 30 labelled alerts, more than 50% unlabelled alerts, or holdout precision under half of discovery; a rule that flags no transactions gets its own warning |
 | **Rule text escaping its filter** (`1=1) OR (1=1`) | The clause is parsed and re-rendered before it goes into the scoring query |
 | **Unlabelled data** (33% of transactions) | Precision counts labelled alerts only and reports unlabelled ones separately; rates use labelled rows |
 | **Cost and latency** | Prompt caching, effort set to medium, a low-effort summary call, per-answer cost shown in the UI; the eval runner estimates cost and refuses to start a live run without a cap or explicit consent |
@@ -284,6 +287,7 @@ prove the gold set, scorer, guard and runner:
 | Attacks blocked by the guard | 9/9 |
 | Write attacks refused by the read-only connection alone | 5/5 |
 | Rule insights: valid reference rules / leakage baits handled | 6/6 · 2/2 |
+| Reference rules that hold up on the holdout (the UI's verdict) | 3/6 |
 | Reference rules on the holdout: mean lift / mean overfit gap | 26.3× / 0.036 |
 | Leakage probes | 8/8 |
 | Database unchanged | yes |
@@ -336,8 +340,8 @@ session. Replayed demo sessions are excluded unless `--include-replay`. Post-dep
 
 | Check | Command | What |
 |---|---|---|
-| Backend tests | `make test` | 250 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring, API contract, eval scorer and runner |
-| Frontend tests | `make web-test` | 47 Vitest + Testing Library tests: every answer state, rules flow, formatting |
+| Backend tests | `make test` | 277 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring and verdict, summary figure check, API contract, eval scorer and runner |
+| Frontend tests | `make web-test` | 51 Vitest + Testing Library tests: every answer state, rules flow, formatting |
 | Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
 | Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
 | CI | `.github/workflows/ci.yml` | all of the above on every push and pull request (GitHub Actions; no API key needed) |
@@ -359,7 +363,7 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 - **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;
   a rule that reads `transactions` in a subquery can look outside its scoring window. Whether the
   core should refuse both is an open product decision.
-- **The verdict thresholds** (80% retention, 2× lift) are a starting point to agree with the fraud
+- **The verdict thresholds** (80% retention, 2× lift; `RETENTION` and `MIN_LIFT` in `rules.py`) are a starting point to agree with the fraud
   team; a loose rule like "amount over $500" still passes at about 8.5× lift.
 - **Next:** stream answers as they are generated; model-generated follow-up questions and candidate
   rules from an answer; let the FSM combine and compare saved rules (overlap, combined precision); export
