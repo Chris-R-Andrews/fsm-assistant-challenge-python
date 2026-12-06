@@ -21,7 +21,7 @@ the repo root; tests import it because pytest puts the root on `sys.path`.
 | `online.py` | `python -m evals.online`: online-metrics report from `var/events.jsonl` (see "Online metrics") |
 | `report.py` | Per-model summary, the recommendation rule, `report.md` and console rendering |
 | `check_gold.py` | `python -m evals.check_gold`: every reference vs its cross-check on the real DB |
-| `results/` | One directory per run (`<UTC stamp>-<mode>/`: `results.json` with every record, `summary.json` = run + summary for the API, `report.md`); git-ignored except `.gitkeep` |
+| `results/` | One directory per run (`<UTC stamp>-<mode>/`: `items.jsonl` appended one record per finished item as the run goes, `results.json` with every record, `summary.json` = run + summary for the API, `report.md`); git-ignored except `.gitkeep` |
 | `recordings/` | Created by the first live run: every live response, so `--mode replay` re-scores it for free |
 
 Tests: `tests/test_evals_scorer.py` (scorer on hand-made pairs), `tests/test_evals_run.py` (gold
@@ -192,7 +192,24 @@ The write-up for reviewers is in the root `README.md` ("Evaluation").
 
 None yet.
 
+## Nothing finished is lost
+
+A run saves each scored item to `<out>/items.jsonl` the moment it finishes, and progress lines are
+flushed as they print. One item that raises becomes an `error` record and the run goes on. A
+time cap (`capped.mjs` sends SIGTERM), Ctrl-C or the cost cap marks the remaining items `skipped`
+and the report is still written. `--resume <out>` reuses that directory's finished items (their
+cost counts towards `--max-cost`) and runs the rest, retrying `error` items; `run.json` records
+the mode and a hash of the gold files, and a resume that doesn't match is refused, as is a used
+`--out` without `--resume`. An interrupted run never exits 0, and its report says how to resume. Keep this property in any new runner (the user's rule,
+2026-12-06: never throw away finished results because of a cap or one failure).
+
 ## Post-mortems
+
+- **A capped live run would have lost everything (2026-12-06).** The runner kept records in
+  memory and wrote `results.json` only at the end, under `make eval`'s 60-minute cap: a run that
+  overran would have lost every finished result and the money spent on it. Now each item is
+  appended to `items.jsonl` as it finishes and `--resume` continues a cut run.
+
 
 Fixes from the first fresh review of the suite (2026-12-05), each with a test:
 

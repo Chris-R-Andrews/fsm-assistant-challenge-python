@@ -248,6 +248,8 @@ def render_markdown(result: dict[str, Any]) -> str:
     )
     if run["stopped_at_cost_cap"]:
         L.append(f"Stopped at the --max-cost cap (${run['max_cost_usd']:.2f}); rest skipped.")
+    if run.get("interrupted"):
+        L.append(f"Interrupted; rest skipped. `--resume {run['out']}` continues the run.")
     L.append("")
     L.append("## Recommendation")
     L.append("")

@@ -122,5 +122,8 @@ Decided shape (2026-12-05, see `TODO.md`):
 - LLM: **Claude Sonnet 5.5** (`claude-sonnet-5-5`) by default, switchable by env var; the API key
   comes from a git-ignored `.env` (`.env.example` committed); a replay mode plays back recorded
   responses so tests and a demo need no key.
+- **Long or capped jobs save as they go**: any runner under a time or cost cap writes each
+  finished result to disk when it finishes and can resume; a cap or one failure never throws away
+  finished work (the user's rule, 2026-12-06; `evals/run.py` is the example).
 - Tests never reach the network: LLM calls in tests use recorded/fake responses; live-model
   evals are a separate, explicitly-run suite.

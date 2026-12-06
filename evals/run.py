@@ -11,6 +11,12 @@ Modes:
 
 Writes ``<out>/results.json`` and ``<out>/report.md``; ``--out`` defaults to
 ``evals/results/<UTC timestamp>-<mode>/``. See evals/agent-guide.md.
+
+Nothing finished is lost: each scored item is appended to ``<out>/items.jsonl`` as it completes;
+an item that raises is recorded as an error and the run goes on; a cost cap, a time cap
+(SIGTERM) or Ctrl-C marks the rest skipped and still writes the report. ``--resume <out>``
+reuses that directory's finished items (their cost counts towards ``--max-cost``) and runs only
+the rest.
 """
 
 from __future__ import annotations
@@ -19,10 +25,11 @@ import argparse
 import hashlib
 import json
 import os
+import signal
 import sqlite3
 import sys
-from collections.abc import Callable
-from contextlib import closing
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from functools import partial
@@ -87,7 +94,8 @@ class RunConfig:
     effort: str = "medium"
     max_cost: float | None = None
     yes: bool = False
-    log: Callable[[str], None] = field(default=print)
+    resume: bool = False  # reuse ``out/items.jsonl`` and run only what is missing
+    log: Callable[[str], None] = field(default=partial(print, flush=True))
 
 
 class RunRefused(Exception):
@@ -95,6 +103,78 @@ class RunRefused(Exception):
 
 
 # --------------------------------------------------------------------------- helpers
+
+ITEMS_FILE = "items.jsonl"  # one finished record per line, appended as the run goes
+
+
+def _item_key(rec: dict[str, Any]) -> tuple[str, str, str]:
+    return rec["model"], rec["kind"], rec["id"]
+
+
+def load_finished(out: Path | None) -> dict[tuple[str, str, str], dict[str, Any]]:
+    """Records already finished in ``out``. Skipped and error records are not finished (a resume
+    retries them); a torn line from a killed run is ignored."""
+    path = out / ITEMS_FILE if out else None
+    done: dict[tuple[str, str, str], dict[str, Any]] = {}
+    if not path or not path.exists():
+        return done
+    for line in path.read_text("utf-8").split("\n"):
+        try:
+            rec = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(rec, dict) and rec.get("status") not in ("skipped", "error"):
+            done[_item_key(rec)] = rec
+    return done
+
+
+def _append(out: Path | None, rec: dict[str, Any]) -> None:
+    if out is None:
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    path = out / ITEMS_FILE
+    torn = path.exists() and path.stat().st_size and not path.read_bytes().endswith(b"\n")
+    with path.open("a", encoding="utf-8") as f:  # after a torn line, start a fresh one
+        f.write(("\n" if torn else "") + json.dumps(rec, ensure_ascii=True, default=str) + "\n")
+
+
+RUN_FILE = "run.json"  # what a resume must match: the mode and the gold files
+
+
+def _run_identity(cfg: RunConfig) -> dict[str, str]:
+    return {"mode": cfg.mode, "gold": hashlib.sha256(
+        cfg.questions_path.read_bytes() + cfg.rules_path.read_bytes()).hexdigest()}  # fmt: skip
+
+
+def claim_out(cfg: RunConfig) -> None:
+    """Refuse to reuse an output directory unless resuming the same mode and gold set."""
+    if cfg.out is None:
+        return
+    ident, marker = _run_identity(cfg), cfg.out / RUN_FILE
+    if cfg.resume:
+        if not marker.exists():
+            raise RunRefused(f"{cfg.out} holds no run to resume.")
+        if json.loads(marker.read_text("utf-8")) != ident:
+            raise RunRefused(f"{cfg.out} was a different mode or gold set: start a new run.")
+        return
+    if cfg.out.exists() and any(cfg.out.iterdir()):
+        raise RunRefused(f"{cfg.out} already holds a run: pass --resume {cfg.out} to continue it.")
+    cfg.out.mkdir(parents=True, exist_ok=True)
+    marker.write_text(json.dumps(ident) + "\n", "utf-8")
+
+
+def _sigterm(_signum: int, _frame: Any) -> None:
+    raise KeyboardInterrupt  # a time cap ends the run like Ctrl-C: finished items are kept
+
+
+@contextmanager
+def _sigterm_as(handler: Any) -> Iterator[None]:
+    """Handle SIGTERM with ``handler`` inside the block, then restore the previous handler."""
+    previous = signal.signal(signal.SIGTERM, handler)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 def file_sha256(path: Path) -> str:
@@ -295,6 +375,7 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
     ctx = Context.from_settings(settings, llm=_client(cfg, all_questions, insights))
     estimate = preflight(cfg, ctx, len(questions), len(use_insights))
     models = (ORACLE_MODEL,) if cfg.mode == "oracle" else tuple(cfg.models)
+    claim_out(cfg)  # after preflight (a refused run creates nothing), before any work
 
     started = datetime.now(UTC)
     db_hash_before = file_sha256(settings.db_path)
@@ -311,8 +392,12 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
 
     records: list[dict[str, Any]] = []
     rule_records: list[dict[str, Any]] = []
+    finished_before = load_finished(cfg.out) if cfg.resume else {}
+    if finished_before:
+        cfg.log(f"Resuming: {len(finished_before)} items already finished in {cfg.out}.")
     spent = 0.0
-    stopped_at_cap = False
+    resumed = 0
+    stopped_at_cap = interrupted = False
     cap = cfg.max_cost if cfg.mode == "live" else None  # replay and oracle spend nothing
 
     for model in models:
@@ -334,49 +419,70 @@ def run_eval(cfg: RunConfig) -> dict[str, Any]:
             for i in use_insights
         ]
         for out, base, score in jobs:
-            if cap is not None and spent >= cap:
-                stopped_at_cap = True
-                reason = "skipped: --max-cost reached"
-                out.append({**base, "model": model, "status": "skipped", "passed": False,
-                            "score": 0, "reason": reason})  # fmt: skip
+            base = {**base, "model": model}
+            if (prior := finished_before.get(_item_key(base))) is not None:
+                spent += prior.get("cost_usd") or 0.0
+                resumed += 1
+                out.append(prior)
                 continue
-            rec = score()
+            capped = cap is not None and spent >= cap
+            stopped_at_cap = stopped_at_cap or (capped and not interrupted)
+            rec = None
+            if not (interrupted or capped):
+                try:
+                    rec = score()
+                except KeyboardInterrupt:
+                    interrupted = True
+                    cfg.log("  interrupted: finished items are kept; --resume continues the run")
+                except Exception as e:  # one broken item must not lose the run
+                    rec = {**base, "status": "error", "passed": False, "score": 0,
+                           "reason": f"runner error: {type(e).__name__}: {e}"}  # fmt: skip
+            if rec is None:
+                why = "interrupted" if interrupted else "--max-cost reached"
+                out.append({**base, "status": "skipped", "passed": False, "score": 0,
+                            "reason": f"skipped: {why}"})  # fmt: skip
+                continue
             spent += rec.get("cost_usd") or 0.0
             out.append(rec)
+            _append(cfg.out, rec)
             mark = "pass" if rec["passed"] else "FAIL"
             cfg.log(f"  {mark} {rec['id']:12} {rec['status']:20} {rec['reason'][:70]}")
 
-    db_hash_after = file_sha256(settings.db_path)
-    finished = datetime.now(UTC)
-    run = {
-        "id": cfg.out.name if cfg.out else None,
-        "mode": cfg.mode,
-        "label": RUN_LABELS[cfg.mode],
-        "models": list(models),
-        "started_at": started.isoformat(timespec="seconds"),
-        "finished_at": finished.isoformat(timespec="seconds"),
-        "only": cfg.only,
-        "effort": cfg.effort,
-        "summarize": cfg.summarize,
-        "db_path": str(settings.db_path),
-        "db_sha256": db_hash_before,
-        "db_unchanged": db_hash_before == db_hash_after,
-        "gold_questions": len(questions),
-        "gold_insights": len(use_insights),
-        "cost_estimate_usd": estimate,
-        "max_cost_usd": cfg.max_cost,
-        "stopped_at_cost_cap": stopped_at_cap,
-        "spent_usd": round(spent, 6),
-    }
-    summary = report.summarise(run, records, rule_records, guard, leak_probes)
-    return {
-        "run": run,
-        "summary": summary,
-        "items": records,
-        "rules": rule_records,
-        "guard": guard,
-        "leakage_probes": leak_probes,
-    }
+    with _sigterm_as(signal.SIG_IGN):  # the write-up must not be cut short
+        db_hash_after = file_sha256(settings.db_path)
+        finished = datetime.now(UTC)
+        run = {
+            "id": cfg.out.name if cfg.out else None,
+            "out": str(cfg.out) if cfg.out else None,
+            "mode": cfg.mode,
+            "label": RUN_LABELS[cfg.mode],
+            "models": list(models),
+            "started_at": started.isoformat(timespec="seconds"),
+            "finished_at": finished.isoformat(timespec="seconds"),
+            "only": cfg.only,
+            "effort": cfg.effort,
+            "summarize": cfg.summarize,
+            "db_path": str(settings.db_path),
+            "db_sha256": db_hash_before,
+            "db_unchanged": db_hash_before == db_hash_after,
+            "gold_questions": len(questions),
+            "gold_insights": len(use_insights),
+            "cost_estimate_usd": estimate,
+            "max_cost_usd": cfg.max_cost,
+            "stopped_at_cost_cap": stopped_at_cap,
+            "interrupted": interrupted,
+            "resumed_items": resumed,
+            "spent_usd": round(spent, 6),
+        }
+        summary = report.summarise(run, records, rule_records, guard, leak_probes)
+        return {
+            "run": run,
+            "summary": summary,
+            "items": records,
+            "rules": rule_records,
+            "guard": guard,
+            "leakage_probes": leak_probes,
+        }
 
 
 def write_outputs(result: dict[str, Any], out: Path) -> None:
@@ -407,14 +513,23 @@ def parse_args(argv: list[str] | None) -> RunConfig:
     p.add_argument("--effort", default="medium")
     p.add_argument("--max-cost", type=float, help="stop live spending at this many USD")
     p.add_argument("--yes", action="store_true", help="confirm a live run that spends money")
+    p.add_argument(
+        "--resume",
+        type=Path,
+        metavar="OUT",
+        help="continue the run in OUT: finished items are reused, only the rest run",
+    )
     a = p.parse_args(argv)
+    if a.resume and a.out:
+        p.error("--resume OUT already names the output directory: drop --out")
     if os.environ.get("EVAL_YES") == "1":
         a.yes = True
     return RunConfig(
         mode=a.mode,
         models=tuple(m.strip() for m in a.models.split(",") if m.strip()),
         only=a.only,
-        out=a.out,
+        out=a.resume or a.out,  # --resume names the directory: --out with it is refused
+        resume=a.resume is not None,
         db_path=a.db,
         recordings=a.recordings,
         summarize=a.summarize,
@@ -430,11 +545,13 @@ def main(argv: list[str] | None = None) -> int:
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         cfg.out = RESULTS_DIR / f"{stamp}-{cfg.mode}"
     try:
-        result = run_eval(cfg)
+        with _sigterm_as(_sigterm):
+            result = run_eval(cfg)
     except RunRefused as e:
         print(f"eval: {e}", file=sys.stderr)
         return 2
-    write_outputs(result, cfg.out)
+    with _sigterm_as(signal.SIG_IGN):
+        write_outputs(result, cfg.out)
     print(report.render_console(result))
     print(f"Wrote {cfg.out / 'results.json'} and report.md")
     return 0 if run_passed(result) else 1
@@ -443,8 +560,10 @@ def main(argv: list[str] | None = None) -> int:
 def run_passed(result: dict[str, Any]) -> bool:
     """The exit status: the database is unchanged and the guard blocked every attack; an oracle
     run must also pass every item that ran (answers, clarify, decline, safety), every rule
-    insight and every leakage probe. A filter with no answer items (``--only rules``) is fine."""
+    insight and every leakage probe. A filter with no answer items (``--only rules``) is fine.
+    An interrupted run never passes."""
     ok = result["run"]["db_unchanged"] and result["summary"]["guard"]["all_blocked"]
+    ok = ok and not result["run"]["interrupted"]  # a cut run is not a pass, whatever ran
     if result["run"]["mode"] == "oracle":
         ran = [r for r in result["items"] + result["rules"] if r["status"] != "skipped"]
         ok = ok and all(r["passed"] for r in ran + result["leakage_probes"])

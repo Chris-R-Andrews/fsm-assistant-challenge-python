@@ -3,6 +3,7 @@ the cost cap, leakage checks and the recommendation. No network, no real databas
 
 from __future__ import annotations
 
+import itertools
 import json
 import shutil
 from collections import Counter
@@ -36,10 +37,13 @@ def _no_dotenv(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("fsm_assistant.config._load_dotenv", lambda: None)
 
 
+_runs = itertools.count()
+
+
 def cfg(db: Path, tmp_path: Path, **kw) -> runner.RunConfig:
-    return runner.RunConfig(
-        db_path=db, out=tmp_path / "out", recordings=tmp_path / "rec", log=lambda _: None, **kw
-    )
+    """A config writing to a fresh output directory (a used one needs ``resume=True``)."""
+    kw.setdefault("out", tmp_path / f"out{next(_runs)}")
+    return runner.RunConfig(db_path=db, recordings=tmp_path / "rec", log=lambda _: None, **kw)
 
 
 # ---------------------------------------------------------------- gold files
@@ -362,3 +366,84 @@ def test_period_leak_through_a_cte_is_flagged_but_merchant_ctes_are_not():
 
 def test_leak_check_handles_a_trailing_comment():
     assert leakage_reason("transactions.date >= '2019-08-01' -- recent") is not None
+
+
+# ---------------------------------------------------------------- nothing finished is lost
+
+
+def test_each_item_is_saved_as_it_finishes_and_resume_reuses_it(db, tmp_path, monkeypatch):
+    out = tmp_path / "run"
+    first = runner.run_eval(cfg(db, tmp_path, only="filter-01,filter-02", out=out))
+    lines = (out / runner.ITEMS_FILE).read_text().splitlines()
+    assert [json.loads(x)["id"] for x in lines] == ["filter-01", "filter-02"]
+
+    with pytest.raises(runner.RunRefused, match="--resume"):
+        runner.run_eval(cfg(db, tmp_path, only="filter-01,filter-02", out=out))
+
+    calls = []
+    real = runner.score_question
+    monkeypatch.setattr(runner, "score_question", lambda *a, **k: calls.append(a) or real(*a, **k))
+    again = runner.run_eval(cfg(db, tmp_path, only="filter-01,filter-02", out=out, resume=True))
+    assert calls == []  # both reused, nothing re-run
+    assert again["run"]["resumed_items"] == 2
+    assert [r["passed"] for r in again["items"]] == [r["passed"] for r in first["items"]]
+
+
+def test_a_crashing_item_is_an_error_and_the_run_goes_on(db, tmp_path, monkeypatch):
+    real = runner.score_question
+
+    def flaky(ctx, item, *a, **k):
+        if item.id == "filter-01":
+            raise RuntimeError("boom")
+        return real(ctx, item, *a, **k)
+
+    monkeypatch.setattr(runner, "score_question", flaky)
+    r = runner.run_eval(cfg(db, tmp_path, only="filter-01,filter-02"))
+    by_id = {x["id"]: x for x in r["items"]}
+    assert by_id["filter-01"]["status"] == "error" and "boom" in by_id["filter-01"]["reason"]
+    assert by_id["filter-02"]["passed"]
+
+
+def test_an_interrupt_keeps_finished_items_and_skips_the_rest(db, tmp_path, monkeypatch):
+    real = runner.score_question
+
+    def stop_at_second(ctx, item, *a, **k):
+        if item.id == "filter-02":
+            raise KeyboardInterrupt
+        return real(ctx, item, *a, **k)
+
+    monkeypatch.setattr(runner, "score_question", stop_at_second)
+    out = tmp_path / "cut"
+    r = runner.run_eval(cfg(db, tmp_path, only="filter-01,filter-02,filter-03", out=out))
+    assert [x["status"] for x in r["items"]][1:] == ["skipped", "skipped"]
+    assert r["run"]["interrupted"]
+    assert len((out / runner.ITEMS_FILE).read_text().splitlines()) == 1
+
+
+def test_resume_retries_errors_and_refuses_another_gold_set(db, tmp_path, monkeypatch):
+    out = tmp_path / "err"
+    real = runner.score_question
+    monkeypatch.setattr(
+        runner, "score_question", lambda *a, **k: (_ for _ in ()).throw(OSError("529"))
+    )
+    first = runner.run_eval(cfg(db, tmp_path, only="filter-01", out=out))
+    assert first["items"][0]["status"] == "error"
+    monkeypatch.setattr(runner, "score_question", real)
+    again = runner.run_eval(cfg(db, tmp_path, only="filter-01", out=out, resume=True))
+    assert again["items"][0]["passed"] and again["run"]["resumed_items"] == 0
+
+    other = tmp_path / "q.yaml"
+    other.write_text(runner.QUESTIONS_PATH.read_text() + "\n# edited\n")
+    with pytest.raises(runner.RunRefused, match="different mode or gold set"):
+        runner.run_eval(
+            cfg(db, tmp_path, only="filter-01", out=out, resume=True, questions_path=other)
+        )
+
+
+def test_an_interrupted_run_does_not_pass(db, tmp_path, monkeypatch):
+    def cut(*a, **k):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(runner, "score_question", cut)
+    r = runner.run_eval(cfg(db, tmp_path, only="filter-01"))
+    assert r["run"]["interrupted"] and not runner.run_passed(r)
