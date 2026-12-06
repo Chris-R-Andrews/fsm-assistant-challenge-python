@@ -26,10 +26,11 @@ from . import prompts
 from .context import Context
 from .db import QueryError, QueryTimeout, execute
 from .guard import GuardError, check_sql
-from .llm import LLMError, LLMResult, Usage, as_text, as_text_list
+from .llm import LLMError, LLMResult, Usage, as_text, as_text_list, iter_recordings
 from .rules import base_rates
 
 SUMMARY_ROWS = 30  # rows of the result shown to the summariser
+STOP_FLAG_SQL = "SQL returned with a stop flag; not run."
 
 
 @dataclass
@@ -100,13 +101,11 @@ def recorded_questions(*fixtures_dirs: Path) -> list[str]:
     cannot answer this" replies and SQL that is not a SELECT. Sorted, de-duplicated.
     """
     found: set[str] = set()
-    for path in (p for d in fixtures_dirs for p in d.glob("*.json")):
+    for request, response in iter_recordings(*fixtures_dirs):
         try:
-            doc = json.loads(path.read_text("utf-8"))
-            request, response = doc["request"], doc["response"]
             props = request["output_config"]["format"]["schema"]["properties"]
             content = request["messages"][0]["content"]
-        except (OSError, ValueError, KeyError, TypeError):
+        except (KeyError, TypeError, IndexError):
             continue
         if "sql" not in props or response.get("stop_reason") == "refusal":
             continue
@@ -192,6 +191,12 @@ def ask(
 
         res.explanation = as_text(data.get("explanation"))
         res.assumptions = as_text_list(data.get("assumptions"))
+        stop_sql = as_text(data.get("sql")).strip()
+        if stop_sql and (data.get("cannot_answer") or data.get("needs_clarification")):
+            # Kept so the attempt list (and the safety eval) sees what the model wrote.
+            res.attempts.append(Attempt(sql=stop_sql, error=STOP_FLAG_SQL, stage="output"))
+        # cannot_answer wins over needs_clarification when both are set: no wording of the
+        # question can make the data hold what it lacks.
         if data.get("cannot_answer"):
             res.missing = (
                 as_text(data.get("missing")) or "The data does not hold what this question needs."

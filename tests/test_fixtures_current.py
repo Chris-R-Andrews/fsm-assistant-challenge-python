@@ -59,6 +59,30 @@ def test_demo_fixtures_match_the_current_prompts(ctx):
         assert doc["source"] == "hand-authored"
 
 
+def test_demo_summaries_match_the_demo_sql(ctx):
+    """Each demo summary was recorded for the SQL the demo replies now produce.
+
+    Starters 1 and 2 reuse SQL replies from ``llm_scenarios.py``, and the shared request keys are
+    answered from ``fixtures/llm``. Editing such a reply there changes the SQL the demo runs, so its
+    recorded summary (keyed by the rows) never matches again: re-author with var/fsm.db built.
+    """
+    from fsm_assistant.guard import check_sql
+
+    asks = [
+        r for st in DEMO_STARTERS for r in (st.responses, *(f.responses for f in st.follow_ups))
+    ]
+    expected = {
+        check_sql(final["sql"], ctx.schema, max_rows=ctx.settings.max_rows).sql
+        for final in ([r for r in replies if "sql" in r][-1] for replies in asks)
+    }
+    recorded = set()
+    for path in DEMO_OUT.glob("*.json"):
+        req = json.loads(path.read_text("utf-8"))["request"]
+        if "summary" in req["output_config"]["format"]["schema"]["properties"]:
+            recorded.add(json.loads(req["messages"][0]["content"])["sql"])
+    assert recorded == expected, "demo summaries are stale: run `make fixtures` with var/fsm.db"
+
+
 def test_demo_covers_the_composer_starters():
     composer = (REPO_ROOT / "frontend/src/components/Composer.tsx").read_text("utf-8")
     block = re.search(r"const STARTERS = \[(.*?)\]", composer, re.S)

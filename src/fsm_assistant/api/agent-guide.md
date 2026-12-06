@@ -19,7 +19,7 @@ the API together on :8000; `PORT=` overrides). CORS allows the Vite dev server
 |---|---|---|
 | `GET /api/health` | → `{status: ok\|degraded, db_path, db_ok, db_error, llm_mode, model}` | never fails; `degraded` when the DB is missing |
 | `GET /api/schema` | → `{tables: [{name, note, columns: [{name, type, note, values[]}]}], windows: {discovery, holdout: {start, end_exclusive}}}` | |
-| `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}`; in replay mode only the default model (the recordings are all for it) | |
+| `GET /api/models` | → `{default, models: [{id, label, input_per_mtok, output_per_mtok, default}]}`; in replay mode only the models with a recording in `Settings.replay_dirs` (`llm.recorded_models`, read once at startup), or all of them if none has one | |
 | `GET /api/evals/latest?mode=` | → `{run_dir, run, summary}` of the newest `evals/results/*/summary.json` (optionally of one mode: `oracle`/`live`/`replay`); `run.db_path` is left out. Directory: `FSM_EVALS_DIR` or `evals/results/` | 404 `no_eval_results` |
 | `GET /api/replay/questions` | → `{questions: [str]}` — replay mode: questions with a recorded answer in any of `Settings.replay_dirs` (refusals, clarifications, unanswerable replies and non-SELECT recordings left out); `[]` in other modes | |
 | `POST /api/ask` | `{question, model?, history?: [{question, sql?}], summarize?=true}` → `AskOut` | 400 `unknown_model`; 404 `no_recording` (replay mode); 503 `llm_unavailable` |

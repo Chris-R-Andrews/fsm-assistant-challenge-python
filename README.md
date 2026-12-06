@@ -334,8 +334,8 @@ session. Replayed demo sessions are excluded unless `--include-replay`. Post-dep
 
 | Check | Command | What |
 |---|---|---|
-| Backend tests | `make test` | 224 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring, API contract, eval scorer and runner |
-| Frontend tests | `make web-test` | 43 Vitest + Testing Library tests: every answer state, rules flow, formatting |
+| Backend tests | `make test` | 250 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring, API contract, eval scorer and runner |
+| Frontend tests | `make web-test` | 47 Vitest + Testing Library tests: every answer state, rules flow, formatting |
 | Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
 | Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
 | CI | `.github/workflows/ci.yml` | all of the above on every push and pull request (GitHub Actions; no API key needed) |

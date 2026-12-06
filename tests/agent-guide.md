@@ -11,14 +11,14 @@ test reads `data/data.db`'s schema read-only via `immutable=1`). Run `make test`
 | `test_db.py` | Read-only enforcement (file hash unchanged), `query_only`, time cap on a runaway recursive CTE, row cap, schema prompt identical on fixture and real DB, a path with `? # %` in it |
 | `test_config.py` | `Settings` range checks and env parse errors naming the variable; `FSM_LLM_DEMO_FIXTURES` and `replay_dirs` |
 | `test_llm.py` | Request shape (adaptive thinking, effort, structured output, cache_control, fallbacks), key stability, record→replay round trip, cost estimate, refusal |
-| `test_nl2sql.py` | Replay: happy path, repair after guard rejection, repair after SQLite error, clarification, unanswerable (`missing`, no SQL; default text when null), model that keeps writing (guard holds, 3 attempts), refusal, follow-up with history, repair cap, non-string `sql` repaired, null text fields coerced, summary `replayed` ORed in |
+| `test_nl2sql.py` | Replay: happy path, repair after guard rejection, repair after SQLite error, clarification, unanswerable (`missing`, no SQL; default text when null; wins over clarification), SQL sent with a stop flag recorded as an `output` attempt and not run, model that keeps writing (guard holds, 3 attempts), refusal, follow-up with history, repair cap, non-string `sql` repaired, null text fields coerced, summary `replayed` ORed in |
 | `test_rules.py` | Hand-checked precision/recall/lift on both windows for two rules, invalid/leaky/injection rules, `WHERE`/comment normalisation, clauses that try to escape the date window (T-38), one timeout budget, propose happy path, label-leak repair, non-string `where_clause` |
 | `test_api.py` | Every endpoint through FastAPI's `TestClient` in replay mode, error codes, CORS; `unanswerable`; replay-mode models (default only); the demo directory read after the test one; startup warm-up (first evaluate hits the cache, missing DB survives), ask base rates, blank question/insight 422, missing DB → structured 503 on every DB route, `/api/replay/questions`, SPA serving + fallback with `/api/*` staying JSON 404 |
 | `test_events.py` | Usage log: logger off / field whitelist / write failure never raises / `FSM_EVENTS_PATH`; the API logs each event type (and `/api/events` is strict); `evals.online` metrics on a hand-written event list with known answers, the CLI and the no-events message |
 | `test_api_evals.py` | `GET /api/evals/latest`: 404 without runs, newest readable run, `?mode=` filter, no items/paths in the response |
 | `test_evals_scorer.py` | Eval scorer on hand-made pairs: tolerance and rounding, ×100 scaling, column assignment, ordering, NULLs, behaviour checks |
 | `test_evals_run.py` | Eval suite on the fixture DB: gold shape, guard on every reference and attack, oracle run (100%, DB hash unchanged), `--only`, live refusals (no key, no consent), cost cap, replay without recordings, leakage probes, recommendation rule |
-| `test_fixtures_current.py` | Re-authors the test fixtures into a temp dir and checks the committed set matches; rebuilds every demo fixture's request from the current prompts and checks its key (no `var/fsm.db` needed); checks the demo starters equal `Composer.tsx` `STARTERS` |
+| `test_fixtures_current.py` | Re-authors the test fixtures into a temp dir and checks the committed set matches; rebuilds every demo fixture's request from the current prompts and checks its key, and checks the demo summaries were recorded for the SQL the demo replies produce (no `var/fsm.db` needed); checks the demo starters equal `Composer.tsx` `STARTERS` |
 | `fixtures/fixture_db.py` | Builds the fixture DB from `data/schema.sql` + 26 hand-written transactions (refunds, errors, labelled fraud/non-fraud, unlabelled, both sides of the split, boundary timestamps) |
 | `fixtures/llm_scenarios.py` | The hand-authored model responses, one scenario per test case |
 | `fixtures/demo_scenarios.py` | The keyless demo's hand-authored responses (`DEMO_STARTERS`): starters, follow-up chips, rule hand-offs — see "The demo set" |
@@ -64,7 +64,10 @@ demo set is authored **against `var/fsm.db`** and kept apart from the tests:
 - Tests never depend on `var/fsm.db`: `conftest.settings` turns the demo directory off, and the
   currency check rebuilds the requests from the prompts instead of re-running the queries.
 - **Changing a starter, a chip label, a prompt or the data means `make fixtures` with
-  `var/fsm.db` built**, and re-checking the summaries' numbers against the new rows.
+  `var/fsm.db` built**, and re-checking the summaries' numbers against the new rows. So does
+  editing an SQL reply the demo reuses from `llm_scenarios.py` (`happy`, `repair_guard`): replay
+  answers that request from `fixtures/llm`, so the demo's recorded summary no longer matches.
+  `test_demo_summaries_match_the_demo_sql` catches it without the real database.
 - Not covered (they show "Replay · not recorded"): a third chip in a row, the same chip twice,
   any typed question, changing an assumption, a rule from a follow-up answer.
 

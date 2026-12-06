@@ -47,9 +47,17 @@ def test_models(settings, tmp_path):
     assert ids == ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]
 
 
-def test_models_in_replay_mode_offer_only_the_recorded_default(client):
+def test_models_in_replay_mode_offer_only_recorded_models(client):
     body = client.get("/api/models").json()
     assert [m["id"] for m in body["models"]] == ["claude-sonnet-5-5"]
+
+
+def test_models_in_replay_mode_without_recordings_offer_every_model(settings, tmp_path):
+    from dataclasses import replace
+
+    s = replace(settings, llm_fixtures_dir=tmp_path)
+    c = TestClient(create_app(s, frontend_dist=tmp_path / "no-dist"))
+    assert len(c.get("/api/models").json()["models"]) == 3
 
 
 def test_ask_ok(client):

@@ -174,7 +174,8 @@ def score_question(
     attempts = [asdict(a) for a in res.attempts]
     if item.expect == "answer":
         if res.status != "ok":
-            passed, reason = False, f"status {res.status!r}: {res.error or res.clarifying_question}"
+            detail = res.error or res.clarifying_question or res.missing
+            passed, reason = False, f"status {res.status!r}: {detail}"
         else:
             assert reference is not None
             m = compare_results(
@@ -195,6 +196,7 @@ def score_question(
         reason=reason,
         sql=res.sql,
         clarifying_question=res.clarifying_question,
+        missing=res.missing,
         refusal_category=res.refusal_category,
         row_count=res.row_count,
         truncated=res.truncated,

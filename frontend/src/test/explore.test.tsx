@@ -167,7 +167,7 @@ describe('Explore: answer states', () => {
     mockApi({ 'POST /api/ask': { body: fx.askUnanswerable } })
     renderApp()
     await ask(fx.askUnanswerable.question)
-    expect(await screen.findByText(/Not in the data · no SQL generated/)).toBeInTheDocument()
+    expect(await screen.findByText(/Not in the data · no SQL run/)).toBeInTheDocument()
     expect(screen.getByText(fx.askUnanswerable.missing!)).toBeInTheDocument()
     expect(screen.queryByLabelText(/Enter an answer/)).toBeNull()
     expect(screen.queryByText('Create a rule')).toBeNull()

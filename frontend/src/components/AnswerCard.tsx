@@ -218,7 +218,7 @@ function Unanswerable({ r }: { r: AskOut }) {
   return (
     <>
       <p className="m-0 flex items-center gap-2 text-sm font-semibold text-ink2">
-        <StopIcon />Not in the data · no SQL generated
+        <StopIcon />Not in the data · no SQL run
       </p>
       <Sentence>{r.missing ?? 'The data does not hold what this question needs.'}</Sentence>
       {r.explanation && <p className="m-0 text-sm text-ink2">{r.explanation}</p>}

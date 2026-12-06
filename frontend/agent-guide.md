@@ -37,7 +37,7 @@ One-command run: `make app` builds `dist/` and the API serves it with the API at
   answered turns (`{question, sql}`, the rerun SQL if the user edited it). `summary` (fallback
   `explanation`) is the big finding; its first sentence is large, the rest secondary.
 - **Answer states** come from `status` plus HTTP errors: `ok` (0 rows → the "0" state),
-  `needs_clarification`, `unanswerable` ("Not in the data · no SQL generated" and the model's
+  `needs_clarification`, `unanswerable` ("Not in the data · no SQL run" and the model's
   `missing` sentence; no reply box, no rule band), `failed` (guard/execute stage from `attempts[-1].stage`),
   `refused`; 503 `llm_unavailable`; 404 `no_recording`; anything else a generic sentence. The API
   answers in one response, so "working" is an indeterminate line; the attempts appear afterwards
@@ -140,7 +140,7 @@ Tests never touch the network: `test/setup.ts` replaces `fetch` with a throwing 
 - Replay mode answers only recorded requests: every starter, both follow-up chips after it (in
   either order) and "Create rule from finding" on a starter answer have demo recordings
   (`tests/fixtures/llm_demo`, see `tests/agent-guide.md`); the replay banner lists the recorded
-  questions (`GET /api/replay/questions`). The model picker shows only the default model in replay
+  questions (`GET /api/replay/questions`). The model picker shows only the recorded models (Sonnet) in replay
   mode (`GET /api/models`). Follow-up chips show only once an answer is `ok`: they refer to it.
 - `needs_clarification` choices are derived by parsing the model's question; when it does not
   enumerate options only the reply box shows.

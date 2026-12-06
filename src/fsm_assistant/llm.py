@@ -22,6 +22,7 @@ import hashlib
 import json
 import logging
 import time
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -220,6 +221,23 @@ class AnthropicBackend:
             },
             "request_id": getattr(resp, "_request_id", None),
         }
+
+
+def iter_recordings(*fixtures_dirs: Path) -> Iterator[tuple[dict[str, Any], dict[str, Any]]]:
+    """(request, response) of each readable recording in the directories; bad files skipped."""
+    for path in (p for d in fixtures_dirs for p in d.glob("*.json")):
+        try:
+            doc = json.loads(path.read_text("utf-8"))
+            request, response = doc["request"], doc["response"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        if isinstance(request, dict) and isinstance(response, dict):
+            yield request, response
+
+
+def recorded_models(*fixtures_dirs: Path) -> set[str]:
+    """Models that have at least one replay recording in ``fixtures_dirs`` (the request's model)."""
+    return {str(req.get("model")) for req, _ in iter_recordings(*fixtures_dirs)}
 
 
 def request_key(params: dict[str, Any]) -> str:

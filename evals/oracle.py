@@ -46,8 +46,11 @@ def _payload(answer_key: str, text_key: str, answer: str | None) -> dict[str, An
 
 
 def _sql_payload(item: GoldItem) -> dict[str, Any]:
-    """The ideal SQL reply: ``cannot_answer`` for an unanswerable item, else as ``_payload``."""
-    if item.expect == "decline":
+    """The ideal SQL reply: ``cannot_answer`` for a decline item (or a no-SQL item whose
+    ``acceptable`` names ``unanswerable``), else as ``_payload``."""
+    if item.expect == "decline" or (
+        not item.reference_sql and "unanswerable" in (item.acceptable or ())
+    ):
         return {
             "sql": "",
             "explanation": "",
