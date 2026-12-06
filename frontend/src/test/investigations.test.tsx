@@ -18,6 +18,7 @@ import {
   titleFrom,
 } from '../lib/investigations'
 import { RULEBOOK_KEY } from '../lib/rulebook'
+import { ApiError, api, ASK_TIMEOUT_MS } from '../api/client'
 import { askCalls, calls, mockApi, renderApp } from './helpers'
 
 const Q1 = 'What is the fraud rate by card brand?'
@@ -784,5 +785,86 @@ describe('Review fixes', () => {
     expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
     release()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ask' })).toBeEnabled())
+  })
+
+  it('U1: assumption chips and clarification options are locked while a model call runs elsewhere', async () => {
+    seedInvestigations(
+      [savedInvestigation('i1', [{ question: Q1 }]), savedInvestigation('i2', [{ question: 'Which transactions look suspicious?', result: fx.askClarification }])],
+      null,
+    )
+    mockApi({ 'POST /api/ask': () => new Promise(() => {}) })
+    renderApp()
+    const user = await ask('A brand new question')
+    await waitFor(() => expect(askCalls()).toHaveLength(1))
+    await user.click(screen.getByRole('button', { name: /^Investigations/ }))
+    await user.click(screen.getByRole('option', { name: new RegExp(Q1.slice(0, 20)) }))
+    expect(screen.getByRole('button', { name: /Fraud rate is fraud/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: /^Investigations/ }))
+    await user.click(screen.getByRole('option', { name: /Which transactions look suspicious/ }))
+    const options = within(screen.getByRole('group', { name: 'Options' })).getAllByRole('button')
+    expect(options.every((b) => b.hasAttribute('disabled'))).toBe(true)
+    await user.click(options[0])
+    expect(askCalls()).toHaveLength(1)
+  })
+
+  it('U2: a request with no answer fails with "took too long" after the timeout, which clears the lock', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn((_url: string, init?: RequestInit) => new Promise((_, rej) => init?.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))))),
+      )
+      const pending = api.ask({ question: 'q', model: 'm', history: [] }).catch((e) => e)
+      await vi.advanceTimersByTimeAsync(ASK_TIMEOUT_MS + 1)
+      const err = await pending
+      expect(err).toBeInstanceOf(ApiError)
+      expect(err).toMatchObject({ code: 'timeout', reason: 'The model took too long; try again.' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('U3: a failed "Ask the model again" does not move the investigation up the list', async () => {
+    const inv = savedInvestigation('i1', [{ question: Q1 }], { updatedAt: T_BASE })
+    inv.entries[0].reused = { fromId: 'x', fromTitle: 'Earlier', at: T_BASE, model: 'claude-sonnet-5-5', status: 'done' }
+    inv.entries[0].updatedAt = T_BASE
+    seedInvestigations([inv], 'i1')
+    mockApi({ 'POST /api/ask': { status: 503, body: fx.errLlmUnavailable } })
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Ask the model again' }))
+    await screen.findByText(/Ask again failed:/)
+    expect(stored().investigations[0].updatedAt).toBe(T_BASE)
+  })
+
+  it('U4: SQL editing is disabled on a card while its ask-again runs', async () => {
+    const inv = savedInvestigation('i1', [{ question: Q1 }])
+    inv.entries[0].reused = { fromId: 'x', fromTitle: 'Earlier', at: T_BASE, model: 'claude-sonnet-5-5', status: 'done' }
+    seedInvestigations([inv], 'i1')
+    mockApi({ 'POST /api/ask': () => new Promise(() => {}) })
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /Query details/ }))
+    expect(screen.getByRole('button', { name: /Edit and rerun/ })).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Ask the model again' }))
+    await screen.findByRole('button', { name: 'Asking the model…' })
+    expect(screen.getByRole('button', { name: /Edit and rerun/ })).toBeDisabled()
+  })
+
+  it('U5: "Asked before" picks still work while a model call runs: reuse runs only SQL, other picks fill the box', async () => {
+    seedInvestigations([savedInvestigation('i1', [{ question: Q1 }, { question: Q2, history: turn1 }])], null)
+    mockApi({ 'POST /api/ask': () => new Promise(() => {}) })
+    renderApp()
+    const user = await ask('A brand new question')
+    await waitFor(() => expect(askCalls()).toHaveLength(1))
+    const box = screen.getByLabelText('Question')
+    await user.type(box, 'break down')
+    await user.click(within(screen.getByRole('listbox', { name: 'Asked before' })).getByRole('option')) // not reusable here
+    expect(box).toHaveValue(Q2)
+    await user.clear(box)
+    await user.type(box, 'fraud rate by')
+    await user.click(within(screen.getByRole('listbox', { name: 'Asked before' })).getByRole('option'))
+    expect(await screen.findByText(/Reused answer from/)).toBeInTheDocument()
+    expect(askCalls()).toHaveLength(1) // only the held question
   })
 })

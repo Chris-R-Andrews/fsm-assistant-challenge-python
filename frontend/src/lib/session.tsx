@@ -248,25 +248,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const m = findReusable(q, model, history, ref.current.invs)
         if (m) return startReuse(m, q)
       }
+      // One model call at a time, in every investigation (a reuse above only runs SQL).
+      if (ref.current.invs.some((i) => i.entries.some(isBusyEntry))) return
       const replacing = opts?.replaceId !== undefined
       const id = opts?.replaceId ?? newEntryId()
       if (replacing) {
         // The reused answer stays on screen, with a working line, until the fresh one is done.
         setNotice(null)
-        updateInv(inv.id, (i) => ({ ...i, ...unarchived(i, Date.now()), updatedAt: Date.now() }))
+        const now = Date.now()
+        updateInv(inv.id, (i) => (i.archived ? { ...i, ...unarchived(i, now), updatedAt: now } : i))
         patch(inv.id, id, (e) => ({ reused: e.reused && { ...e.reused, again: 'running', againNote: undefined } }))
       } else addEntry(inv.id, { id, question: q, model: useModel, state: 'pending', startedAt: Date.now(), history })
       try {
         const result = await api.ask({ question: q, model: useModel, history })
         if (replacing) {
           const now = Date.now()
-          updateInv(inv.id, (i) => ({
-            ...i,
-            updatedAt: now,
-            entries: i.entries.map((e) =>
-              e.id === id && e.reused?.again === 'running' ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, updatedAt: now, history } : e,
-            ),
-          }))
+          updateInv(inv.id, (i) => {
+            if (!i.entries.some((e) => e.id === id && e.reused?.again === 'running')) return i
+            return {
+              ...i,
+              updatedAt: now,
+              entries: i.entries.map((e) =>
+                e.id === id ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, updatedAt: now, history } : e,
+              ),
+            }
+          })
         } else patch(inv.id, id, { state: 'done', result })
         void queryClient.invalidateQueries({ queryKey: ['spend'] }) // the header's all-time spend
       } catch (e) {

@@ -37,7 +37,10 @@ export function mockApi(routes: Routes) {
       calls.push({ url, method, body, headers: (init?.headers ?? {}) as Record<string, string> })
       const h = all[`${method} ${url}`]
       if (!h) throw new Error(`No mock for ${method} ${url}`)
-      const r = typeof h === 'function' ? await h(body, url) : h
+      const result = typeof h === 'function' ? h(body, url) : h
+      // A request with a timeout signal rejects when aborted, as the real fetch does.
+      const abort = init?.signal && new Promise<never>((_, rej) => init.signal!.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))))
+      const r = await (abort ? Promise.race([result, abort]) : result)
       const status = r.status ?? 200
       return new Response(JSON.stringify(r.body), { status, headers: { 'content-type': 'application/json' } })
     }),

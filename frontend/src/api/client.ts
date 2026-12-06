@@ -49,12 +49,23 @@ export function sessionId(): string | null {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/**
+ * How long one /api/ask may take before the page gives up. The backend can make up to three SQL
+ * attempts (each a model call capped at 16000 output tokens, plus a query of at most 10 s) and a
+ * summary call; 180 s is just above that worst live case. Without a cap one hung request would
+ * hold the one-model-call-at-a-time lock for good.
+ */
+export const ASK_TIMEOUT_MS = 180_000
+
+async function request<T>(path: string, init?: RequestInit, timeoutMs?: number): Promise<T> {
   let res: Response
   const session = sessionId()
+  const ctl = new AbortController()
+  const timer = timeoutMs ? setTimeout(() => ctl.abort(), timeoutMs) : undefined
   try {
     res = await fetch(path, {
       ...init,
+      signal: timeoutMs ? ctl.signal : init?.signal,
       headers: {
         'content-type': 'application/json',
         ...(session ? { 'X-FSM-Session': session } : {}),
@@ -62,7 +73,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       },
     })
   } catch {
+    if (ctl.signal.aborted) throw new ApiError(0, 'timeout', 'The model took too long; try again.')
     throw new ApiError(0, 'network', 'API unreachable. Start it with `make api`.')
+  } finally {
+    clearTimeout(timer)
   }
   const text = await res.text()
   let body: unknown
@@ -87,8 +101,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
-const post = <T>(path: string, body: unknown) =>
-  request<T>(path, { method: 'POST', body: JSON.stringify(body) })
+const post = <T>(path: string, body: unknown, timeoutMs?: number) =>
+  request<T>(path, { method: 'POST', body: JSON.stringify(body) }, timeoutMs)
 
 export const api = {
   health: () => request<Health>('/api/health'),
@@ -97,7 +111,7 @@ export const api = {
   replayQuestions: () => request<ReplayQuestions>('/api/replay/questions'),
   evalsLatest: () => request<EvalsLatest>('/api/evals/latest'),
   spend: () => request<Spend>('/api/spend'),
-  ask: (req: AskRequest) => post<AskOut>('/api/ask', req),
+  ask: (req: AskRequest) => post<AskOut>('/api/ask', req, ASK_TIMEOUT_MS),
   /** `fromSql` is the answer's SQL being edited, so the server can log the edit. */
   query: (sql: string, fromSql?: string) =>
     post<QueryOut>('/api/query', { sql, from_sql: fromSql }),

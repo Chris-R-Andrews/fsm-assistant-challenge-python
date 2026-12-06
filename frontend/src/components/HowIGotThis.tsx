@@ -24,10 +24,13 @@ export function HowIGotThis({
   result,
   rerun,
   onRerun,
+  locked = false,
 }: {
   result: AskOut
   rerun?: QueryOut
   onRerun: (q: QueryOut) => void
+  /** The answer is being asked again: its SQL cannot be edited meanwhile (the new answer would drop the edit). */
+  locked?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('sql')
@@ -89,6 +92,7 @@ export function HowIGotThis({
                     <button
                       type="button"
                       className={btnSmall}
+                      disabled={locked}
                       onClick={() => {
                         setDraft(sql)
                         setEditing(true)
@@ -123,7 +127,7 @@ export function HowIGotThis({
                     </p>
                   )}
                   <div className="flex gap-2">
-                    <button type="button" className={`${btnPrimary} !min-h-[40px]`} disabled={run.isPending || !draft.trim()} onClick={() => run.mutate(draft)}>
+                    <button type="button" className={`${btnPrimary} !min-h-[40px]`} disabled={run.isPending || locked || !draft.trim()} onClick={() => run.mutate(draft)}>
                       {run.isPending ? 'Running…' : 'Run edited SQL'}
                     </button>
                     <button type="button" className={`${btnGhost} !min-h-[40px]`} onClick={() => { setEditing(false); run.reset() }}>

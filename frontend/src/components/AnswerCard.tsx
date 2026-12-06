@@ -168,7 +168,7 @@ function StoppedSql({ r }: { r: AskOut }) {
 }
 
 function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
-  const { ask } = useSession()
+  const { ask, busy } = useSession()
   const last = r.attempts[r.attempts.length - 1]
   const byGuard = last?.stage === 'guard'
   const rephrase = suggestRephrase(entry.question, last?.error ?? r.error)
@@ -186,7 +186,7 @@ function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
         <div className="flex flex-col gap-2">
           <span className="text-[13px] text-ink2">Suggested query</span>
           <div className="flex flex-wrap gap-3">
-            <button type="button" className={btnPrimary} onClick={() => void ask(rephrase)}>
+            <button type="button" className={btnPrimary} disabled={busy} onClick={() => void ask(rephrase)}>
               {rephrase}
               <ArrowRight />
             </button>
@@ -199,7 +199,7 @@ function Stopped({ entry, r }: { entry: Entry; r: AskOut }) {
 }
 
 function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
-  const { ask } = useSession()
+  const { ask, busy } = useSession()
   const [reply, setReply] = useState('')
   const q = r.clarifying_question ?? 'Clarification needed.'
   const choices = deriveChoices(q)
@@ -213,6 +213,7 @@ function Clarify({ entry, r }: { entry: Entry; r: AskOut }) {
             <button
               key={c}
               type="button"
+              disabled={busy}
               onClick={() => void send(c)}
               className="flex min-h-[56px] w-full items-center justify-between gap-4 rounded border border-rule2 bg-white px-5 text-left"
             >
@@ -340,12 +341,11 @@ function NoRows({ r }: { r: AskOut }) {
 }
 
 export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
-  const { ask, setRerun, investigation } = useSession()
+  const { ask, setRerun, investigation, busy } = useSession()
   const navigate = useNavigate()
   const win = useWindows()
   const r = entry.result
   const headId = `q${entry.id}`
-  const busy = entry.state === 'pending'
   const shown = entry.rerun ?? r
 
   const body = () => {
@@ -423,7 +423,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
             </div>
           </section>
         )}
-        <HowIGotThis result={r} rerun={entry.rerun} onRerun={(q) => setRerun(entry.id, q)} />
+        <HowIGotThis result={r} rerun={entry.rerun} onRerun={(q) => setRerun(entry.id, q)} locked={entry.reused?.again === 'running'} />
       </>
     )
   }

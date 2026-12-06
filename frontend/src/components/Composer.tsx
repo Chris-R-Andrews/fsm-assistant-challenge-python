@@ -54,7 +54,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
   }
   const pick = (i: number) => {
     const s = found[i]
-    if (!s || busy) return
+    if (!s) return
     if (s.reusable) {
       edit('')
       reuse(s)
