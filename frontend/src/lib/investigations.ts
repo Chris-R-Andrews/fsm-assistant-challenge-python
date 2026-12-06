@@ -35,6 +35,8 @@ export interface Entry {
   /** Result of a hand-edited rerun through POST /api/query, replacing the shown rows. */
   rerun?: QueryOut
   startedAt: number
+  /** Last change to this entry (answer, rerun, replace); the newer copy wins when two tabs hold it. */
+  updatedAt?: number
   /** The `history` sent with the question; a reuse is only valid against the identical list. */
   history: ContextTurn[]
   reused?: Reused
@@ -45,6 +47,9 @@ export interface Investigation {
   /** The first question shortened, or the user's own (`renamed`); '' before any question. */
   title: string
   renamed?: boolean
+  /** When the title / archived flag last changed: each merges between tabs by its own stamp. */
+  titleAt?: number
+  archivedAt?: number
   createdAt: number
   updatedAt: number
   archived: boolean
@@ -104,11 +109,13 @@ const isDone = (e: Entry) => e.state === 'done' && !!e.result
 
 /** Has at least one finished answer: only these are saved, listed and announced as saved. */
 export const isSaved = (i: Investigation) => i.entries.some(isDone)
-export const hasPending = (i: Investigation) => i.entries.some((e) => e.state === 'pending')
+/** Waiting for the model: a new question, or a reused answer being asked again. */
+export const isBusyEntry = (e: Entry) => e.state === 'pending' || e.reused?.again === 'running'
+const stampOf = (e: Entry) => e.updatedAt ?? e.startedAt
 
 /** Keeps `keepId`, saved ones and ones still waiting for an answer; drops empty or all-failed ones. */
 export const prune = (invs: Investigation[], keepId: string) =>
-  invs.filter((i) => i.id === keepId || isSaved(i) || hasPending(i))
+  invs.filter((i) => i.id === keepId || isSaved(i) || i.entries.some(isBusyEntry))
 
 /** Archived investigations beyond the newest this many keep their questions and SQL but not their rows. */
 export const KEEP_ARCHIVED_ROWS = 20
@@ -150,11 +157,26 @@ export function trimArchived(invs: Investigation[], keep: number): Investigation
   )
 }
 
+/** Stores written before string ids and stamps: give entries unique string ids, default the stamps. */
+function migrate(i: Investigation): Investigation {
+  const seen = new Set<string>()
+  return {
+    ...i,
+    titleAt: i.titleAt ?? i.updatedAt,
+    archivedAt: i.archivedAt ?? i.updatedAt,
+    entries: (i.entries ?? []).map((e) => {
+      const id = typeof e.id === 'string' && !seen.has(e.id) ? e.id : newEntryId()
+      seen.add(id)
+      return { ...e, id, updatedAt: e.updatedAt ?? e.startedAt }
+    }),
+  }
+}
+
 export function loadStore(): StoreData {
   try {
     const parsed = JSON.parse(localStorage.getItem(INVESTIGATIONS_KEY) ?? 'null')
     if (parsed && Array.isArray(parsed.investigations)) {
-      return { investigations: parsed.investigations, currentId: parsed.currentId ?? null }
+      return { investigations: parsed.investigations.map(migrate), currentId: parsed.currentId ?? null }
     }
   } catch {
     /* unreadable or blocked storage: start empty */
@@ -162,27 +184,61 @@ export function loadStore(): StoreData {
   return { investigations: [], currentId: null }
 }
 
-/** One investigation seen by two tabs: every entry from both (mine wins unless mine is unfinished), by start time. */
-function mergeInvestigation(m: Investigation, o: Investigation): Investigation {
-  const newer = o.updatedAt > m.updatedAt ? o : m
-  const entries = m.entries.map((e) => (e.state === 'done' ? e : (o.entries.find((x) => x.id === e.id && x.state === 'done') ?? e)))
-  for (const e of o.entries) if (!m.entries.some((x) => x.id === e.id)) entries.push(e)
-  entries.sort((a, b) => a.startedAt - b.startedAt)
-  return { ...m, title: newer.title, renamed: newer.renamed, archived: newer.archived, updatedAt: Math.max(m.updatedAt, o.updatedAt), entries }
+/** The newer of two copies of one entry; on a tie the finished one, else mine. */
+const newerEntry = (m: Entry, o: Entry) => {
+  const d = stampOf(o) - stampOf(m)
+  return d > 0 || (d === 0 && m.state !== 'done' && o.state === 'done') ? o : m
 }
 
 /**
- * Combines this tab's investigations with what another tab saved: ones this tab lacks are added;
- * for the same investigation the entries of both are kept and the newer title / archived flag
- * wins. Nothing here is ever replaced wholesale. Returns `mine` itself when nothing changed.
+ * One investigation seen by two tabs. Entries merge by id, the newer copy of each winning; the
+ * title and the archived flag each merge by their own stamp, so an unrelated change in the other
+ * tab never reverts a rename or an archive. `null` when nothing in `o` is news.
+ */
+function mergeInvestigation(m: Investigation, o: Investigation): Investigation | null {
+  let changed = false
+  const entries = m.entries.map((e) => {
+    const x = o.entries.find((y) => y.id === e.id)
+    const pick = x ? newerEntry(e, x) : e
+    if (pick !== e) changed = true
+    return pick
+  })
+  for (const e of o.entries) {
+    if (!m.entries.some((x) => x.id === e.id)) {
+      entries.push(e)
+      changed = true
+    }
+  }
+  const title = (o.titleAt ?? 0) > (m.titleAt ?? 0) ? o : m
+  const archived = (o.archivedAt ?? 0) > (m.archivedAt ?? 0) ? o : m
+  if (title !== m || archived !== m) changed = true
+  if (!changed) return null
+  entries.sort((a, b) => a.startedAt - b.startedAt)
+  return {
+    ...m,
+    title: title.title,
+    renamed: title.renamed,
+    titleAt: title.titleAt,
+    archived: archived.archived,
+    archivedAt: archived.archivedAt,
+    updatedAt: Math.max(m.updatedAt, o.updatedAt),
+    entries,
+  }
+}
+
+/**
+ * Combines this tab's investigations with what another tab saved: ones this tab lacks are added,
+ * the rest merged per `mergeInvestigation`. Nothing is replaced wholesale. Returns `mine` itself
+ * when nothing changed.
  */
 export function mergeStored(mine: Investigation[], stored: Investigation[]): Investigation[] {
   let changed = false
   const out = mine.map((m) => {
     const o = stored.find((x) => x.id === m.id)
-    if (!o || (o.updatedAt <= m.updatedAt && o.entries.every((e) => m.entries.some((x) => x.id === e.id)))) return m
+    const merged = o && mergeInvestigation(m, o)
+    if (!merged) return m
     changed = true
-    return mergeInvestigation(m, o)
+    return merged
   })
   const added = stored.filter((o) => !mine.some((m) => m.id === o.id))
   return changed || added.length ? [...out, ...added] : mine

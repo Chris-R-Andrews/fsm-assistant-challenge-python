@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { fmtDay } from '../lib/format'
-import { titleOf } from '../lib/investigations'
+import { isBusyEntry, titleOf } from '../lib/investigations'
 import { useModels, useSession } from '../lib/session'
 import { useWindows } from '../lib/windows'
 import { ArrowUp, linkBtn } from './ui'
@@ -33,7 +33,7 @@ export function Composer({ hasAnswers }: { hasAnswers: boolean }) {
   const [text, setText] = useState('')
   const models = useModels()
   const win = useWindows()
-  const busy = entries.some((e) => e.state === 'pending')
+  const busy = entries.some(isBusyEntry)
 
   // "Asked before" combobox (T-79): suggestions from every saved investigation.
   const [active, setActive] = useState(-1)

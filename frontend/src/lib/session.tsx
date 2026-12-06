@@ -94,6 +94,9 @@ function initStore(): Store {
   return { invs: [fresh, ...s.investigations], currentId: fresh.id }
 }
 
+/** Asking in an archived investigation unarchives it (stamped, so other tabs follow). */
+const unarchived = (i: Investigation, now: number) => (i.archived ? { archived: false, archivedAt: now } : {})
+
 const zeroUsage = (u: AskOut) => ({
   ...u.usage,
   input_tokens: 0,
@@ -145,7 +148,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       updateInv(invId, (i) => ({
         ...i,
         updatedAt: Date.now(),
-        entries: i.entries.map((e) => (e.id === id ? { ...e, ...(typeof p === 'function' ? p(e) : p) } : e)),
+        entries: i.entries.map((e) => (e.id === id ? { ...e, ...(typeof p === 'function' ? p(e) : p), updatedAt: Date.now() } : e)),
       }))
     },
     [updateInv],
@@ -155,11 +158,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const addEntry = useCallback(
     (invId: string, entry: Entry) => {
       setNotice(null)
+      const now = Date.now()
       updateInv(invId, (i) => ({
         ...i,
-        archived: false,
-        updatedAt: Date.now(),
-        title: i.entries.length === 0 && !i.renamed ? titleFrom(entry.question) : i.title,
+        ...unarchived(i, now),
+        updatedAt: now,
+        ...(i.entries.length === 0 && !i.renamed && { title: titleFrom(entry.question), titleAt: now }),
         entries: [...i.entries, entry],
       }))
     },
@@ -192,17 +196,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         reused: { fromId: from.id, fromTitle: titleOf(from), at: src.startedAt, model: src.model, status: sql ? 'running' : 'done' },
       })
       if (!sql) return
-      // The entry may have been replaced ("Ask the model again") before the re-run returns.
+      // The entry may have been replaced ("Ask the model again") or its SQL edited before the re-run returns.
       const still = (e: Entry) => e.reused?.status === 'running'
+      const unchanged = (e: Entry) => (e.rerun?.sql ?? e.result?.sql) === sql
       api.query(sql).then(
         (q) =>
           patch(inv.id, id, (e) =>
             !still(e)
               ? {}
               : {
-                  ...(e.rerun
-                    ? { rerun: q }
-                    : { result: { ...e.result!, columns: q.columns, rows: q.rows, row_count: q.row_count, truncated: q.truncated, limit_added: q.limit_added, query_ms: q.query_ms } }),
+                  ...(!unchanged(e)
+                    ? {}
+                    : e.rerun
+                      ? { rerun: q }
+                      : { result: { ...e.result!, columns: q.columns, rows: q.rows, row_count: q.row_count, truncated: q.truncated, limit_added: q.limit_added, query_ms: q.query_ms } }),
                   reused: { ...e.reused!, status: 'done' },
                 },
           ),
@@ -228,17 +235,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (replacing) {
         // The reused answer stays on screen, with a working line, until the fresh one is done.
         setNotice(null)
+        updateInv(inv.id, (i) => ({ ...i, ...unarchived(i, Date.now()), updatedAt: Date.now() }))
         patch(inv.id, id, (e) => ({ reused: e.reused && { ...e.reused, again: 'running', againNote: undefined } }))
       } else addEntry(inv.id, { id, question: q, model: useModel, state: 'pending', startedAt: Date.now(), history })
       try {
         const result = await api.ask({ question: q, model: useModel, history })
         if (replacing) {
+          const now = Date.now()
           updateInv(inv.id, (i) => ({
             ...i,
-            archived: false,
-            updatedAt: Date.now(),
+            updatedAt: now,
             entries: i.entries.map((e) =>
-              e.id === id ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, history } : e,
+              e.id === id ? { id, question: q, model: useModel, state: 'done', result, startedAt: e.startedAt, updatedAt: now, history } : e,
             ),
           }))
         } else patch(inv.id, id, { state: 'done', result })
@@ -267,7 +275,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setNotice(isSaved(old) ? { id: old.id, title: titleOf(old), archived } : null)
     setStore((s) => ({
       currentId: fresh.id,
-      invs: prune([fresh, ...s.invs.map((i) => (i.id === old.id ? { ...i, archived: archived || i.archived, updatedAt: Date.now() } : i))], fresh.id),
+      invs: prune([fresh, ...s.invs.map((i) => (i.id === old.id ? { ...i, ...(archived && !i.archived && { archived, archivedAt: Date.now() }), updatedAt: Date.now() } : i))], fresh.id),
     }))
   }
 
@@ -288,7 +296,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       },
       setArchived: (id, archived) => {
         if (archived && id === ref.current.currentId) return leave(true)
-        updateInv(id, (i) => ({ ...i, archived, updatedAt: Date.now() }))
+        updateInv(id, (i) => ({ ...i, archived, archivedAt: Date.now(), updatedAt: Date.now() }))
       },
       rename: (title) => {
         const t = title.trim()
@@ -296,6 +304,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           ...i,
           title: t || (i.entries[0] ? titleFrom(i.entries[0].question) : ''),
           renamed: !!t,
+          titleAt: Date.now(),
           updatedAt: Date.now(),
         }))
       },

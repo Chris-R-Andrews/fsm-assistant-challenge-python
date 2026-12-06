@@ -529,18 +529,35 @@ describe('Review fixes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: Q1 })).toBeInTheDocument()
   })
 
-  it('R1: "Ask the model again" is disabled while the SQL re-run is running, and the late re-run changes nothing', async () => {
+  it('R1: the button is disabled during the SQL re-run, and a late re-run does not overwrite a SQL edit made meanwhile', async () => {
     seedInvestigations([savedInvestigation('i1', [{ question: Q1 }])], null)
     let release: () => void = () => {}
     const gate = new Promise<void>((r) => (release = r))
-    mockApi({ 'POST /api/query': async () => (await gate, { body: fx.queryResult }) })
+    let n = 0
+    mockApi({
+      'POST /api/query': async () => {
+        if (n++ === 0) {
+          await gate // the reuse re-run, held
+          return { body: { ...fx.queryResult, sql: 'SELECT late' } }
+        }
+        return { body: { ...fx.queryResult, sql: 'SELECT edited' } } // the user's edit
+      },
+    })
     renderApp()
-    await ask(Q1)
-    const again = await screen.findByRole('button', { name: 'Ask the model again' })
-    expect(again).toBeDisabled()
+    const user = await ask(Q1)
+    expect(await screen.findByRole('button', { name: 'Ask the model again' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: /Query details/ }))
+    await user.click(screen.getByRole('button', { name: /Edit and rerun/ }))
+    const box = screen.getByLabelText(/same safety check/)
+    await user.clear(box)
+    await user.type(box, 'SELECT edited')
+    await user.click(screen.getByRole('button', { name: 'Run edited SQL' }))
+    await waitFor(() => expect(stored().investigations[0].entries[0].rerun?.sql).toBe('SELECT edited'))
     release()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Ask the model again' })).toBeEnabled())
-    expect(screen.getByText(/Reused answer from/)).toBeInTheDocument()
+    const entry = stored().investigations[0].entries[0]
+    expect(entry.rerun.sql).toBe('SELECT edited') // not 'SELECT late'
+    expect(entry.result.columns).toEqual(fx.askRate.columns) // the late rows were not applied
   })
 
   it('R2: entry ids are unique strings, so two tabs never collide', () => {
@@ -645,5 +662,60 @@ describe('Review fixes', () => {
     await user.click(await screen.findByRole('button', { name: 'Ask the model again' }))
     await waitFor(() => expect(stored().investigations[0].archived).toBe(false))
     expect(stored().investigations[0].entries[0].reused).toBeUndefined()
+  })
+
+  it('S1: the newer copy of an entry wins between tabs, so a stale tab cannot revert an edit', () => {
+    const mine = savedInvestigation('i1', [{ question: Q1, startedAt: T_BASE }])
+    mine.entries[0].updatedAt = T_BASE + 10
+    const theirs = savedInvestigation('i1', [{ question: Q1, startedAt: T_BASE }])
+    theirs.entries[0] = { ...theirs.entries[0], updatedAt: T_BASE + 50, rerun: { ...fx.queryResult, sql: 'SELECT 7' } }
+    expect(mergeStored([mine], [theirs])[0].entries[0].rerun?.sql).toBe('SELECT 7')
+    // A stale write from this side does not win either.
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [theirs], currentId: 'i1' }))
+    saveStore([mine], 'i1')
+    expect(stored().investigations[0].entries[0].rerun.sql).toBe('SELECT 7')
+    expect(mergeStored([theirs], [mine])[0].entries[0].rerun?.sql).toBe('SELECT 7')
+  })
+
+  it('S3: asking again counts as busy, unarchives at the start, and an archive made meanwhile is not undone', async () => {
+    const inv = savedInvestigation('i1', [{ question: Q1 }], { archived: true })
+    inv.entries[0].reused = { fromId: 'x', fromTitle: 'Earlier', at: T_BASE, model: 'claude-sonnet-5-5', status: 'done' }
+    seedInvestigations([inv], 'i1')
+    let release: () => void = () => {}
+    const gate = new Promise<void>((r) => (release = r))
+    mockApi({ 'POST /api/ask': async () => (await gate, { body: fx.askReasked }) })
+    renderApp()
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: 'Ask the model again' }))
+    await waitFor(() => expect(stored().investigations[0].archived).toBe(false))
+    await user.type(screen.getByLabelText('Question'), 'Another question')
+    expect(screen.getByRole('button', { name: 'Ask' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: /^Investigations/ }))
+    await user.click(screen.getByRole('button', { name: `Archive ${Q1}` }))
+    release()
+    await waitFor(() => expect(stored().investigations[0].entries[0].reused).toBeUndefined())
+    expect(stored().investigations[0].archived).toBe(true)
+  })
+
+  it('S4: a rename or archive in one tab is not reverted by an unrelated entry change in the other', () => {
+    const mine = savedInvestigation('i1', [{ question: Q1 }], { title: 'Mine', titleAt: T_BASE + 10, archived: false, archivedAt: T_BASE, updatedAt: T_BASE + 10 })
+    const theirs = savedInvestigation('i1', [{ question: Q1 }], { title: 'Old title', titleAt: T_BASE, archived: true, archivedAt: T_BASE + 30, updatedAt: T_BASE + 90 })
+    theirs.entries[0].updatedAt = T_BASE + 90
+    const merged = mergeStored([mine], [theirs])[0]
+    expect(merged.title).toBe('Mine') // the rename is newer than their title stamp
+    expect(merged.archived).toBe(true) // their archive is newer than mine
+    expect(merged.updatedAt).toBe(T_BASE + 90)
+  })
+
+  it('S5: a store from before string ids and stamps is migrated on load', () => {
+    const old = savedInvestigation('i1', [{ question: Q1 }, { question: Q2 }])
+    const legacy = { ...old, entries: old.entries.map((e) => ({ ...e, id: 7, updatedAt: undefined })) } // both had the id 7
+    localStorage.setItem(INVESTIGATIONS_KEY, JSON.stringify({ investigations: [legacy], currentId: 'i1' }))
+    const [inv] = loadStore().investigations
+    const ids = inv.entries.map((e) => e.id)
+    expect(ids.every((id) => typeof id === 'string')).toBe(true)
+    expect(new Set(ids).size).toBe(2)
+    expect(inv.entries[0].updatedAt).toBe(inv.entries[0].startedAt)
+    expect(inv.titleAt).toBe(inv.updatedAt)
   })
 })

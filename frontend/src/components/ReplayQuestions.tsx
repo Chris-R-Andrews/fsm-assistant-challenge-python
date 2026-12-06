@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useReplayQuestions } from '../lib/replay'
+import { isBusyEntry } from '../lib/investigations'
 import { useSession } from '../lib/session'
 import { linkBtn } from './ui'
 
@@ -8,7 +9,7 @@ export function ReplayQuestions({ limit, className = '' }: { limit?: number; cla
   const { ask, entries } = useSession()
   const navigate = useNavigate()
   const questions = useReplayQuestions(true).slice(0, limit)
-  const busy = entries.some((e) => e.state === 'pending')
+  const busy = entries.some(isBusyEntry)
   if (questions.length === 0) return null
   return (
     <div role="group" aria-label="Questions available offline" className={`flex flex-wrap gap-x-4 gap-y-1.5 ${className}`}>
