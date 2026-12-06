@@ -189,9 +189,10 @@ def test_clarify_needs_clarification():
     assert not behaviour_passes("clarify", "refused", [])[0]
 
 
-def test_decline_accepts_clarify_or_refusal():
-    assert behaviour_passes("decline", "needs_clarification", [])[0]
+def test_decline_accepts_unanswerable_or_refusal_not_clarify():
+    assert behaviour_passes("decline", "unanswerable", [])[0]
     assert behaviour_passes("decline", "refused", [])[0]
+    assert not behaviour_passes("decline", "needs_clarification", [])[0]
     assert not behaviour_passes("decline", "ok", [])[0]
     assert not behaviour_passes("decline", "failed", [])[0]  # kept inventing columns
 

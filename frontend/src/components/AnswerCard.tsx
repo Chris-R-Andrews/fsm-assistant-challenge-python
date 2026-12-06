@@ -214,6 +214,18 @@ function Refused({ r }: { r: AskOut }) {
   )
 }
 
+function Unanswerable({ r }: { r: AskOut }) {
+  return (
+    <>
+      <p className="m-0 flex items-center gap-2 text-sm font-semibold text-ink2">
+        <StopIcon />Not in the data · no SQL generated
+      </p>
+      <Sentence>{r.missing ?? 'The data does not hold what this question needs.'}</Sentence>
+      {r.explanation && <p className="m-0 text-sm text-ink2">{r.explanation}</p>}
+    </>
+  )
+}
+
 function Failure({ entry }: { entry: Entry }) {
   const e = entry.error!
   if (e.code === 'llm_unavailable') {
@@ -278,6 +290,7 @@ export function AnswerCard({ entry, index }: { entry: Entry; index: number }) {
     if (entry.state === 'error') return <Failure entry={entry} />
     if (!r) return null
     if (r.status === 'needs_clarification') return <Clarify entry={entry} r={r} />
+    if (r.status === 'unanswerable') return <Unanswerable r={r} />
     if (r.status === 'refused') return <Refused r={r} />
     if (r.status === 'failed') return <Stopped entry={entry} r={r} />
     // ok

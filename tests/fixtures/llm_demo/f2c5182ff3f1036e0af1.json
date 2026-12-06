@@ -1,0 +1,60 @@
+{
+  "key": "f2c5182ff3f1036e0af1",
+  "source": "hand-authored",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Does it hold in Aug–Oct?\", \"sql\": \"WITH discovery AS (SELECT m.mcc, COUNT(*) AS labelled, SUM(f.is_fraud) AS fraud FROM transactions AS t JOIN fraud_labels AS f ON f.transaction_id = t.id JOIN merchants AS m ON m.id = t.merchant_id WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01' GROUP BY m.mcc HAVING SUM(f.is_fraud) >= 10 ORDER BY 1.0 * SUM(f.is_fraud) / COUNT(*) DESC LIMIT 10), holdout AS (SELECT m.mcc, COUNT(*) AS labelled, SUM(f.is_fraud) AS fraud FROM transactions AS t JOIN fraud_labels AS f ON f.transaction_id = t.id JOIN merchants AS m ON m.id = t.merchant_id WHERE t.date >= '2019-08-01' AND t.date < '2019-11-01' AND m.mcc IN (SELECT mcc FROM discovery) GROUP BY m.mcc) SELECT d.mcc, c.description, h.labelled AS aug_oct_labelled_txns, h.fraud AS aug_oct_fraud_txns, ROUND(100.0 * h.fraud / h.labelled, 2) AS aug_oct_fraud_rate_pct, ROUND(100.0 * d.fraud / d.labelled, 2) AS jan_jul_fraud_rate_pct FROM discovery AS d JOIN mcc_codes AS c ON c.mcc = d.mcc LEFT JOIN holdout AS h ON h.mcc = d.mcc ORDER BY jan_jul_fraud_rate_pct DESC LIMIT 1000\", \"columns\": [\"mcc\", \"description\", \"aug_oct_labelled_txns\", \"aug_oct_fraud_txns\", \"aug_oct_fraud_rate_pct\", \"jan_jul_fraud_rate_pct\"], \"rows\": [[5045, \"Computers, Computer Peripheral Equipment\", 51, 14, 27.45, 20.0], [5712, \"Furniture, Home Furnishings, and Equipment Stores\", 63, 7, 11.11, 13.86], [5094, \"Precious Stones and Metals\", 84, 16, 19.05, 11.69], [5932, \"Antique Shops\", 112, 7, 6.25, 4.78], [3389, \"Non-Precious Metal Services\", 202, 6, 2.97, 3.86], [3359, \"Non-Ferrous Metal Foundries\", 230, 6, 2.61, 3.74], [3509, \"Industrial Equipment and Supplies\", 300, 9, 3.0, 2.89], [3684, \"Semiconductors and Related Devices\", 284, 11, 3.87, 2.23], [3722, \"Passenger Railways\", 271, 6, 2.21, 2.16], [3504, \"Gardening Supplies\", 281, 17, 6.05, 2.05]], \"rows_shown\": 10, \"row_count\": 10, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\": \"The top three Jan–Jul categories stay high in Aug–Oct 2019: computers and peripherals at 27.45% (14 fraud of 51 labelled), precious stones and metals at 19.05% (16 of 84) and furniture stores at 11.11% (7 of 63). Gardening supplies rises from 2.05% to 6.05% (17 of 281). Holdout samples are small: 51 to 300 labelled transactions per category.\"}",
+    "usage": {
+      "input_tokens": 532,
+      "output_tokens": 209,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2100
+    }
+  }
+}

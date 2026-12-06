@@ -53,7 +53,8 @@ export default function Explore() {
           </section>
         )}
       </main>
-      <Composer hasAnswers={entries.length > 0} />
+      {/* Follow-up chips refer to an earlier result ("Does it hold…"), so they need an answer. */}
+      <Composer hasAnswers={entries.some((e) => e.result?.status === 'ok')} />
     </>
   )
 }

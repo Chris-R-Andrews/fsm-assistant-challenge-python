@@ -1,6 +1,9 @@
 """NL -> SQL workflow (a fixed workflow, not an agent).
 
-    generate {sql, explanation, assumptions, needs_clarification, clarifying_question}
+    generate {sql, explanation, assumptions, needs_clarification, clarifying_question,
+              cannot_answer, missing}
+      -> cannot_answer: stop with status "unanswerable" (what the data lacks)
+      -> needs_clarification: stop with the clarifying question
       -> guard -> execute read-only
       -> on a guard rejection or SQLite error: feed the error back, regenerate
          (at most ``settings.max_repairs`` repairs)
@@ -38,13 +41,14 @@ class Attempt:
 
 @dataclass
 class AskResult:
-    status: str  # "ok" | "needs_clarification" | "failed" | "refused"
+    status: str  # "ok" | "needs_clarification" | "unanswerable" | "failed" | "refused"
     question: str
     model: str
     sql: str | None = None  # the SQL that ran (with any forced LIMIT)
     explanation: str = ""
     assumptions: list[str] = field(default_factory=list)
     clarifying_question: str | None = None
+    missing: str | None = None  # unanswerable: what the data lacks, one short sentence
     columns: list[str] = field(default_factory=list)
     rows: list[list[Any]] = field(default_factory=list)
     row_count: int = 0
@@ -88,15 +92,15 @@ def _user_message(
     return "\n\n".join(parts) + prompts.failed_attempts_block(failures, "SQL")
 
 
-def recorded_questions(fixtures_dir: Path) -> list[str]:
+def recorded_questions(*fixtures_dirs: Path) -> list[str]:
     """Questions with a replay recording, read from the recorded requests.
 
     Only first-attempt SQL requests count (no session history, no repair block). Recordings that
-    would not make a useful suggestion are skipped: refusals, clarification requests and SQL that
-    is not a SELECT. Sorted, de-duplicated.
+    would not make a useful suggestion are skipped: refusals, clarification requests, "the data
+    cannot answer this" replies and SQL that is not a SELECT. Sorted, de-duplicated.
     """
     found: set[str] = set()
-    for path in fixtures_dir.glob("*.json"):
+    for path in (p for d in fixtures_dirs for p in d.glob("*.json")):
         try:
             doc = json.loads(path.read_text("utf-8"))
             request, response = doc["request"], doc["response"]
@@ -112,7 +116,9 @@ def recorded_questions(fixtures_dir: Path) -> list[str]:
             answer = json.loads(response.get("text") or "")
         except ValueError:
             continue
-        if not isinstance(answer, dict) or answer.get("needs_clarification"):
+        if not isinstance(answer, dict) or (
+            answer.get("needs_clarification") or answer.get("cannot_answer")
+        ):
             continue
         if not str(answer.get("sql", "")).lstrip().lower().startswith(("select", "with")):
             continue
@@ -186,6 +192,11 @@ def ask(
 
         res.explanation = as_text(data.get("explanation"))
         res.assumptions = as_text_list(data.get("assumptions"))
+        if data.get("cannot_answer"):
+            res.missing = (
+                as_text(data.get("missing")) or "The data does not hold what this question needs."
+            )
+            return done("unanswerable")
         if data.get("needs_clarification"):
             res.clarifying_question = (
                 as_text(data.get("clarifying_question"))

@@ -236,6 +236,8 @@ class LLMClient:
     effort: str = "medium"
     max_tokens: int = 16000
     source_label: str = "recorded"  # written into record-mode files ("hand-authored" by scripts)
+    # Replay only: further directories searched after ``fixtures_dir`` (the keyless demo set).
+    extra_fixtures_dirs: tuple[Path, ...] = ()
 
     def __post_init__(self) -> None:
         if self.mode in ("replay", "record") and self.fixtures_dir is None:
@@ -288,11 +290,15 @@ class LLMClient:
 
         if self.mode == "replay":
             assert self.fixtures_dir is not None
-            path = self.fixtures_dir / f"{key}.json"
-            try:
-                text = path.read_text("utf-8")
-            except FileNotFoundError:
-                raise NoRecording(key, path) from None
+            name = f"{key}.json"
+            for d in (self.fixtures_dir, *self.extra_fixtures_dirs):
+                try:
+                    text = (d / name).read_text("utf-8")
+                    break
+                except FileNotFoundError:
+                    continue
+            else:
+                raise NoRecording(key, self.fixtures_dir / name)
             raw = json.loads(text)["response"]
             replayed = True
         else:

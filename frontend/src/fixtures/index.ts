@@ -13,6 +13,7 @@ import askNoRecording from './raw/ask_no_recording.json'
 import askRefused from './raw/ask_refused.json'
 import askRepairGuard from './raw/ask_repair_guard.json'
 import askRepairSqlite from './raw/ask_repair_sqlite.json'
+import askUnanswerableRaw from './raw/ask_unanswerable.json'
 import askUnsafe from './raw/ask_unsafe.json'
 import health from './raw/health.json'
 import models from './raw/models.json'
@@ -34,7 +35,7 @@ const usage = {
 }
 
 // ---- captured --------------------------------------------------------------------------------
-/** CAPTURED. A replayed answer with an ordinary table result; summary is null (no summary call recorded). */
+/** CAPTURED. A replayed answer with an ordinary table result and its summary (demo recording). */
 export const askReplayedTypes = askHappy as AskOut
 /** CAPTURED. Repaired on attempt 2 after a guard rejection. */
 export const askRepairedGuard = askRepairGuard as AskOut
@@ -42,6 +43,8 @@ export const askRepairedGuard = askRepairGuard as AskOut
 export const askRepairedSqlite = askRepairSqlite as AskOut
 /** CAPTURED. needs_clarification, with a question that enumerates options. */
 export const askClarification = askClarify as AskOut
+/** CAPTURED. unanswerable: the data has no chargeback records. */
+export const askUnanswerable = askUnanswerableRaw as AskOut
 /** CAPTURED. Blocked by the guard on all 3 attempts (a DELETE). */
 export const askGuardRejected = askUnsafe as AskOut
 /** CAPTURED. Refused by the model. */
@@ -90,6 +93,7 @@ export const askRate: AskOut = {
     'categories need at least 10 fraud cases',
   ],
   clarifying_question: null,
+  missing: null,
   columns: ['mcc', 'description', 'labelled_txns', 'fraud_txns', 'fraud_rate_pct'],
   rows: [
     [5045, 'Computers, Computer Peripheral Equipment', 130, 26, 20.0],
@@ -120,12 +124,13 @@ export const askRate: AskOut = {
   holdout_base_rate: 0.001839,
 }
 
-/** HAND-WRITTEN. `GET /api/replay/questions` in replay mode (the questions recorded in tests/fixtures/llm). */
+/** HAND-WRITTEN. `GET /api/replay/questions` in replay mode (tests/fixtures/llm and llm_demo). */
 export const replayQuestions: ReplayQuestions = {
   questions: [
     'How many transactions are there of each type?',
     'What is the fraud rate by card brand?',
     'What is the median transaction amount by transaction type?',
+    'Which merchant categories had the highest fraud rate in Jan–Jul 2019?',
   ],
 }
 

@@ -61,6 +61,22 @@ def test_clarification_runs_no_sql(ctx):
     assert res.sql is None and res.attempts == []
 
 
+def test_unanswerable_runs_no_sql_and_says_what_is_missing(ctx):
+    res = _ask(ctx, "unanswerable")
+    assert res.status == "unanswerable"
+    assert "chargeback" in res.missing.lower()
+    assert res.clarifying_question is None
+    assert res.sql is None and res.attempts == [] and res.rows == []
+    assert res.base_rate is None
+
+
+def test_unanswerable_without_missing_text_gets_a_default(ctx):
+    reply = {**GOOD_SQL, "sql": "", "cannot_answer": True, "missing": None}
+    ctx.llm = LLMClient(mode="live", backend=ScriptedBackend([reply]))
+    res = ask(ctx, "chargebacks?", summarize=False)
+    assert res.status == "unanswerable" and res.missing
+
+
 def test_guard_holds_when_the_model_keeps_writing(ctx, fixture_db):
     before = fixture_db.read_bytes()
     res = _ask(ctx, "always_unsafe")
@@ -85,13 +101,7 @@ def test_followup_uses_history(ctx):
 
 
 def test_repairs_are_capped(ctx, settings):
-    bad = {
-        "sql": "SELECT nope FROM transactions",
-        "explanation": "",
-        "assumptions": [],
-        "needs_clarification": False,
-        "clarifying_question": "",
-    }
+    bad = {**GOOD_SQL, "sql": "SELECT nope FROM transactions", "explanation": ""}
     backend = ScriptedBackend([bad] * 5)
     ctx.llm = LLMClient(mode="live", backend=backend)
     res = ask(ctx, "anything", summarize=False)

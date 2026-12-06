@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
-Status = Literal["ok", "needs_clarification", "failed", "refused"]
+Status = Literal["ok", "needs_clarification", "unanswerable", "failed", "refused"]
 
 
 class UsageOut(BaseModel):
@@ -71,6 +71,7 @@ class AskOut(BaseModel):
     explanation: str = ""
     assumptions: list[str] = []
     clarifying_question: str | None = None
+    missing: str | None = None
     columns: list[str] = []
     rows: list[list[Any]] = []
     row_count: int = 0

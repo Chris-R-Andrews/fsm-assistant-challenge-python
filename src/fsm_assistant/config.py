@@ -46,6 +46,10 @@ class Settings:
     model: str = DEFAULT_MODEL
     llm_mode: str = "live"
     llm_fixtures_dir: Path = field(default_factory=lambda: REPO_ROOT / "tests" / "fixtures" / "llm")
+    # Replay also reads the keyless-demo recordings (authored against var/fsm.db); None: off.
+    llm_demo_fixtures_dir: Path | None = field(
+        default_factory=lambda: REPO_ROOT / "tests" / "fixtures" / "llm_demo"
+    )
     effort: str = "medium"
     max_rows: int = 1000  # rows returned to the caller (forced LIMIT and fetch cap)
     query_timeout_s: float = 10.0  # wall-clock cap for one generated query
@@ -69,6 +73,12 @@ class Settings:
             if not value > 0:  # also rejects NaN
                 raise ValueError(f"{var} must be > 0, got {value}")
 
+    @property
+    def replay_dirs(self) -> tuple[Path, ...]:
+        """Directories replay mode reads, in lookup order: the test recordings, then the demo's."""
+        demo = (self.llm_demo_fixtures_dir,) if self.llm_demo_fixtures_dir else ()
+        return (self.llm_fixtures_dir, *demo)
+
     @classmethod
     def from_env(cls, **overrides: object) -> Settings:
         _load_dotenv()
@@ -78,6 +88,11 @@ class Settings:
             model=env.get("FSM_MODEL", DEFAULT_MODEL) or DEFAULT_MODEL,
             llm_mode=env.get("FSM_LLM_MODE", "live") or "live",
             llm_fixtures_dir=_resolve(env.get("FSM_LLM_FIXTURES", "tests/fixtures/llm")),
+            llm_demo_fixtures_dir=(
+                _resolve(demo)
+                if (demo := env.get("FSM_LLM_DEMO_FIXTURES", "tests/fixtures/llm_demo"))
+                else None
+            ),
             effort=env.get("FSM_EFFORT", "medium") or "medium",
             max_rows=_env_number("FSM_MAX_ROWS", "1000", int),
             query_timeout_s=_env_number("FSM_QUERY_TIMEOUT_S", "10", float),

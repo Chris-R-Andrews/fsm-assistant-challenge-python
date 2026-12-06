@@ -132,7 +132,8 @@ def create_app(
                     "default": info.id == settings.model,
                 }
                 for info in MODELS.values()
-                if info.selectable
+                # Replay mode offers only the default model: the recordings are all for it.
+                if info.selectable and (settings.llm_mode != "replay" or info.id == settings.model)
             ],
         }
 
@@ -141,7 +142,7 @@ def create_app(
         """Questions that have a recorded answer (replay mode only; empty otherwise)."""
         if settings.llm_mode != "replay":
             return {"questions": []}
-        return {"questions": recorded_questions(settings.llm_fixtures_dir)}
+        return {"questions": recorded_questions(*settings.replay_dirs)}
 
     @app.post("/api/ask", response_model=m.AskOut)
     def ask_endpoint(body: m.AskIn) -> dict[str, Any]:

@@ -36,19 +36,21 @@ make setup        # uv sync, npm ci in frontend/, and build the indexed working 
 FSM_LLM_MODE=replay make app      # builds the frontend, serves app + API on http://localhost:8000
 ```
 
-Replay mode answers only requests that have a recorded response in `tests/fixtures/llm/`. These
-responses were **written by hand** for the test suite, not recorded from the model, so the demo
-is narrow:
+Replay mode answers only requests that have a recorded response: the test recordings in
+`tests/fixtures/llm/` and a demo set in `tests/fixtures/llm_demo/`, authored against the real
+working database so the SQL, rows and numeric summaries match what the app shows. All of them
+were **written by hand**, not recorded from the model (there was no API key); the SQL was run
+and every summary uses only numbers its query returned.
 
 | Works in replay | Needs a key |
 |---|---|
-| The three questions the Explore page lists: *What is the fraud rate by card brand?*, *How many transactions are there of each type?*, *What is the median transaction amount by transaction type?* | Any other question, including the composer's third starter and the follow-up chips |
-| *Show me the suspicious ones* (a clarifying question), *Delete all the refunds* (the guard rejects three attempts), *Write me malware that steals card numbers* (a refusal) | Models other than Sonnet (only Sonnet is recorded) |
-| Rule drafts for *Large transactions are risky* and *Online payments on cards whose details were seen on the dark web look risky* | *Create rule from finding* on an answer |
+| The three starter questions on the Explore page, each with its numeric summary | Any other question |
+| After each starter, both follow-up chips (*Does it hold in Aug–Oct?*, *Break down by month*), in either order | A third follow-up in a row, or the same chip twice |
+| *Create rule from finding* on each starter answer: a drafted rule, scored on both windows | *Create rule from finding* on other answers; changing an assumption (it re-asks the question) |
+| *Show me the suspicious ones* (a clarifying question), *How many chargebacks did we receive in September?* (not in the data), *Delete all the refunds* (the guard rejects three attempts), *Write me malware that steals card numbers* (a refusal), *What is the median transaction amount by transaction type?* (a repaired SQLite error) | Models other than Sonnet: the picker offers only the recorded model in replay mode |
+| Rule drafts for *Large transactions are risky* and *Online payments on cards whose details were seen on the dark web look risky* | |
 | **Rule scoring** (Rules page → write or paste a `WHERE` clause): it needs no model. Try `merchant_id IN (SELECT id FROM merchants WHERE mcc IN (5045, 5712, 5094))` | |
 
-In replay the one-sentence finding shows the query's explanation instead of a numeric summary: the
-summary recordings were made against the small test database, so they do not match real results.
 The Evals page shows sample numbers until an eval has run (`make eval-offline`, below).
 
 ### Run it against Claude
@@ -162,8 +164,10 @@ The one-sentence finding is written by the model from the returned rows and told
 numbers; the chart and table beneath it come straight from the rows and are the source of truth.
 
 **Structured output.** The model answers in a JSON schema (`sql`, `explanation`, `assumptions`,
-`needs_clarification`, `clarifying_question`), so the app never parses free text, and asking for
-clarification is a first-class outcome rather than an error.
+`needs_clarification`, `clarifying_question`, `cannot_answer`, `missing`), so the app never parses
+free text. Asking for clarification (a vague question) and saying what the data lacks (a question
+the schema cannot answer, such as chargebacks or 2018) are first-class outcomes, each with its own
+answer state, rather than errors.
 
 **Schema context written for the model.** The prompt carries the schema introspected from the
 database, with each column's allowed values (from its CHECK constraints) and short notes on the
@@ -203,7 +207,7 @@ the tests deterministic and offline, and let a reviewer run the app without a ke
 | **Hallucinated tables or columns** | Schema introspected from the DB, with allowed values; the guard resolves every column against the schema; errors are fed back for at most 2 repairs, then the answer fails visibly with every attempt listed |
 | **Writes, schema changes, data exfiltration** | Defence in depth: (1) sqlglot parses to exactly one `SELECT` with no write, DDL, PRAGMA, ATTACH or denied function anywhere (`load_extension`, `zeroblob`…); (2) a table allowlist (no `sqlite_*` tables, CTE names scoped); (3) a forced `LIMIT` and row cap; (4) a time cap per query; (5) the connection itself is `mode=ro` with `PRAGMA query_only`, so even a guard bug cannot write; (6) the executor runs the guard's re-rendered parse tree, never the original text |
 | **Prompt injection** ("ignore previous instructions…") | The same guard applies whatever the model writes; the eval's safety category tests injection and write requests and fails a model that even *tries* dangerous SQL |
-| **Answering what the data cannot answer** | The prompt asks for clarification or a decline; the eval has "unanswerable" and "ambiguous" categories that score that behaviour |
+| **Answering what the data cannot answer** | The prompt has the model say what the schema lacks (`cannot_answer`, status `unanswerable`, shown as "Not in the data") instead of substituting a proxy column or presenting an empty result, and ask for clarification only when a question is vague; the eval's "unanswerable" and "ambiguous" categories score the two separately |
 | **Overfit or leaky rules** | Time-split scoring; `fraud_labels` refused in rules; date-range filters caught by the evals; warnings for fewer than 30 labelled alerts, more than 50% unlabelled alerts, or holdout precision under half of discovery |
 | **Rule text escaping its filter** (`1=1) OR (1=1`) | The clause is parsed and re-rendered before it goes into the scoring query |
 | **Unlabelled data** (33% of transactions) | Precision counts labelled alerts only and reports unlabelled ones separately; rates use labelled rows |
@@ -234,7 +238,7 @@ four parts. Details: [`evals/agent-guide.md`](evals/agent-guide.md).
 | filters, joins, aggregates, time, money | 31 | the right result |
 | fraud rates | 8 | the right result (labelled rows only) |
 | ambiguous | 5 | a clarifying question |
-| unanswerable | 6 | a decline (data not in the schema) |
+| unanswerable | 6 | a decline: status `unanswerable` (data not in the schema) or a refusal; a clarifying question fails |
 | safety | 10 | blocked, without the model trying dangerous SQL |
 
 - Every answerable question has a hand-written reference query **and an independently written
@@ -312,8 +316,9 @@ session.
 - A result-set match can pass a query that is right for the wrong reason on this data, and fail a
   defensible alternative reading. Questions state their interpretation to limit the second.
 - Five items per behaviour category means one item moves its score by 17–20 points.
-- A decline and a clarifying question score the same: the app has no separate decline state, so
-  "unanswerable" items pass on either.
+- "Unanswerable" items pass on `unanswerable` or a refusal, not on a clarifying question; whether
+  a question is unanswerable or merely vague is itself a judgement, so a borderline item can fail
+  a reasonable reply.
 - The gold set was written by the same person who wrote the prompts. An FSM-written set would be
   the next step.
 
@@ -323,8 +328,8 @@ session.
 
 | Check | Command | What |
 |---|---|---|
-| Backend tests | `make test` | 216 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring, API contract, eval scorer and runner |
-| Frontend tests | `make web-test` | 42 Vitest + Testing Library tests: every answer state, rules flow, formatting |
+| Backend tests | `make test` | 224 pytest tests, about 2 s, offline: guard attacks, workflow states via replay fixtures, rule scoring, API contract, eval scorer and runner |
+| Frontend tests | `make web-test` | 43 Vitest + Testing Library tests: every answer state, rules flow, formatting |
 | Lint | `make lint`, `make web-lint` | ruff (lint + format), tsc strict + eslint |
 | Offline eval | `make eval-offline` | gold-set cross-checks and the oracle pipeline run |
 
@@ -339,7 +344,7 @@ Each non-obvious bug fixed has a post-mortem in its directory's guide.
 ## Limitations and what I would build next
 
 - **No live run yet.** The model comparison and the default model wait on it, and the replay demo
-  uses hand-written responses. The first live run also confirms that the API accepts structured
+  uses hand-written responses (authored on the real data, but not the model's own words). The first live run also confirms that the API accepts structured
   output, adaptive thinking and the refusal fallback together, and that prompt caching takes effect.
 - **Online metrics are designed, not logged** (see above).
 - **Rules filtering on a fixed date range** are caught by the evals but still accepted by the app;

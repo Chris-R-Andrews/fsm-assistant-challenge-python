@@ -1,6 +1,6 @@
 // Mirrors src/fsm_assistant/api/models.py. Keep in step with the backend.
 
-export type Status = 'ok' | 'needs_clarification' | 'failed' | 'refused'
+export type Status = 'ok' | 'needs_clarification' | 'unanswerable' | 'failed' | 'refused'
 export type Cell = string | number | boolean | null
 
 export interface Usage {
@@ -59,6 +59,8 @@ export interface AskOut {
   explanation: string
   assumptions: string[]
   clarifying_question: string | null
+  /** `unanswerable`: what the data lacks, one short sentence. */
+  missing: string | null
   columns: string[]
   rows: Cell[][]
   row_count: number

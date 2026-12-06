@@ -1,0 +1,60 @@
+{
+  "key": "35f7e675644ca80418d7",
+  "source": "hand-authored",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"Break down by month\", \"sql\": \"WITH top3 AS (SELECT m.mcc, COUNT(*) AS labelled, SUM(f.is_fraud) AS fraud FROM transactions AS t JOIN fraud_labels AS f ON f.transaction_id = t.id JOIN merchants AS m ON m.id = t.merchant_id WHERE t.date >= '2019-01-01' AND t.date < '2019-08-01' GROUP BY m.mcc HAVING SUM(f.is_fraud) >= 10 ORDER BY 1.0 * SUM(f.is_fraud) / COUNT(*) DESC LIMIT 3) SELECT STRFTIME('%Y-%m', t.date) AS month, COUNT(*) AS labelled_txns, SUM(f.is_fraud) AS fraud_txns, ROUND(100.0 * SUM(f.is_fraud) / COUNT(*), 2) AS fraud_rate_pct FROM transactions AS t JOIN fraud_labels AS f ON f.transaction_id = t.id JOIN merchants AS m ON m.id = t.merchant_id WHERE m.mcc IN (SELECT mcc FROM top3) GROUP BY month ORDER BY month LIMIT 1000\", \"columns\": [\"month\", \"labelled_txns\", \"fraud_txns\", \"fraud_rate_pct\"], \"rows\": [[\"2019-01\", 76, 6, 7.89], [\"2019-02\", 58, 7, 12.07], [\"2019-03\", 88, 12, 13.64], [\"2019-04\", 72, 12, 16.67], [\"2019-05\", 74, 14, 18.92], [\"2019-06\", 81, 15, 18.52], [\"2019-07\", 78, 10, 12.82], [\"2019-08\", 62, 13, 20.97], [\"2019-09\", 60, 9, 15.0], [\"2019-10\", 76, 15, 19.74]], \"rows_shown\": 10, \"row_count\": 10, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\": \"Across the three highest-rate Jan–Jul categories, the monthly fraud rate ranges from 7.89% (January, 6 of 76) to 20.97% (August, 13 of 62), and stays at 15.00% or above in each Aug–Oct month. Each month has only 58 to 88 labelled transactions.\"}",
+    "usage": {
+      "input_tokens": 350,
+      "output_tokens": 184,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2100
+    }
+  }
+}

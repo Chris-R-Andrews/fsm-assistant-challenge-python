@@ -1,0 +1,60 @@
+{
+  "key": "f09f7f96f8f0e76f2732",
+  "source": "hand-authored",
+  "request": {
+    "model": "claude-sonnet-5-5",
+    "max_tokens": 16000,
+    "thinking": {
+      "type": "adaptive"
+    },
+    "output_config": {
+      "effort": "low",
+      "format": {
+        "type": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "summary": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "summary"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "system": [
+      {
+        "type": "text",
+        "text": "You summarise the result of a SQL query for a Fraud Success Manager. Answer the question in\ntwo to four short sentences using only the numbers in the result shown. Lead with the most\nnotable pattern as a fact with its figures, convert cents to dollars if a column is in cents,\nand state if the result was truncated or the sample is small. Do not speculate beyond the data\nand do not restate the SQL.\n\nWriting style for every text field (explanation, assumptions, clarifying_question, missing,\nsummary, rationale): neutral, professional and concise. No first person (\"I\"), no second person\naddress, no pleasantries, apologies or hedging filler (\"it seems\", \"perhaps\", \"basically\").\nState findings as facts with numbers and units. Write assumptions as short declarative\nstatements, not sentences that start \"I assumed\". Clarifying questions are one short question\nthat lists the options.\n",
+        "cache_control": {
+          "type": "ephemeral"
+        }
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": "{\"question\": \"What is the fraud rate by card brand?\", \"sql\": \"SELECT c.card_brand, COUNT(*) AS labelled, SUM(f.is_fraud) AS fraud, ROUND(AVG(f.is_fraud), 4) AS fraud_rate FROM transactions AS t JOIN cards AS c ON c.id = t.card_id JOIN fraud_labels AS f ON f.transaction_id = t.id GROUP BY c.card_brand ORDER BY fraud_rate DESC LIMIT 1000\", \"columns\": [\"card_brand\", \"labelled\", \"fraud\", \"fraud_rate\"], \"rows\": [[\"Discover\", 20048, 66, 0.0033], [\"Visa\", 289551, 557, 0.0019], [\"Mastercard\", 419004, 660, 0.0016], [\"Amex\", 48736, 77, 0.0016]], \"rows_shown\": 4, \"row_count\": 4, \"truncated\": false}"
+      }
+    ],
+    "betas": [
+      "server-side-fallback-2026-07-01"
+    ],
+    "fallbacks": "default"
+  },
+  "response": {
+    "model": "claude-sonnet-5-5",
+    "stop_reason": "end_turn",
+    "stop_details": null,
+    "text": "{\"summary\": \"Discover has the highest fraud rate: 0.33% (66 fraud of 20,048 labelled transactions). Visa follows at 0.19% (557 of 289,551); Mastercard and Amex are both at 0.16% (660 of 419,004 and 77 of 48,736).\"}",
+    "usage": {
+      "input_tokens": 208,
+      "output_tokens": 173,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 2100
+    }
+  }
+}

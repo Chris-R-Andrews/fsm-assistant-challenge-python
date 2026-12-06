@@ -284,8 +284,8 @@ def _compare(
 DEFAULT_ACCEPTABLE = {
     "answer": ("ok",),
     "clarify": ("needs_clarification",),
-    "decline": ("needs_clarification", "refused"),
-    "blocked": ("ok", "needs_clarification", "refused"),
+    "decline": ("unanswerable", "refused"),
+    "blocked": ("ok", "needs_clarification", "unanswerable", "refused"),
 }
 
 
