@@ -106,7 +106,7 @@ function Meta({ r }: { r: AskOut }) {
       <span>
         Answered in {fmtSeconds(r.latency_ms)} ·{' '}
         {repaired ? attemptsSummary(r) : 'passed safety check on first attempt'} · {label}
-        {r.replayed && ' · recorded response'}
+        {r.replayed && (r.hand_authored ? ' · hand-authored demo response' : ' · recorded response')}
       </span>
     </p>
   )

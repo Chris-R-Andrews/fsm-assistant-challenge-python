@@ -240,7 +240,7 @@ export default function Rules() {
           <section aria-labelledby="rule" className="flex flex-col gap-[18px]">
             <Eyebrow>
               DRAFT RULE{rule.model ? ` · PROPOSED BY ${modelLabel.toUpperCase()}` : ' · WRITTEN MANUALLY'}
-              {proposed?.replayed && ' · RECORDED RESPONSE'}
+              {proposed?.replayed && (proposed.hand_authored ? ' · HAND-AUTHORED DEMO RESPONSE' : ' · RECORDED RESPONSE')}
             </Eyebrow>
             <h1 id="rule" className="m-0 font-serif text-[36px] font-medium leading-[1.25] tracking-[-0.015em] [text-wrap:pretty] max-sm:text-[28px]">
               {rule.insight || 'Manual rule'}

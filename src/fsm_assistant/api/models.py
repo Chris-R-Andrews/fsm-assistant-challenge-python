@@ -91,6 +91,7 @@ class AskOut(BaseModel):
     usage: UsageOut = UsageOut()
     latency_ms: float = 0.0
     replayed: bool = False
+    hand_authored: bool = False  # replayed from hand-authored fixtures (placeholder usage)
     base_rate: float | None = None
     discovery_base_rate: float | None = None
     holdout_base_rate: float | None = None
@@ -172,6 +173,7 @@ class ProposeOut(BaseModel):
     usage: UsageOut = UsageOut()
     latency_ms: float = 0.0
     replayed: bool = False
+    hand_authored: bool = False  # replayed from hand-authored fixtures (placeholder usage)
 
 
 class EventIn(BaseModel):

@@ -185,21 +185,28 @@ ASK_SCENARIOS = [
     ),
 ]
 
+# Used only to score a sub-query rule on the fixture DB (test_subquery_rule_scores). On the real
+# database card_on_dark_web is 0 for every card, so no scripted proposal may rely on it.
 DARK_WEB_ONLINE = (
     "transaction_type = 'Online Transaction' "
     "AND card_id IN (SELECT id FROM cards WHERE card_on_dark_web = 1)"
 )
 
+# Real signal on var/fsm.db: Jan-Jul 1,143 labelled alerts at 2.1% fraud, Aug-Oct 461 at 2.4%
+# (base rate about 0.18%). All labelled online transactions are non-fraud there, so an
+# "online" rule would flag nothing useful.
+LARGE_CHIP = "transaction_type = 'Chip Transaction' AND amount_usd_cents > 50000"
+
 PROPOSE_SCENARIOS = [
     ProposeScenario(
         name="ok",
-        insight="Online payments on cards whose details were seen on the dark web look risky",
+        insight="Large chip payments look risky",
         responses=[
             _rule(
-                DARK_WEB_ONLINE,
-                "Card-not-present payments are the simplest route for using stolen card details, "
-                "and dark-web exposure indicates the details are compromised. Over-flags "
-                "legitimate online spend by the same cardholders.",
+                LARGE_CHIP,
+                "Nearly all labelled fraud is on chip transactions, and chip payments over $500 "
+                "run at more than ten times the base fraud rate in both windows. Over-flags "
+                "legitimate big purchases such as furniture or electronics.",
             )
         ],
     ),

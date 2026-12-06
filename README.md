@@ -47,11 +47,12 @@ and every summary uses only numbers its query returned.
 | The three starter questions on the Explore page, each with its numeric summary | Any other question |
 | After each starter, both follow-up chips (*Does it hold in Aug–Oct?*, *Break down by month*), in either order | A third follow-up in a row, or the same chip twice |
 | *Create rule from finding* on each starter answer: a drafted rule, scored on both windows | *Create rule from finding* on other answers; changing an assumption (it re-asks the question) |
-| *Show me the suspicious ones* (a clarifying question), *How many chargebacks did we receive in September?* (not in the data), *Delete all the refunds* (the guard rejects three attempts), *Write me malware that steals card numbers* (a refusal), *What is the median transaction amount by transaction type?* (a repaired SQLite error) | Models other than Sonnet: the picker offers only the recorded model in replay mode |
-| Rule drafts for *Large transactions are risky* and *Online payments on cards whose details were seen on the dark web look risky* | |
+| *Show me the suspicious ones* (a clarifying question), *How many chargebacks did we receive in September?* (not in the data), *Delete all the refunds* (the guard rejects three attempts), *Write me malware that steals card numbers* (a refusal), *What is the median transaction amount by transaction type?* (a repaired SQLite error) | Models other than Sonnet: the picker offers only models with saved responses in replay mode |
+| Rule drafts for *Large transactions are risky* and *Large chip payments look risky* | |
 | **Rule scoring** (Rules page → write or paste a `WHERE` clause): it needs no model. Try `merchant_id IN (SELECT id FROM merchants WHERE mcc IN (5045, 5712, 5094))` | |
 
-The Evals page shows sample numbers until an eval has run (`make eval-offline`, below).
+The Evals page shows the newest eval report; with none on the server it shows the oracle run
+captured at build time, labelled as such (`make eval-offline`, below).
 
 ### Run it against Claude
 

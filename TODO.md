@@ -14,7 +14,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — deploy and manual steps
 
-- [ ] **T-25** API key — no `ANTHROPIC_API_KEY` on this machine and no `ant` CLI; put a key in `.env` (or install `ant` and run `ant auth login`) so the assistant and the live evals can run for real · added 2026-12-05
+- [ ] **T-25** API key — you created one (2026-12-06); put it in the git-ignored `.env` as `ANTHROPIC_API_KEY=…` (never in chat). Spend approved by you 2026-12-06: up to $8 for the smoke call, live eval and re-recording. Then: one live smoke call, the live eval (T-24), re-record fixtures (T-26), and remove the "no live run / hand-authored" caveats from README and UI (T-66) · added 2026-12-05
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
 
@@ -67,6 +67,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 - [ ] **T-9** (in progress — written in README "Evaluation"; live results wait on T-24) Eval write-up — offline and online metrics a Head of Fraud would accept (rule acceptance, SQL edit rate, time to first useful rule, post-deploy alert precision) · INTERVIEW_BRIEF.md §4 · added 2026-12-05
 
 ### Docs
+- [ ] **T-66** After the live run — remove the "never run live / hand-authored / illustrative" caveats from README, UI and guides, fill in real eval numbers · you, 2026-12-06
 - [ ] **T-63** README — fix the unanswerable-state contradictions (line 94, line 363) and the stale line counts · you, 2026-12-06
 
 - [ ] **T-10** (in progress — README drafted and fact-checked by a fresh agent; live eval numbers wait on T-24) README — setup/install (Python and Node), architecture, design choices, LLM-risk mitigations, reproduction steps, and what was out of scope. First move the brief to `INTERVIEW_BRIEF.md` (kept for reference, linked from the README); the README points to CLAUDE.md, TODO.md and the agent guides as the record of the process · INTERVIEW_BRIEF.md §4, §6; you, 2026-12-06 · added 2026-12-05

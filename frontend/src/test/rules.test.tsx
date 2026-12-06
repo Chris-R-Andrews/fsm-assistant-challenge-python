@@ -15,6 +15,7 @@ describe('Rules', () => {
     mockApi({ 'POST /api/rules/propose': { body: { ...fx.proposal, evaluation: fx.ruleEvaluation, where_clause: fx.ruleEvaluation.where_clause } } })
     renderApp(handoff)
     expect(await screen.findByText('Holds up')).toBeInTheDocument()
+    expect(screen.getByText(/HAND-AUTHORED DEMO RESPONSE/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 2, name: /precision rose to 18\.7% and recall held at 8\.6%/ })).toBeInTheDocument()
     expect(screen.getByRole('img', { name: /Slope chart\. Precision goes from 14\.4%/ })).toBeInTheDocument()
     expect(screen.getByText('Lift over base rate', { selector: 'dt' }).nextSibling).toHaveTextContent('102×')
@@ -118,10 +119,10 @@ describe('Rules', () => {
 })
 
 describe('Evals', () => {
-  it('is clearly marked illustrative and cannot run', async () => {
+  it('shows the captured oracle run and cannot run', async () => {
     mockApi({})
     renderApp('/evals')
-    expect(await screen.findByText('Illustrative · not yet run')).toBeInTheDocument()
+    expect(await screen.findByText('Captured oracle run · no model called')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Run eval' })).toBeDisabled()
     expect(screen.getByRole('img', { name: /Dot plot of accuracy/ })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Evals' })).toHaveAttribute('aria-current', 'page')

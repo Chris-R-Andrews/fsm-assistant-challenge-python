@@ -59,7 +59,7 @@ export function Shell() {
           <p className="m-0 mx-auto flex max-w-col flex-wrap items-baseline gap-x-4 gap-y-1 px-6 py-3 text-sm">
             <span>
               <strong className="font-semibold">Replay mode.</strong> No API key set: answers are
-              recorded model responses. SQL runs live against the database.
+              saved responses replayed, not a live model. SQL runs live against the database.
             </span>
             <a href="#key" className="font-semibold !text-hl">Add an API key</a>
           </p>

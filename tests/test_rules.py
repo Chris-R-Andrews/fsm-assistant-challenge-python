@@ -37,7 +37,7 @@ from fsm_assistant.rules import (
     propose_rule,
     validate_rule,
 )
-from tests.fixtures.llm_scenarios import DARK_WEB_ONLINE, PROPOSE_SCENARIOS
+from tests.fixtures.llm_scenarios import DARK_WEB_ONLINE, LARGE_CHIP, PROPOSE_SCENARIOS
 
 PROPOSALS = {s.name: s for s in PROPOSE_SCENARIOS}
 
@@ -217,11 +217,14 @@ def test_propose_happy_path(ctx):
     sc = PROPOSALS["ok"]
     prop = propose_rule(ctx, sc.insight)
     assert prop.status == "ok"
-    assert prop.where_clause == DARK_WEB_ONLINE
+    assert prop.where_clause == LARGE_CHIP
     assert prop.evaluation is not None
-    assert _w(prop.evaluation, "holdout").precision == 0.5
-    assert "dark-web" in prop.rationale
+    # Fixture DB: only id 12 (chip, 51000, not fraud) is flagged, in discovery; none in holdout.
+    d, h = _w(prop.evaluation, "discovery"), _w(prop.evaluation, "holdout")
+    assert (d.alerts, d.fraud_caught, h.alerts) == (1, 0, 0)
+    assert "chip" in prop.rationale
     assert prop.replayed
+    assert prop.hand_authored  # the test fixtures are hand-authored: usage is a placeholder
 
 
 def test_propose_repairs_a_label_leak(ctx):

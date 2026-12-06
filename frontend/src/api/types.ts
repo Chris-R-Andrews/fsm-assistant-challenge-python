@@ -76,6 +76,7 @@ export interface AskOut {
   usage: Usage
   latency_ms: number
   replayed: boolean
+  hand_authored: boolean // replayed from hand-authored fixtures: time and cost are placeholders
   /** Overall labelled fraud rate (a fraction); null when there is no result. */
   base_rate: number | null
   discovery_base_rate: number | null
@@ -149,6 +150,7 @@ export interface ProposeOut {
   usage: Usage
   latency_ms: number
   replayed: boolean
+  hand_authored: boolean
 }
 
 /** `GET /api/replay/questions`: recorded questions (replay mode); empty otherwise. */

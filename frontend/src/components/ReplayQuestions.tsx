@@ -3,7 +3,7 @@ import { useReplayQuestions } from '../lib/replay'
 import { useSession } from '../lib/session'
 import { linkBtn } from './ui'
 
-/** Recorded questions as clickable suggestions (replay mode); renders nothing when there are none. */
+/** Questions with a saved replay response, as clickable suggestions (replay mode); renders nothing when there are none. */
 export function ReplayQuestions({ limit, className = '' }: { limit?: number; className?: string }) {
   const { ask, entries } = useSession()
   const navigate = useNavigate()
@@ -11,8 +11,8 @@ export function ReplayQuestions({ limit, className = '' }: { limit?: number; cla
   const busy = entries.some((e) => e.state === 'pending')
   if (questions.length === 0) return null
   return (
-    <div role="group" aria-label="Recorded questions" className={`flex flex-wrap gap-x-4 gap-y-1.5 ${className}`}>
-      <span>Recorded:</span>
+    <div role="group" aria-label="Questions available offline" className={`flex flex-wrap gap-x-4 gap-y-1.5 ${className}`}>
+      <span>Available offline:</span>
       {questions.map((q) => (
         <button
           key={q}

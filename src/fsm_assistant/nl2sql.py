@@ -66,6 +66,7 @@ class AskResult:
     usage: Usage = field(default_factory=Usage)
     latency_ms: float = 0.0
     replayed: bool = False
+    hand_authored: bool = False  # replayed from hand-authored fixtures: usage is a placeholder
     # Overall labelled fraud rate and the two scoring windows' rates (fractions); None when the
     # answer has no result or the rates could not be computed.
     base_rate: float | None = None
@@ -180,6 +181,7 @@ def ask(
         )
         res.usage = res.usage + out.usage
         res.replayed = res.replayed or out.replayed
+        res.hand_authored = res.hand_authored or out.hand_authored
         if out.refused:
             res.refusal_category = out.refusal_category
             res.error = "Request declined by the model."
@@ -260,6 +262,7 @@ def ask(
                 summary = _summarise(ctx, model, question, res)
                 res.usage = res.usage + summary.usage
                 res.replayed = res.replayed or summary.replayed
+                res.hand_authored = res.hand_authored or summary.hand_authored
                 if summary.data and not summary.refused:
                     res.summary = as_text(summary.data.get("summary")) or None
             except LLMError:
