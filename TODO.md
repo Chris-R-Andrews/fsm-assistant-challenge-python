@@ -14,7 +14,7 @@ Phone view: https://claude.ai/artifact/R6c2vM7MrsNXMA1GRDHWz5
 
 ## Waiting on you — deploy and manual steps
 
-- [ ] **T-84** Submission: push `main` to a new standalone private repository (the fork is public and GitHub cannot make a fork private), invite Bodé, submit the URL through the assignment link by Mon 7 Dec (cutoff Tue 8 Dec 15:45 GMT); decide what to do with the public fork. Demo plan and Q&A: https://claude.ai/artifact/MmgyUjh81QF6WjCS5NmYBm · external review, 2026-12-06 · added 2026-12-06
+- [ ] **T-84** Submission: private repo created with full history (https://github.com/Chris-R-Andrews/fsm-assistant-submission, 2026-12-07); still to do: invite Bodé (needs their GitHub username), submit the URL through the assignment link by Mon 7 Dec (cutoff Tue 8 Dec 15:45 GMT); decide what to do with the public fork. Demo plan and Q&A: https://claude.ai/artifact/MmgyUjh81QF6WjCS5NmYBm · external review, 2026-12-06 · added 2026-12-06
 
 
 - [ ] **T-4** Submission — push to a private GitHub repo and give the interviewer access (watch `data/data.db` ≈97 MiB against GitHub's 100 MiB limit). Keep CLAUDE.md, TODO.md and every agent-guide.md in the submission: they show the process, for the interview's second part (you, 2026-12-06) · INTERVIEW_BRIEF.md §6 · added 2026-12-05
